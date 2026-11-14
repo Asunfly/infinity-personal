@@ -121,8 +121,8 @@ _.jsonp(url, params, opts)
 | POST | V2 `/user/login_uid` | 第三方登录换 token（qq/wechat） | body = 第三方登录页 postMessage 回来的整个数据对象（透传）；`timeout: 10s` | `code===0` 时 `data`（`data.token`）、`data.refreshToken`；`code===3006` 弹"获取token失败" |
 | POST | V2 `/user/v1_basic_login` | V1 老账号登录 | body 透传；`timeout: 10s` | 未在本次验证中触发；后端已按登录同款实现 |
 | GET | V2 `/user/user_hash?uid=&secret=<redacted> | 取 mobile uid（扫码登录相关） | query `{uid, secret}` | **2026-11-13 实测：注册成功后立即调用**（uid+secret），后端返回 `data.{hash}`（md5(uid:secret)）；data 形状未完全确认，客户端可容忍失败 |
-| GET | V2 `/login_code/mobile_code` [A] | 取扫码登录二维码 | 无 | `code===0` 时 `data.{url, expire, code, type}`；`url` 渲染二维码，`expire`（毫秒→秒）做倒计时，随后调 `/login_code/check` 轮询 |
-| POST | V2 `/login_code/check` [A] | 扫码登录结果轮询 | body `{code, type}`（取自上一接口的 `data`） | `code===0` 视为扫码成功，走登录完成流程（`data` 内字段未在静态代码中展开） |
+| GET | V2 `/login_code/mobile_code` [A] | 取扫码登录二维码 | 无 | **2026-11-14（Phase 2 M4）：私有服务不支持扫码登录，返回 `errEnvelope(4004, "QR code login is not supported…")`，不发二维码。** 客户端 `UserStore.getMobileloginUrl` 把非 0 code 当错误处理，`mobileloginUrl` 留空，`mobile-qrcode` 组件只渲染空白画布（`updated()` 只在 `url` 非空时绘图）——不显示假二维码 |
+| POST | V2 `/login_code/check` [A] | 扫码登录结果轮询 | body `{code, type}`（取自上一接口的 `data`） | 同上：返回 `4004` 不支持。`code===0` 视为扫码成功，走登录完成流程（`data` 内字段未在静态代码中展开） |
 | GET | V2 `/check_token` [A] | 校验 token 是否过期 | 无 | 后端已实现：有有效 token 返回 `code 0`，无 token 返回 `code 3010`；调用点未在本次验证中触发 |
 | POST | V2 `/refresh_token` | 刷新 token | body `{refresh_token}`；头 `i-lang` | 要求 HTTP 200 且 `code===0`；`data.{token, refreshToken}` |
 | POST | V2 `/user/verify_password` [A] | 修改密码前验原密码 | body `{password: md5}` | `code===0` |
@@ -134,8 +134,8 @@ _.jsonp(url, params, opts)
 | POST | V2 `/phone/send_code` | 发手机验证码 | body `{phone_number, type: "reset_password", code, token?}`；`withCredentials: true` | `code===0` 时 `data`；`code===3021` 时刷新图形验证码 |
 | POST | V2 `/phone/verify_code` | 校验手机验证码（找回密码手机分支） | body `{phone_number, code}` | `code===0` 时 `data`；随后跳 reset-password 页 |
 | POST | V2 `/inspce_code` | 验证码校验（名字疑似 `inspect_code` 拼错） | body 透传 | **2026-11-13 实测：注册页填完邮箱验证码点下一步时调用**（两次），后端按固定验证码校验（错返回 4001） |
-| GET | V2 `/verify/get_token_img` | 取图形验证码图片 | 无 | `code===0` 时 `data`（内含图片与 token，字段未展开）；后端同时返回 `img/url/src/token/code` 五个别名 |
-| GET | V2 `/verify/get_img?t=<ts>` | 图形验证码原图（`<img>` src） | 无 | **返回真实 PNG 字节**，不是 JSON（返回 JSON 会被浏览器 ORB 拦掉）；`t` 为时间戳防缓存 |
+| GET | V2 `/verify/get_token_img` | 取图形验证码图片 | 无 | **2026-11-14（Phase 2 M1）：真实图形验证码。** 后端生成 4 位随机数字，用纯 Node 手写 PNG（120×40，`src/captcha.js`），存入 `captchas` 表（token/code/created_at/used，5 分钟一次有效）；返回 `envelope({img, url, src, token})`，三者均为 `/v2/verify/get_img?token=<token>`；**code 永不返回**（回归驱动从 SQLite 读码）。`get_code2` / `get_register_code2` / `phone/send_code` / `get_email_bind_code` 校验图形码（body.token 优先，否则 `captcha_token` cookie）：错/过期/已用 → `3021` |
+| GET | V2 `/verify/get_img?t=<ts>` | 图形验证码原图（`<img>` src） | query `token` 或 `captcha_token` cookie；无 token 则新发一个 | **返回真实 PNG 字节**，不是 JSON（返回 JSON 会被浏览器 ORB 拦掉）；`t` 为时间戳防缓存；每次加载给已有 token 换一个新码（refresh 语义）；`Cache-Control: no-store` + `Set-Cookie: captcha_token=…; HttpOnly; SameSite=None; Secure` |
 | GET | V2 `/phone/area_list` | 区号列表 | 无 | `code===0` 时 `data` |
 | POST | V2 `/get_email_bind_code` [A] | 绑定邮箱-发验证码 | body 透传；`withCredentials: true` | `code===0` 时 `data` |
 | POST | V2 `/bind/email` [A] | 绑定邮箱 | body 透传 | `code===0` 时 `data` |
@@ -156,7 +156,7 @@ _.jsonp(url, params, opts)
 | GET | V2 `/user/get_user_profile` [A][P] | 拉用户资料 | 无 | `code===0` 时 `data.{gender, name, avatar}`（写入 `userInfo`；`uid/secret/email/phone_number` 来自登录响应，不从这里取） |
 | POST | V2 `/user/update_profile/{uid}` [A] | 改资料 | path 为当前 `userInfo.uid`；body = 资料字段对象（透传，调用点传入 `{name, gender, avatar}` 一类字段） | 成功后本地同步改 `userInfo.{name, gender, avatar}` |
 | POST | V2 `/upload/avatar` [A] | 上传头像 | `FormData{file}`；头 `Content-Type: multipart/form-data` | `code===0` 即成功（否则弹"upload_avatar_failure"） |
-| GET | V2 `/get_concat_info` | 联系/修复信息 | 无 | `code===0` 时 `data`（原样返回给调用点；serviceworker 会缓存 1 小时） |
+| GET | V2 `/get_concat_info` | 联系/修复信息 | 无 | `code===0` 时 `data`（原样返回给调用点；serviceworker 会缓存 1 小时）。**2026-11-14（Phase 2 M3）：返回 `config.json` 里 `contact` 配置的 `{email, qq, wechat}`，默认全为空（未配置联系方式，不编造假地址）** |
 
 `userInfo` 在代码里被实际读到的字段（`14.js` 统计）：`uid`、`secret`、`email`、`phone_number`、`name`、`gender`、`avatar`、`third_account`、`renderAI`，以及两个同步相关的标记 `backup-version-v2`、`auto-backup`（见 3.3）、`mobileuid`（错误上报过滤白名单里出现）。
 
@@ -179,8 +179,8 @@ _.jsonp(url, params, opts)
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
 | GET | V2 `/sync/list` [A][P] | 同步记录列表 | 无 | `code===0` 时 `meta.auto[]`、`meta.manual[]`，每项 `{_id, _platform}` → 客户端映射为 `{id: _id, time: fmtTime(Number(_id)), platform: _platform ?? "pc"}` |
-| GET | V2 `/sync/token` [A] | 取上传凭证（自动备份） | query `{type: "auto", keys: "<fileKey 逗号列表>"}` | `code===0` 且 `data` 非空；`data[]` 每项 `{url, key, token, host}`；随后逐项 `POST FormData{token, key, file}` 到 `host`（OSS 直传，`multipart/form-data`，超时 180s），成功后 `localStorage.setItem("pre-sync-id", <timestamp>)` |
-| GET | V2 `/sync/token` [A] | 取上传凭证（手动备份） | query `{type: "manual", keys: "data"}` | `data[0]` 的 `{token, url, timestamp, host}`；同样 FormData 直传到 `host` |
+| GET | V2 `/sync/token` [A] | 取上传凭证（自动备份） | query `{type: "auto", keys: "<fileKey 逗号列表>"}` | `code===0` 且 `data` 非空；`data[]` 每项 `{url, key, token, host}`；随后逐项 `POST FormData{token, key, file}` 到 `host`（OSS 直传，`multipart/form-data`，超时 180s），成功后 `localStorage.setItem("pre-sync-id", <timestamp>)`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 = 该条目的完整 key；上传端（`/oss-upload`）验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
+| GET | V2 `/sync/token` [A] | 取上传凭证（手动备份） | query `{type: "manual", keys: "data"}` | `data[0]` 的 `{token, url, timestamp, host}`；同样 FormData 直传到 `host`（同上，真实签名 token） |
 | POST | V2 `/sync/done` [A] | 上传完成确认（自动） | body `{type: "auto", websocketkeys: <fileKey 列表>, keys: <同左>, record_time: <timestamp>}` | `code===0` 时 `meta[]`（同 `/sync/list` 的项结构）→ 更新自动备份列表 |
 | POST | V2 `/sync/done` [A] | 上传完成确认（手动） | body `{type: "manual", keys: "data", record_time: <timestamp>}` | 同上 |
 | GET | V2 `/sync/download_url` [A] | 取下载地址 | query `{id, type: "auto"/"manual", keys: "all"}` | `code===0` 时 `data[]` 每项 `{url, fileKey}`；随后逐项 `GET url + "&timestampid=" + (id==="latest" ? Date.now() : id)`（超时 180s）；manual 按 `fileKey` 合并成一个对象，auto 按 `fileKey` 分组；下载内容按 `backupFileKey` 分发给各 store 的 `mergeRemote()` |
@@ -196,15 +196,15 @@ _.jsonp(url, params, opts)
 
 ### 3.4 壁纸与收藏（核心）
 
-壁纸 URL 有一套客户端变换（`newtab/newtab.js` 壁纸模块的 `k()` 函数）：原始地址 `rawSrc` 派生出 `url = rawSrc + "?imageView2/2/w/<屏宽>/...interlace/1"`、`content/thumbnail`（小图变体）。**mock 只需返回 `rawSrc`，变换由客户端做。**
+壁纸 URL 有一套客户端变换（`newtab/newtab.js` 壁纸模块的 `k()` 函数）：原始地址 `rawSrc` 派生出 `url = rawSrc + "?imageView2/2/w/<屏宽>/...interlace/1"`、`content/thumbnail`（小图变体）。**后端返回 `rawSrc` 即可，变换由客户端做；壁纸列表由 `assets/wallpapers/` 目录驱动（加文件即扩展列表），每项 `_id = "wp-" + md5(文件名).slice(0,12)`，`source = "local"`（2026-11-14 Phase 2 M5 去 mock 化）。**
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
 | GET | V2 `/get_wallpaper_list` | 壁纸列表（分类浏览） | query `{client: "pc", ...params}`（`params` 由调用点透传，含 `source/type/page/order`；`order` 在客户端被改写：`"1"→"like"`、`"2"→"_id"`；**`page` 是 0-based**，首屏发 `page=0`，之后发 `data.nextPage`）；`_single: "getWallpaperListByType"` | `code===0` 时 `data.list[]`，每项取 `src.rawSrc`；客户端随后把 `data.list` 赋给 `data.data` 并置 `success=1`；响应还应含 `nextPage`/`totalPages`（客户端用 `nextPage` 续翻、`totalPages` 记总页数） |
 | GET | V2 `/get_wallpapers_by_id` | 按 id 取壁纸 | query `{id}` | `code===0` 时 `data[]`，每项取 `src.rawSrc` |
 | GET | V2 `/get_next_wallpaper` | 下一张壁纸（轮播/自动换） | query `{source, type: "library", _id?}`；`_single: "getNextWallpaper"` | `code===0` 时 `data.{rawUrl}` |
-| GET | V2 `/get_bing_wallpaper` | 必应每日壁纸 | 无；`_single: "getBingWallpaper"` | `data.{src: {rawSrc}}`（注意：这里不判 `code`，直接取 `data`；出错时看 `t.error`） |
-| GET | BARE `/random-wallpaper` | 随机壁纸（点风车/换壁纸时触发） | query `{_: Date.now()}` | **`{success, data}` 信封**；`data[0].{src: {rawSrc}, _id, source}` |
+| GET | V2 `/get_bing_wallpaper` | 必应每日壁纸 | 无；`_single: "getBingWallpaper"` | `data.{src: {rawSrc}}`（注意：这里不判 `code`，直接取 `data`；出错时看 `t.error`）。**2026-11-14（Phase 2 M2）：真实必应每日图**——后端调 `HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN`，把当日图下载到 `assets/bing/bing-<startdate>.jpg`，返回本地 URL；按天缓存（kv `bing:today`），失败时回退到上一次缓存的必应图，再失败回退到本地壁纸 [0] |
+| GET | BARE `/random-wallpaper` | 随机壁纸（点风车/换壁纸时触发） | query `{_: Date.now()}` | **`{success, data}` 信封**；`data[0].{src: {rawSrc}, _id, source}`（`source` 为 `"local"`，`_id` 为 `wp-` + md5，见上） |
 | GET | BARE `/get-wallpaper` | 壁纸列表（另一入口） | query = 调用点透传对象；`_single: "getWallpapers"` | `data` 数组（无 `code` 信封，直接取 `data`），每项取 `src.rawSrc` |
 | GET | BARE `/get-icons` | 图标搜索 | query `{lang, page, type, source, keyword, version}`（`version` 仅当本地 `l` 为真时传 `extVersion`）；`_single`、`_delay: 200` | **`{success, icons[]}` 信封**；`icons[]` 每项按 `source==="infinity"` 时特殊处理 `infinity://wallpaper` 等 URL |
 | POST | V2 `/like_wallpaper` [A] | 点赞壁纸 | body `{id, state}` | `code===0` |
@@ -230,9 +230,9 @@ _.jsonp(url, params, opts)
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
-| GET | V2 `/upload/token` [A] | 取 OSS 上传凭证（通用桶） | query `{type: <桶名>}` | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}` |
-| GET | V2 `/upload/public_private_token` [A] | 取 OSS 上传凭证（公开/私有桶） | query `{type}`；仅当 `type` 为 `infinity-notes-img` 或 `custom-wallpaper-library` 时走这个接口 | 同上 |
-| POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}` |
+| GET | V2 `/upload/token` [A] | 取 OSS 上传凭证（通用桶） | query `{type: <桶名>}` | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 `uploads/<type>/`；上传端验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
+| GET | V2 `/upload/public_private_token` [A] | 取 OSS 上传凭证（公开/私有桶） | query `{type}`；仅当 `type` 为 `infinity-notes-img` 或 `custom-wallpaper-library` 时走这个接口 | 同上（真实签名 token，前缀 `uploads/<type>/`） |
+| POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}`；**token 无效/过期/前缀不匹配时返回 HTTP 403 `{code: 4001, message: "invalid or expired upload token"}`**（客户端 HTTP 层会把非 2xx 当作上传失败） |
 
 凭证客户端缓存：`expires` 秒后减 600 秒作为本地过期时间（`endTime = Date.now() + 1000 * (expires - 600)`），过期前复用。
 
@@ -240,15 +240,15 @@ _.jsonp(url, params, opts)
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
-| GET | WEA `/city/locate` | 按 IP 定位城市 | query `{lang}`；`timeout: 10s` | 直接读 `t.city`（无信封）；失败返回 `{error}` |
-| GET | WEA `/weather/forecast` | 天气预报 | query `{lang, cid}`；`timeout: 10s` | 直接读 `.forecast`（无信封） |
-| GET | WEA `/city/list` | 城市搜索 | query `{lang, searchkey}`；`timeout: 10s` | 整包当 `data` 返回 |
+| GET | WEA `/city/locate` | 按 IP 定位城市 | query `{lang}`；`timeout: 10s` | 直接读 `t.city`（无信封）；失败返回 `{error}`。**2026-11-14（Phase 2 M2）：返回 `config.json` 里 `weather.defaultCity` 配置的默认城市（北京 101010100），不是 IP 定位**——服务只监听 loopback，没有真实客户端 IP 可定位，配置里已注明这一点 |
+| GET | WEA `/weather/forecast` | 天气预报 | query `{lang, cid}`；`timeout: 10s` | 直接读 `.forecast`（无信封）。**2026-11-14（Phase 2 M2）：真实 Open-Meteo 数据**——`daily` 接口取 7 天（weathercode/最高最低温/风速风向），WMO 码映射为中文 + 和风 cond_code（`src/weather.js`），kv 缓存 30 分钟，断网时返回缓存，再无则返回旧的 canned 兜底 |
+| GET | WEA `/city/list` | 城市搜索 | query `{lang, searchkey}`；`timeout: 10s` | 整包当 `data` 返回。**2026-11-14（Phase 2 M2）：真实 Open-Meteo geocoding**（`name=searchkey, count=8, language=zh`），返回 `[{cid: "geo:<lat>,<lon>", name, country}]`；`searchkey` 为空时返回 8 个已知城市（registry cids） |
 | GET | V2 `/search/list-tn` | 搜索引擎列表 | query `{lang, platform, platformVersion, edition: "pro", maybe360, version}`（`version` 传缓存的版本号，无缓存时传 `Date.now()`；生产环境节流 10 分钟，测试 1 分钟） | `code===0` 时 `data[]` 逐项映射：`{name, uuid: seId, logo, desc, types, highlight?...}`；`meta.version` 存为本地版本号；客户端另算 `hash = MD5(JSON)` 与本地 `listHash` 比较决定是否更新 |
-| GET | V2 `/icon/title` | 取网页标题（加图标时） | query `{url}`；`_single`、`_delay: 0`、`timeout: 3s` | `code===0` 时 `data.title` |
-| GET | V2 `/icon/get_icon_urls` | 取网站图标地址 | query `{host}` | `code===0` 时 `data[].url` |
-| GET | V2 `/icon/get_logo_list` | 取网站 logo | query `{host, limit: 2}`；`_single`、`_delay: 100` | `code===0` 时 `data[].src` |
-| GET | V2 `/notification/list` | 通知列表 | query `{platform, runtimePlatform, platformVersion}`；10 分钟节流 | `code===0` 时 `data.list[]`（2026-11-13 实测修正：`retrieveList` 里 `updateNotifications(t.list)`，`data` 是 `{list}` 对象不是数组；返回 `[]` 会导致 `undefined.map` 抛错） |
-| POST | V2 `/collect` | 前端报错上报 | body `{type, user, stack, info, env}`（`user` 是过滤后的 JSON，只留 `mobileuid/avatar/refreshToken/secret/gender/name`；`env` 是 `.C` 客户端信息全量） | `code===0` 时 `data` |
+| GET | V2 `/icon/title` | 取网页标题（加图标时） | query `{url}`；`_single`、`_delay: 0`、`timeout: 3s` | `code===0` 时 `data.title`。**2026-11-14（Phase 2 M3）：真实抓取**——3 秒超时跟随重定向、最多 1MB、解析 `<title>`（支持 charset 检测），失败回退到 hostname；SSRF 防护：只允许 http/https，且主机解析后必须是公网 IP（拒绝 loopback/私有/链路本地），kv 缓存 7 天 |
+| GET | V2 `/icon/get_icon_urls` | 取网站图标地址 | query `{host}` | `code===0` 时 `data[].url`。**2026-11-14（Phase 2 M3）：真实抓取**——取 `https://<host>/` 解析 `<link rel="icon">`/apple-touch-icon（相对地址解析为绝对），无则确认 `https://<host>/favicon.ico` 存在；失败回退到本地图标池；SSRF 防护与缓存同上 |
+| GET | V2 `/icon/get_logo_list` | 取网站 logo | query `{host, limit: 2}`；`_single`、`_delay: 100` | `code===0` 时 `data[].src`。同上（真实抓取，最多 `limit` 条，失败回退到池） |
+| GET | V2 `/notification/list` | 通知列表 | query `{platform, runtimePlatform, platformVersion}`；10 分钟节流 | `code===0` 时 `data.list[]`（2026-11-13 实测修正：`retrieveList` 里 `updateNotifications(t.list)`，`data` 是 `{list}` 对象不是数组；返回 `[]` 会导致 `undefined.map` 抛错）。**2026-11-14（Phase 2 M3）：返回 `notifications` 表的真实行**，每项 `{id, title, richtext, expand, time, url}`（卡片渲染 `title` + `richtext` HTML，`expand` 为真时自动展开）；默认无数据（空是诚实的），用 `backend/scripts/add-notification.mjs` 添加 |
+| POST | V2 `/collect` | 前端报错上报 | body `{type, user, stack, info, env}`（`user` 是过滤后的 JSON，只留 `mobileuid/avatar/refreshToken/secret/gender/name`；`env` 是 `.C` 客户端信息全量） | `code===0` 时 `data`。**2026-11-14（Phase 2 M3）：写入 `error_reports` 表**（type/user_json/stack/info_json/env_json/created_at）供运营查看 |
 | GET | 任意 URL | 埋点发送（`sendLog`） | URL 是 GA 统计地址（`ga.getPageviewUrl/getEventUrl` 生成）；`_proxy` + `_proxyIgnoreRes` | 不读响应 |
 | GET | `https://suggestion.baidu.com` | 搜索建议 | query `{q}`（百度联想接口）；`_single`、`_delay: 200` | 返回数组，取 `[2]`（无则取 `[1]`）逐项拼 `{text}` |
 | GET | BARE `/v2/get_ext_version` | 取扩展版本（供其它端） | — | **扩展 JS 内无调用点**；只出现在 `serviceworker.js` 的缓存路由里（缓存 1 小时） |
@@ -322,7 +322,7 @@ serviceworker 的缓存路由（`serviceworker.js` 末尾，Workbox 路由，按
 | P2 | `GET /weather/forecast`、`GET /city/locate`、`GET /city/list`（weatheroffer） | 天气挂件；无响应时挂件显示本地缓存 |
 | P2 | `GET /icon/title`、`/icon/get_icon_urls`、`/icon/get_logo_list` | 加书签/图标时按需触发 |
 | P2 | `GET /notification/list` | 通知铃铛，节流 10 分钟 |
-| P2 | `GET /upload/token`、`/upload/public_private_token` + OSS 直传 | 笔记图片/自定义壁纸上传；mock 可直接返回固定 `{token, prefix, host, expires}`，`host` 指向 mock 自己的上传地址并返回 `{key, url}` |
+| P2 | `GET /upload/token`、`/upload/public_private_token` + OSS 直传 | 笔记图片/自定义壁纸上传；**2026-11-14（Phase 2 M3）：真实 HMAC 签名 token**（前缀 `uploads/<type>/`），上传端验签 + 验过期 + 验前缀，无效返回 HTTP 403；`host` 指向本服务自己的上传地址并返回 `{key, url}` |
 | P2 | `GET /get_user_wallpaper_library`、`/get_liked_wallpaper`、`/get_collection_wallpaper` 等壁纸库接口 | 我的壁纸库/收藏页 |
 | P2 | `GET /user/recovery-pro`（INF）、`GET /sync/recover_basic` | 仅 V1 老用户首次迁移时触发 |
 | P3 | chatai 的 `/api/chat/*`、`chat-sub/*` | AI 聊天分包，不影响新标签页主流程 |
