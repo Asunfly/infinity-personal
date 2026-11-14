@@ -251,6 +251,38 @@ test("captcha: db create/get/refresh/consume", () => {
   assert.ok(db.getCaptcha(token));
 });
 
+/* ---------------- weather (pure mappings) ---------------- */
+test("weather: wmoToCond mapping", () => {
+  const { wmoToCond, windDir, beaufort, resolveCity, defaultCity, cannedForecast } = require("../src/weather");
+  assert.deepEqual(wmoToCond(0), { txt: "晴", code: "100" });
+  assert.deepEqual(wmoToCond(2), { txt: "多云", code: "101" });
+  assert.deepEqual(wmoToCond(3), { txt: "阴", code: "104" });
+  assert.deepEqual(wmoToCond(61), { txt: "小雨", code: "305" });
+  assert.deepEqual(wmoToCond(95), { txt: "雷阵雨", code: "302" });
+  assert.deepEqual(wmoToCond(99), { txt: "冰雹", code: "304" });
+  assert.deepEqual(wmoToCond(999), { txt: "多云", code: "101" }); // unknown -> cloudy
+  assert.equal(windDir(0), "北风");
+  assert.equal(windDir(45), "东北风");
+  assert.equal(windDir(90), "东风");
+  assert.equal(windDir(180), "南风");
+  assert.equal(windDir(270), "西风");
+  assert.equal(windDir(359), "北风");
+  assert.equal(beaufort(0), "0级");
+  assert.equal(beaufort(5), "1级");
+  assert.equal(beaufort(10), "2级");
+  assert.equal(beaufort(30), "5级");
+  assert.equal(beaufort(100), "10级");
+  assert.equal(resolveCity("101010100").name, "北京");
+  assert.equal(resolveCity("geo:31.2304,121.4737").lat, 31.2304);
+  assert.equal(resolveCity("nope"), null);
+  assert.equal(defaultCity().cid, "101010100");
+  const canned = cannedForecast();
+  assert.equal(canned.forecast.length, 7);
+  for (const d of canned.forecast) {
+    assert.ok(d.date && d.cond_txt_d && d.tmp_max && d.tmp_min && d.cond_code_d && d.wind_dir && d.wind_sc);
+  }
+});
+
 /* ---------------- content + config ---------------- */
 test("content: wallpaperList", () => {
   const list = wallpaperList();

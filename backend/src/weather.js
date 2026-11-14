@@ -1,0 +1,207 @@
+"use strict";
+/**
+ * Real weather (Open-Meteo, free, no key) and Bing daily wallpaper.
+ * Results are cached in the kv table (forecast 30 min, geocoding 24 h,
+ * Bing one image per day); on network failure the cached value is served,
+ * and only if there is no cache at all does the forecast fall back to the
+ * old canned shape so the widget never breaks.
+ */
+const fs = require("fs");
+const path = require("path");
+const { kvGet, kvSet } = require("./db");
+const { cfg } = require("./config");
+
+const FETCH_TIMEOUT_MS = 8000;
+const FORECAST_TTL_MS = 30 * 60 * 1000;
+const GEOCODE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/* The 8 HeWeather cids the old canned list knew, with real coordinates. */
+const CITY_REGISTRY = {
+  "101010100": { name: "北京", country: "中国", lat: 39.9042, lon: 116.4074 },
+  "101020100": { name: "上海", country: "中国", lat: 31.2304, lon: 121.4737 },
+  "101280101": { name: "广州", country: "中国", lat: 23.1291, lon: 113.2644 },
+  "101280601": { name: "深圳", country: "中国", lat: 22.5431, lon: 114.0577 },
+  "101110101": { name: "西安", country: "中国", lat: 34.3416, lon: 108.9398 },
+  "101230101": { name: "福州", country: "中国", lat: 26.0745, lon: 119.2965 },
+  "101200101": { name: "武汉", country: "中国", lat: 30.5928, lon: 114.3055 },
+  "101210101": { name: "杭州", country: "中国", lat: 30.2741, lon: 120.1551 },
+};
+
+/* WMO weather code -> [Chinese text, HeWeather cond_code]. Day and night
+ * use the same code (Open-Meteo's daily feed has one code per day). */
+const WMO = {
+  0: ["晴", "100"], 1: ["晴", "100"], 2: ["多云", "101"], 3: ["阴", "104"],
+  45: ["雾", "501"], 48: ["雾", "501"],
+  51: ["毛毛雨", "309"], 53: ["毛毛雨", "309"], 55: ["毛毛雨", "309"],
+  61: ["小雨", "305"], 63: ["中雨", "306"], 65: ["大雨", "307"],
+  66: ["冻雨", "313"], 67: ["冻雨", "313"],
+  71: ["小雪", "400"], 73: ["中雪", "401"], 75: ["大雪", "402"],
+  80: ["阵雨", "300"], 81: ["阵雨", "301"], 82: ["阵雨", "302"],
+  85: ["阵雪", "400"], 86: ["阵雪", "401"],
+  95: ["雷阵雨", "302"], 96: ["冰雹", "304"], 99: ["冰雹", "304"],
+};
+function wmoToCond(code) {
+  const m = WMO[code];
+  return m ? { txt: m[0], code: m[1] } : { txt: "多云", code: "101" };
+}
+const COMPASS = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+function windDir(deg) {
+  const d = ((Number(deg) || 0) % 360 + 360) % 360;
+  return COMPASS[Math.round(d / 45) % 8] + "风";
+}
+function beaufort(kmh) {
+  const v = Number(kmh) || 0;
+  const limits = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+  let level = 0;
+  for (const lim of limits) { if (v >= lim) level++; else break; }
+  return `${level}级`;
+}
+
+function resolveCity(cid) {
+  const c = String(cid || "");
+  if (CITY_REGISTRY[c]) return { cid: c, ...CITY_REGISTRY[c] };
+  const geo = /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(c);
+  if (geo) return { cid: c, name: `${geo[1]},${geo[2]}`, country: "", lat: parseFloat(geo[1]), lon: parseFloat(geo[2]) };
+  const ll = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(c);
+  if (ll) return { cid: `geo:${ll[1]},${ll[2]}`, name: `${ll[1]},${ll[2]}`, country: "", lat: parseFloat(ll[1]), lon: parseFloat(ll[2]) };
+  return null;
+}
+function defaultCity() {
+  const cid = (cfg.weather && cfg.weather.defaultCity) || "101010100";
+  return resolveCity(cid) || { cid: "101010100", ...CITY_REGISTRY["101010100"] };
+}
+
+/* Last-resort canned forecast (the old shape) — only used when the network
+ * is down AND there is no cached forecast. Keeps the widget alive. */
+function cannedForecast() {
+  const days = [];
+  const conds = ["晴", "多云", "晴", "多云", "小雨", "晴", "多云"];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(Date.now() + i * 86400000);
+    days.push({
+      date: d.toISOString().slice(0, 10), cond_txt_d: conds[i], cond_txt_n: "晴",
+      tmp_max: String(28 - i), tmp_min: String(18 - i),
+      cond_code_d: "100", cond_code_n: "100", wind_dir: "北风", wind_sc: "2级",
+    });
+  }
+  return { forecast: days };
+}
+
+async function fetchJson(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!r.ok) throw new Error(`HTTP ${r.status} from ${url}`);
+  return r.json();
+}
+function cacheGet(key, ttlMs) {
+  try {
+    const raw = kvGet(key);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (Date.now() - o.ts > ttlMs) return null;
+    return o.data;
+  } catch (e) { return null; }
+}
+function cacheSet(key, data) {
+  try { kvSet(key, JSON.stringify({ ts: Date.now(), data })); } catch (e) { /* cache is best-effort */ }
+}
+
+async function getForecast(cid) {
+  const city = resolveCity(cid) || defaultCity();
+  const key = `weather:forecast:${city.cid}`;
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
+      `&daily=weathercode,temperature_2m_max,temperature_2m_min,windspeed_10m_max,winddirection_10m_dominant` +
+      `&timezone=Asia%2FShanghai&forecast_days=7`;
+    const j = await fetchJson(url);
+    const d = j.daily;
+    if (!d || !Array.isArray(d.time)) throw new Error("open-meteo: no daily data");
+    const forecast = d.time.map((date, i) => {
+      const c = wmoToCond(d.weathercode[i]);
+      return {
+        date,
+        cond_txt_d: c.txt, cond_txt_n: c.txt,
+        tmp_max: String(Math.round(d.temperature_2m_max[i])),
+        tmp_min: String(Math.round(d.temperature_2m_min[i])),
+        cond_code_d: c.code, cond_code_n: c.code,
+        wind_dir: windDir(d.winddirection_10m_dominant[i]),
+        wind_sc: beaufort(d.windspeed_10m_max[i]),
+      };
+    });
+    const out = { forecast };
+    cacheSet(key, out);
+    return out;
+  } catch (e) {
+    const cached = cacheGet(key, FORECAST_TTL_MS);
+    if (cached) return cached;
+    // No cache at all: fall back to the canned shape rather than failing.
+    return cannedForecast();
+  }
+}
+
+async function searchCities(query) {
+  const q = String(query || "").trim();
+  if (!q) {
+    return Object.entries(CITY_REGISTRY).map(([cid, c]) => ({ cid, name: c.name, country: c.country }));
+  }
+  const key = `weather:geo:${q.toLowerCase()}`;
+  try {
+    const j = await fetchJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=zh&format=json`);
+    const results = (j.results || []).map((r) => ({
+      cid: `geo:${r.latitude},${r.longitude}`,
+      name: r.name, country: r.country || "",
+    }));
+    cacheSet(key, results);
+    return results;
+  } catch (e) {
+    return cacheGet(key, GEOCODE_TTL_MS) || [];
+  }
+}
+
+/* Bing daily wallpaper: download today's image to assets/bing/, serve it
+ * from there. One fetch per day; on failure reuse the last cached image,
+ * else fall back to the first local wallpaper. */
+async function getBingWallpaper() {
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const cached = (() => {
+    try {
+      const raw = kvGet("bing:today");
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      return o.date === today ? o : null;
+    } catch (e) { return null; }
+  })();
+  if (cached) return { rawSrc: cached.localUrl };
+  try {
+    const j = await fetchJson("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN");
+    const img = j.images && j.images[0];
+    if (!img || !img.url) throw new Error("bing: no image in response");
+    const startdate = img.startdate || today;
+    const file = `bing-${startdate}.jpg`;
+    const dir = path.join(cfg.assetDir, "bing");
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, file);
+    if (!fs.existsSync(dest)) {
+      const r = await fetch(`https://www.bing.com${img.url}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      if (!r.ok) throw new Error(`bing image HTTP ${r.status}`);
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length < 1024 || buf.subarray(0, 3).toString("hex") !== "ffd8ff") throw new Error("bing image is not a JPEG");
+      fs.writeFileSync(dest, buf);
+    }
+    const localUrl = `${cfg.base}/assets/bing/${file}`;
+    kvSet("bing:today", JSON.stringify({ date: today, localUrl }));
+    kvSet("bing:last", JSON.stringify({ localUrl }));
+    return { rawSrc: localUrl };
+  } catch (e) {
+    try {
+      const last = JSON.parse(kvGet("bing:last") || "null");
+      if (last && last.localUrl) return { rawSrc: last.localUrl };
+    } catch (err) { /* fall through */ }
+    return null; // caller falls back to the local wallpaper list
+  }
+}
+
+module.exports = {
+  CITY_REGISTRY, resolveCity, defaultCity, wmoToCond, windDir, beaufort,
+  getForecast, searchCities, getBingWallpaper, cannedForecast,
+  FORECAST_TTL_MS, GEOCODE_TTL_MS,
+};

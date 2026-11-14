@@ -53,8 +53,33 @@ echo; echo "== wallpaper list =="
 curl -s "$B/v2/get_wallpaper_list?client=pc&page=1" | head -c 300
 echo; echo "== random wallpaper =="
 curl -s "$B/random-wallpaper" | head -c 300
-echo; echo "== weather forecast =="
-curl -s "$B/weather/forecast?lang=zh-CN&cid=101010100" | head -c 300
+echo; echo "== weather forecast (real Open-Meteo, 7 days, today first) =="
+curl -s "$B/weather/forecast?lang=zh-CN&cid=101010100" | python3 -c "
+import json, sys, datetime
+d = json.load(sys.stdin)
+f = d['forecast']
+assert len(f) == 7, f
+assert f[0]['date'] == datetime.date.today().isoformat(), f[0]
+for day in f:
+    for k in ('date','cond_txt_d','cond_txt_n','tmp_max','tmp_min','cond_code_d','cond_code_n','wind_dir','wind_sc'):
+        assert k in day and day[k] != '', (k, day)
+print('forecast shape OK, today:', f[0])
+"
+echo "== weather city search (real geocoding) =="
+curl -s "$B/weather/city/list?searchkey=%E4%B8%8A%E6%B5%B7" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+assert len(d) > 0 and d[0]['name'] == '上海' and d[0]['cid'].startswith('geo:'), d
+print('city search OK:', d[0])
+"
+echo "== bing daily wallpaper (real, local file) =="
+curl -s "$B/v2/get_bing_wallpaper" | python3 -c "
+import json, sys, urllib.request
+d = json.load(sys.stdin)
+u = d['data']['src']['rawSrc']
+assert '/assets/bing/bing-' in u and u.endswith('.jpg'), u
+print('bing local URL OK:', u)
+"
 echo; echo "== captcha token flow (real graphic captcha) =="
 rm -f /tmp/cap.jar
 CAPT=$(curl -s -c /tmp/cap.jar "$B/v2/verify/get_token_img")

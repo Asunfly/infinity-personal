@@ -24,6 +24,7 @@ const cfg = {
   jwtSecret: process.env.JWT_SECRET || null, // else generated once, kept in the DB kv table
   jwtExpiresDays: parseInt(process.env.JWT_EXPIRES_DAYS || fileCfg.jwtExpiresDays || "30", 10),
   verifyCode: process.env.VERIFY_CODE || fileCfg.verifyCode || "123456",
+  weather: { defaultCity: (fileCfg.weather && fileCfg.weather.defaultCity) || "101010100" },
 };
 
 cfg.base = cfg.publicBaseUrl;

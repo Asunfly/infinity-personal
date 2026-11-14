@@ -24,6 +24,7 @@ const {
 const { issueTokens, uidFromRefresh, authUid } = require("./auth");
 const { wallpaperList, ENGINES, iconPool } = require("./content");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
+const { getForecast, searchCities, getBingWallpaper, defaultCity } = require("./weather");
 
 /* Graphic captcha, cookie-backed: the extension loads the image through an
  * <img> tag and sends the code with withCredentials, so the token travels
@@ -491,6 +492,11 @@ function sendBack(){
     return sendJson(res, 200, envelope({ rawUrl: one.rawUrl }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_bing_wallpaper") {
+    // Real Bing daily image, downloaded once per day to assets/bing/ and
+    // served locally; on failure the previous cached image, else local
+    // wallpaper[0]. The client reads data.src.rawSrc and ignores code.
+    const bing = await getBingWallpaper();
+    if (bing) return sendJson(res, 200, envelope({ src: { rawSrc: bing.rawSrc } }), req.headers.origin);
     const all = wallpaperList();
     const one = all[0] || { src: { rawSrc: "" } };
     return sendJson(res, 200, envelope({ src: { rawSrc: one.src.rawSrc } }), req.headers.origin);
@@ -637,32 +643,21 @@ function sendBack(){
     return sendJson(res, 200, envelope({ version: "11.0.41" }), req.headers.origin);
   }
 
-  /* ---- weather (weatheroffer base) --------------------------------- */
+  /* ---- weather (weatheroffer base, now backed by Open-Meteo) -------- */
   if (method === "GET" && p === "/weather/city/locate") {
-    return sendJson(res, 200, { city: { cid: "101010100", name: "北京", country: "中国" } }, req.headers.origin);
+    // The configured default city (see config.json): loopback has no real
+    // client IP, so this is not IP geolocation and does not pretend to be.
+    const c = defaultCity();
+    return sendJson(res, 200, { city: { cid: c.cid, name: c.name, country: c.country } }, req.headers.origin);
   }
   if (method === "GET" && p === "/weather/forecast") {
-    const days = [];
-    const conds = ["晴", "多云", "晴", "多云", "小雨", "晴", "多云"];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(Date.now() + i * 86400000);
-      days.push({
-        date: d.toISOString().slice(0, 10), cond_txt_d: conds[i], cond_txt_n: "晴",
-        tmp_max: String(28 - i), tmp_min: String(18 - i),
-        cond_code_d: "100", cond_code_n: "100", wind_dir: "北风", wind_sc: "2级",
-      });
-    }
-    return sendJson(res, 200, { forecast: days }, req.headers.origin);
+    // No envelope: the client reads .forecast directly.
+    const out = await getForecast(q.get("cid"));
+    return sendJson(res, 200, out, req.headers.origin);
   }
   if (method === "GET" && p === "/weather/city/list") {
-    const kw = (q.get("searchkey") || "").toLowerCase();
-    const cities = [
-      { cid: "101010100", name: "北京" }, { cid: "101020100", name: "上海" },
-      { cid: "101280101", name: "广州" }, { cid: "101280601", name: "深圳" },
-      { cid: "101110101", name: "西安" }, { cid: "101230101", name: "福州" },
-      { cid: "101200101", name: "武汉" }, { cid: "101210101", name: "杭州" },
-    ];
-    return sendJson(res, 200, cities.filter((c) => !kw || c.name.includes(kw)), req.headers.origin);
+    const cities = await searchCities(q.get("searchkey") || "");
+    return sendJson(res, 200, cities, req.headers.origin);
   }
 
   /* ---- not implemented --------------------------------------------- */

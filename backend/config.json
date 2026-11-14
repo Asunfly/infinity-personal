@@ -4,5 +4,9 @@
   "jwtExpiresDays": 30,
   "port": 17841,
   "publicBaseUrl": "http://127.0.0.1:17841",
-  "verifyCode": "123456"
+  "verifyCode": "123456",
+  "weather": {
+    "defaultCity": "101010100",
+    "defaultCityNote": "HeWeather cid used by /weather/city/locate. This is the configured default city, NOT IP geolocation: the service only listens on loopback, so there is no real client IP to locate from."
+  }
 }
