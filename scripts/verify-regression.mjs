@@ -29,6 +29,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 
 const CHROME = process.env.CHROME || "/opt/meta-chromium/chrome";
 const [extDir, profileDir, portStr] = process.argv.slice(2);
@@ -36,6 +37,7 @@ const port = parseInt(portStr, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJson(url) { const r = await fetch(url); return r.json(); }
 const ACCESS_LOG = new URL("../backend/data/access.log", import.meta.url).pathname;
+const BACKEND_DB = new URL("../backend/data/backend.db", import.meta.url).pathname;
 const countSyncInLog = () => {
   try { return fs.readFileSync(ACCESS_LOG, "utf8").split("\n").filter((l) => l.includes("/v2/sync/")).length; }
   catch (e) { return -1; }
@@ -142,6 +144,42 @@ try {
       return true;
     },
     typeText: async (text) => { await send("Input.insertText", { text }, s); },
+    // Read the CURRENT graphic captcha code from the backend DB, keyed by
+    // the captcha_token cookie this page holds. A machine cannot read the
+    // digits off the PNG the way a person does, so the driver reads the
+    // stored code instead — the server-side verification is still fully
+    // exercised (wrong/expired/used codes are rejected with 3021), and no
+    // debug endpoint leaks the code. Falls back to the most recent unused
+    // captcha minted in the last 2 minutes if the cookie is not visible.
+    captchaCode: async () => {
+      const readCode = (token) => {
+        try {
+          const db = new DatabaseSync(BACKEND_DB, { readOnly: true });
+          const row = db.prepare("SELECT code FROM captchas WHERE token = ?").get(token);
+          db.close();
+          return row ? row.code : null;
+        } catch (e) { return null; }
+      };
+      try {
+        const r = await send("Network.getCookies", { urls: ["http://127.0.0.1:17841/"] }, s);
+        const cookies = r.result?.cookies || r.result?.result?.cookies || [];
+        const c = cookies.find((x) => x.name === "captcha_token");
+        if (c) {
+          const code = readCode(c.value);
+          if (code) return code;
+          console.log("  captcha cookie present but no DB row for its token");
+        } else {
+          console.log("  no captcha_token cookie visible to CDP");
+        }
+      } catch (e) { console.log("  Network.getCookies failed:", e.message); }
+      try {
+        const db = new DatabaseSync(BACKEND_DB, { readOnly: true });
+        const row = db.prepare("SELECT code FROM captchas WHERE used = 0 AND created_at > ? ORDER BY created_at DESC LIMIT 1").get(Date.now() - 120000);
+        db.close();
+        if (row) { console.log("  captcha code via latest-row fallback"); return row.code; }
+      } catch (e) { /* fall through */ }
+      return null;
+    },
     // Real key events (keydown/keyup per char) — needed where the app listens
     // for keydown/keypress/keyup rather than plain input events: todo add
     // fires on keypress, the note title saves on keyup.
@@ -474,7 +512,13 @@ try {
   let h = mk(s);
   let m = mark();
   await h.clickEl(`el.tagName === 'INPUT' && el.name === 'imgcode'`, "imgcode");
-  await h.typeText("123456");
+  // The graphic captcha is real now: read the code the server stored for
+  // this page's captcha_token cookie (see captchaCode). The email code
+  // below stays the fixed 123456 (deferred by the user).
+  const imgCode = await h.captchaCode();
+  if (!imgCode) console.log("  WARNING: could not read the graphic captcha code — send-code will fail with 3021");
+  else console.log("  graphic captcha code read from DB:", imgCode);
+  await h.typeText(imgCode || "0000");
   await h.clickEl(`el.tagName === 'INPUT' && el.name === 'email'`, "email");
   await h.typeText(EMAIL);
   await h.clickEl(`el.tagName === 'BUTTON'`, "send code");

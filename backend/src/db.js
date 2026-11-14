@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS likes(uid TEXT, wallpaperId TEXT, PRIMARY KEY(uid, wa
 CREATE TABLE IF NOT EXISTS collections(uid TEXT, wallpaperId TEXT, PRIMARY KEY(uid, wallpaperId));
 CREATE TABLE IF NOT EXISTS colors(uid TEXT, id TEXT, data_json TEXT, PRIMARY KEY(uid, id));
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS captchas(token TEXT PRIMARY KEY, code TEXT, created_at INTEGER, used INTEGER);
+CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, content TEXT, url TEXT, time INTEGER);
+CREATE TABLE IF NOT EXISTS error_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, user_json TEXT, stack TEXT, info_json TEXT, env_json TEXT, created_at INTEGER);
 `);
 
 function kvGet(key) {
@@ -168,6 +171,45 @@ function deleteColor(uid, id) {
   db.prepare("DELETE FROM colors WHERE uid = ? AND id = ?").run(uid, id);
 }
 
+/* ---------------- graphic captchas (one-time, 5 min) ---------------- */
+function createCaptcha(token, code) {
+  db.prepare("INSERT INTO captchas(token, code, created_at, used) VALUES(?, ?, ?, 0)")
+    .run(token, code, Date.now());
+}
+function getCaptcha(token) {
+  const r = db.prepare("SELECT * FROM captchas WHERE token = ?").get(token || "");
+  return r ? { token: r.token, code: r.code, created_at: r.created_at, used: !!r.used } : null;
+}
+function refreshCaptcha(token, code) {
+  db.prepare("UPDATE captchas SET code = ?, created_at = ?, used = 0 WHERE token = ?")
+    .run(code, Date.now(), token);
+}
+function consumeCaptcha(token) {
+  db.prepare("UPDATE captchas SET used = 1 WHERE token = ? AND used = 0").run(token);
+}
+function purgeCaptchas(olderThanMs) {
+  db.prepare("DELETE FROM captchas WHERE created_at < ? OR used = 1")
+    .run(Date.now() - (olderThanMs || 0));
+}
+
+/* ---------------- notifications (admin-published announcements) ---------------- */
+function listNotifications() {
+  return db.prepare("SELECT id, title, content, url, time FROM notifications ORDER BY time DESC LIMIT 50")
+    .all().map((r) => ({ id: r.id, title: r.title || "", content: r.content || "", url: r.url || "", time: r.time }));
+}
+function addNotification({ title, content, url }) {
+  const r = db.prepare("INSERT INTO notifications(title, content, url, time) VALUES(?, ?, ?, ?)")
+    .run(title || "", content || "", url || "", Date.now());
+  return Number(r.lastInsertRowid);
+}
+
+/* ---------------- error reports from the extension ---------------- */
+function addErrorReport({ type, user, stack, info, env }) {
+  const r = db.prepare("INSERT INTO error_reports(type, user_json, stack, info_json, env_json, created_at) VALUES(?, ?, ?, ?, ?, ?)")
+    .run(type || "", user || "", stack || "", info || "", env || "", Date.now());
+  return Number(r.lastInsertRowid);
+}
+
 /* ---------------- one-time import from legacy db.json ---------------- */
 function migrateLegacy() {
   const legacy = path.join(cfg.dataDir, "db.json");
@@ -221,4 +263,6 @@ module.exports = {
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
+  createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha, purgeCaptchas,
+  listNotifications, addNotification, addErrorReport,
 };

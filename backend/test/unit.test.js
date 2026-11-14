@@ -18,6 +18,7 @@ const db = require("../src/db");
 const { sendJson, envelope, errEnvelope, b64url, parseBody } = require("../src/http");
 const { wallpaperList, ENGINES, iconPool } = require("../src/content");
 const { cfg } = require("../src/config");
+const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("../src/captcha");
 
 after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
 
@@ -189,6 +190,65 @@ test("http: parseBody json / urlencoded / bad json", () => {
   assert.deepEqual(parseBody(mockReq({ "content-type": "application/x-www-form-urlencoded" }), Buffer.from("a=1&b=hi%20there")), { a: "1", b: "hi there" });
   assert.deepEqual(parseBody(mockReq({ "content-type": "application/json" }), Buffer.from("{bad")), {});
   assert.deepEqual(parseBody(mockReq({}), Buffer.from("x")), {});
+});
+
+/* ---------------- graphic captcha ---------------- */
+test("captcha: generateCode is 4 random digits", () => {
+  const codes = new Set();
+  for (let i = 0; i < 20; i++) {
+    const c = generateCode();
+    assert.match(c, /^[1-9][0-9]{3}$/);
+    codes.add(c);
+  }
+  assert.ok(codes.size > 15, "codes must vary");
+  assert.equal(CAPTCHA_TTL_MS, 5 * 60 * 1000);
+  assert.match(newToken(), /^[0-9a-f]{32}$/);
+});
+test("captcha: renderCaptcha is a valid 120x40 RGB PNG", () => {
+  const zlib = require("node:zlib");
+  const png = renderCaptcha("1234");
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(png.toString("ascii", 12, 16), "IHDR");
+  assert.equal(png.readUInt32BE(16), 120);
+  assert.equal(png.readUInt32BE(20), 40);
+  assert.equal(png[24], 8); // bit depth
+  assert.equal(png[25], 2); // color type RGB
+  // IDAT must inflate to exactly 40 scanlines of (1 filter byte + 120*3)
+  let off = 8, idatLen = 0, idatBuf = null;
+  while (off < png.length) {
+    const len = png.readUInt32BE(off);
+    const type = png.toString("ascii", off + 4, off + 8);
+    if (type === "IDAT") { idatLen = len; idatBuf = png.subarray(off + 8, off + 8 + len); }
+    off += 12 + len;
+  }
+  assert.ok(idatLen > 0);
+  assert.equal(zlib.inflateSync(idatBuf).length, 40 * (1 + 120 * 3));
+  // a different code renders different bytes
+  assert.notDeepEqual(renderCaptcha("1234"), renderCaptcha("5678"));
+});
+test("captcha: db create/get/refresh/consume", () => {
+  const token = newToken();
+  db.createCaptcha(token, "1234");
+  let row = db.getCaptcha(token);
+  assert.equal(row.code, "1234");
+  assert.equal(row.used, false);
+  assert.equal(db.getCaptcha("no-such-token"), null);
+  db.consumeCaptcha(token);
+  assert.equal(db.getCaptcha(token).used, true);
+  db.consumeCaptcha(token); // consuming twice is a no-op, stays used
+  assert.equal(db.getCaptcha(token).used, true);
+  db.refreshCaptcha(token, "5678"); // refresh resets the code and the used flag
+  row = db.getCaptcha(token);
+  assert.equal(row.code, "5678");
+  assert.equal(row.used, false);
+  // purge removes only rows older than the cutoff (set one row 1h old
+  // directly, then purge with a 30-minute cutoff: it goes, the fresh one stays)
+  const old = newToken();
+  db.createCaptcha(old, "0000");
+  db.db.prepare("UPDATE captchas SET created_at = ? WHERE token = ?").run(Date.now() - 3600000, old);
+  db.purgeCaptchas(30 * 60 * 1000);
+  assert.equal(db.getCaptcha(old), null);
+  assert.ok(db.getCaptcha(token));
 });
 
 /* ---------------- content + config ---------------- */

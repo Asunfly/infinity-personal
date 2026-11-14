@@ -7,6 +7,9 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+
+const BACKEND_DB = new URL("../backend/data/backend.db", import.meta.url).pathname;
 
 const CHROME = process.env.CHROME || "/opt/meta-chromium/chrome";
 const [extDir, profileDir, portStr] = process.argv.slice(2);
@@ -111,6 +114,33 @@ try {
   const typeText = async (text) => {
     await send("Input.insertText", { text }, s);
   };
+  // The graphic captcha is real now: read the code the server stored for
+  // this page's captcha_token cookie (see verify-regression.mjs). A machine
+  // cannot read the digits off the PNG, so the driver reads the stored code;
+  // server-side verification is still fully exercised.
+  const captchaCode = async () => {
+    const readCode = (token) => {
+      try {
+        const db = new DatabaseSync(BACKEND_DB, { readOnly: true });
+        const row = db.prepare("SELECT code FROM captchas WHERE token = ?").get(token);
+        db.close();
+        return row ? row.code : null;
+      } catch (e) { return null; }
+    };
+    try {
+      const r = await send("Network.getCookies", { urls: ["http://127.0.0.1:17841/"] }, s);
+      const cookies = r.result?.cookies || [];
+      const c = cookies.find((x) => x.name === "captcha_token");
+      if (c) { const code = readCode(c.value); if (code) return code; }
+    } catch (e) { console.log("  Network.getCookies failed:", e.message); }
+    try {
+      const db = new DatabaseSync(BACKEND_DB, { readOnly: true });
+      const row = db.prepare("SELECT code FROM captchas WHERE used = 0 AND created_at > ? ORDER BY created_at DESC LIMIT 1").get(Date.now() - 120000);
+      db.close();
+      if (row) { console.log("  captcha code via latest-row fallback"); return row.code; }
+    } catch (e) { /* fall through */ }
+    return null;
+  };
   const dumpText = async () => evalIn(s, `(() => {
     const out = [];
     (function collect(root){ for (const n of root.childNodes){ if (n.nodeType === 3) { const t = n.textContent.trim(); if (t) out.push(t); } else if (n.nodeType === 1) { if (n.shadowRoot) collect(n.shadowRoot); else collect(n); } } })(document.body);
@@ -124,9 +154,11 @@ try {
 
   console.log("--- page text at load ---");
   console.log(await dumpText());
-  // imgcode
+  // imgcode (real graphic captcha — read from the backend DB, see above)
   await clickEl(`el.tagName === 'INPUT' && el.name === 'imgcode'`, "imgcode input");
-  await typeText("123456");
+  const imgCode = await captchaCode();
+  console.log("graphic captcha code:", imgCode);
+  await typeText(imgCode || "0000");
   // email
   await clickEl(`el.tagName === 'INPUT' && el.name === 'email'`, "email input");
   await typeText(EMAIL);

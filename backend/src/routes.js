@@ -18,9 +18,48 @@ const {
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
+  createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
+  listNotifications, addErrorReport,
 } = require("./db");
 const { issueTokens, uidFromRefresh, authUid } = require("./auth");
 const { wallpaperList, ENGINES, iconPool } = require("./content");
+const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
+
+/* Graphic captcha, cookie-backed: the extension loads the image through an
+ * <img> tag and sends the code with withCredentials, so the token travels
+ * in a cookie (the client only sends body.token when cookies are
+ * unsupported). SameSite=None; Secure is what makes a cross-site cookie
+ * flow from chrome-extension:// to this loopback origin; Secure is
+ * honoured on loopback because it is a potentially trustworthy origin. */
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+function captchaCookieHeader(token) {
+  return `captcha_token=${token}; Path=/; HttpOnly; SameSite=None; Secure`;
+}
+function captchaTokenFrom(req, body) {
+  if (body && typeof body.token === "string" && body.token) return body.token;
+  return parseCookies(req).captcha_token || null;
+}
+/* Verify the graphic code the user typed (body.code) against the captcha
+ * bound to this session. Returns {ok} or {ok:false, reason}. Consumes the
+ * captcha on success (one-time use). */
+function verifyGraphicCaptcha(req, body) {
+  const token = captchaTokenFrom(req, body);
+  if (!token) return { ok: false, reason: "no captcha token" };
+  const row = getCaptcha(token);
+  if (!row) return { ok: false, reason: "unknown captcha token" };
+  if (row.used) return { ok: false, reason: "captcha already used" };
+  if (Date.now() - row.created_at > CAPTCHA_TTL_MS) return { ok: false, reason: "captcha expired" };
+  if (!body || body.code !== row.code) return { ok: false, reason: "captcha mismatch" };
+  consumeCaptcha(token);
+  return { ok: true };
+}
 
 /* [A] endpoints that require a valid Bearer token. */
 const AUTH_PATHS = new Set([
@@ -243,9 +282,16 @@ function sendBack(){
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && (p === "/v2/get_code2" || p === "/v2/get_register_code2")) {
+    // The email code itself stays the fixed code (deferred by the user), but
+    // the graphic captcha guarding the send is real: a wrong/expired/used
+    // graphic code is 3021, which makes the client refresh the captcha.
+    const v = verifyGraphicCaptcha(req, body);
+    if (!v.ok) return sendJson(res, 200, errEnvelope(3021, `图形验证码错误（${v.reason}），请重新输入`), req.headers.origin);
     return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode, hint: `私有服务验证码固定为 ${cfg.verifyCode}` }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/phone/send_code") {
+    const v = verifyGraphicCaptcha(req, body);
+    if (!v.ok) return sendJson(res, 200, errEnvelope(3021, `图形验证码错误（${v.reason}），请重新输入`), req.headers.origin);
     return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/phone/verify_code") {
@@ -261,15 +307,45 @@ function sendBack(){
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/verify/get_img") {
-    // raw captcha image bytes (the register page uses this as an <img> src);
-    // must be a real PNG, not JSON, or the browser's ORB blocks it
-    const f = path.join(cfg.assetDir, "captcha.png");
-    if (serveFile(res, f)) return;
-    return sendJson(res, 200, errEnvelope(404, "captcha image missing"), req.headers.origin);
+    // Real captcha image, rendered per request from the code bound to this
+    // session's token. The client loads it through an <img> tag
+    // (/verify/get_img?t=<timestamp>), so the token comes from the query
+    // (no-cookie clients) or the captcha_token cookie (Chrome extension).
+    // Every load mints a fresh code for the token: clicking the image to
+    // refresh, and the client's refresh after a successful send, both get a
+    // new code. Never cached, never the same static file.
+    let token = q.get("token") || parseCookies(req).captcha_token || null;
+    let code;
+    if (token && getCaptcha(token)) {
+      code = generateCode();
+      refreshCaptcha(token, code);
+    } else {
+      token = newToken();
+      code = generateCode();
+      createCaptcha(token, code);
+    }
+    const png = renderCaptcha(code);
+    res.writeHead(200, {
+      "Content-Type": "image/png",
+      "Cache-Control": "no-store",
+      "Set-Cookie": captchaCookieHeader(token),
+    });
+    return res.end(png);
   }
   if (method === "GET" && p === "/v2/verify/get_token_img") {
-    const img = `${B}/assets/captcha.png`;
-    return sendJson(res, 200, envelope({ img, url: img, src: img, token: "mock-captcha-token", code: cfg.verifyCode }), req.headers.origin);
+    // No-cookie clients: mint a fresh token+code and hand back the image
+    // URL plus the token (the client sends the token back with the code).
+    // The code itself is never returned — it is only readable off the image.
+    const token = newToken();
+    createCaptcha(token, generateCode());
+    const img = `${B}/v2/verify/get_img?token=${token}`;
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": req.headers.origin || "*",
+      "Access-Control-Allow-Credentials": "true",
+      "Set-Cookie": captchaCookieHeader(token),
+    });
+    return res.end(JSON.stringify(envelope({ img, url: img, src: img, token })));
   }
   if (method === "GET" && p === "/v2/phone/area_list") {
     return sendJson(res, 200, envelope([
@@ -279,6 +355,10 @@ function sendBack(){
     ]), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/get_email_bind_code") {
+    // Same graphic-captcha guard as the other send-code endpoints: the
+    // profile modal sends the imgcode it shows next to this button.
+    const v = verifyGraphicCaptcha(req, body);
+    if (!v.ok) return sendJson(res, 200, errEnvelope(3021, `图形验证码错误（${v.reason}），请重新输入`), req.headers.origin);
     return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/bind/email") {

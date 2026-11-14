@@ -55,8 +55,27 @@ echo; echo "== random wallpaper =="
 curl -s "$B/random-wallpaper" | head -c 300
 echo; echo "== weather forecast =="
 curl -s "$B/weather/forecast?lang=zh-CN&cid=101010100" | head -c 300
-echo; echo "== captcha img =="
-curl -s "$B/v2/verify/get_token_img" | head -c 300
+echo; echo "== captcha token flow (real graphic captcha) =="
+rm -f /tmp/cap.jar
+CAPT=$(curl -s -c /tmp/cap.jar "$B/v2/verify/get_token_img")
+echo "$CAPT" | head -c 300; echo
+CTOK=$(echo "$CAPT" | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'code' not in d['data'], 'code leaked'; print(d['data']['token'])")
+echo "token: ${CTOK:0:16}... (code not in response)"
+curl -s -b /tmp/cap.jar -o /tmp/cap-check.png "$B/v2/verify/get_img?token=$CTOK"
+file /tmp/cap-check.png | grep -q "PNG image data, 120 x 40" && echo "captcha PNG OK (120x40)"
+echo "== captcha wrong code (expect 3021) =="
+curl -s -X POST $B/v2/get_register_code2 -H 'Content-Type: application/json' -d "{\"email\":\"cap@test.local\",\"code\":\"0000\",\"token\":\"$CTOK\"}"
+echo; echo "== captcha right code (read from DB, expect 0 + fixed email code) =="
+CCODE=$(node -e "const {DatabaseSync}=require('node:sqlite'); const d=new DatabaseSync('data/backend.db',{readOnly:true}); console.log(d.prepare('SELECT code FROM captchas WHERE token=?').get(process.argv[1]).code);" "$CTOK")
+curl -s -X POST $B/v2/get_register_code2 -H 'Content-Type: application/json' -d "{\"email\":\"cap@test.local\",\"code\":\"$CCODE\",\"token\":\"$CTOK\"}"
+echo; echo "== captcha reuse (expect 3021) =="
+curl -s -X POST $B/v2/get_register_code2 -H 'Content-Type: application/json' -d "{\"email\":\"cap@test.local\",\"code\":\"$CCODE\",\"token\":\"$CTOK\"}"
+echo; echo "== captcha cookie flow (no token param, expect 0) =="
+rm -f /tmp/cap2.jar
+curl -s -c /tmp/cap2.jar -o /tmp/cap2-check.png "$B/v2/verify/get_img?t=1"
+CTOK2=$(python3 -c "print([l.split('\t')[-1].strip() for l in open('/tmp/cap2.jar') if 'captcha_token' in l][0])")
+CCODE2=$(node -e "const {DatabaseSync}=require('node:sqlite'); const d=new DatabaseSync('data/backend.db',{readOnly:true}); console.log(d.prepare('SELECT code FROM captchas WHERE token=?').get(process.argv[1]).code);" "$CTOK2")
+curl -s -b /tmp/cap2.jar -X POST $B/v2/get_register_code2 -H 'Content-Type: application/json' -d "{\"email\":\"cap2@test.local\",\"code\":\"$CCODE2\"}"
 echo; echo "== area list =="
 curl -s "$B/v2/phone/area_list" | head -c 200
 echo; echo "== cdn real file (arrow svg) =="
