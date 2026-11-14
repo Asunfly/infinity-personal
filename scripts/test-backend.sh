@@ -58,6 +58,8 @@ echo "== file GET (note backup) =="
 curl -s "${URL1}&timestampid=$TS"
 echo; echo "== wallpaper list =="
 curl -s "$B/v2/get_wallpaper_list?client=pc&page=1" | head -c 300
+echo; echo "== wallpaper ids are local (wp- + md5, source local, unique) =="
+curl -s "$B/v2/get_wallpaper_list?client=pc&page=0" | python3 -c "import json,sys; d=json.load(sys.stdin); items=d['data']['list']; assert len(items)==8, len(items); assert all(i['_id'].startswith('wp-') and i['source']=='local' for i in items), items; assert len({i['_id'] for i in items})==8; print('wallpaper ids OK')"
 echo; echo "== random wallpaper =="
 curl -s "$B/random-wallpaper" | head -c 300
 echo; echo "== weather forecast (real Open-Meteo, 7 days, today first) =="

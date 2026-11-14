@@ -522,7 +522,7 @@ function sendBack(){
   if (method === "GET" && p === "/random-wallpaper") {
     const all = wallpaperList();
     const one = all[Math.floor(Math.random() * all.length)];
-    return sendJson(res, 200, { success: true, data: one ? [{ src: { rawSrc: one.src.rawSrc }, _id: one._id, source: "mock" }] : [] }, req.headers.origin);
+    return sendJson(res, 200, { success: true, data: one ? [{ src: { rawSrc: one.src.rawSrc }, _id: one._id, source: "local" }] : [] }, req.headers.origin);
   }
   if (method === "GET" && p === "/get-wallpaper") {
     return sendJson(res, 200, { success: true, data: wallpaperList() }, req.headers.origin);

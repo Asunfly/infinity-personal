@@ -3,6 +3,7 @@
  * search-engine list, and the icon pool served by /get-icons. */
 const fs = require("fs");
 const path = require("path");
+const crypto = require("node:crypto");
 const { cfg } = require("./config");
 
 function listAssetFiles(relDir) {
@@ -14,9 +15,12 @@ function wallpaperUrl(file) {
   return `${cfg.base}/assets/wallpapers/${file}`;
 }
 function wallpaperList() {
-  return listAssetFiles("wallpapers").map((f, i) => ({
-    _id: `mock-wp-${i + 1}`,
-    source: "mock",
+  // Data-driven from assets/wallpapers/: adding a file expands the list.
+  // _id is a stable hash of the filename (not a mock label); source is
+  // "local" because these files are served from this backend.
+  return listAssetFiles("wallpapers").map((f) => ({
+    _id: "wp-" + crypto.createHash("md5").update(f).digest("hex").slice(0, 12),
+    source: "local",
     src: { rawSrc: wallpaperUrl(f) },
     rawUrl: wallpaperUrl(f),
     url: wallpaperUrl(f),
