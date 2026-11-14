@@ -1,0 +1,592 @@
+"use strict";
+/**
+ * All route handlers for the private backend.
+ * Response shapes follow analysis/api-map.md: only the fields the extension
+ * actually reads are guaranteed; see that file for the evidence.
+ *
+ * Sections: static/health, OSS upload target, mock OAuth pages,
+ * V2 auth & account, profile, sync, wallpaper, upload tokens,
+ * secondary (search/icons/notification/collect), weather.
+ */
+const fs = require("fs");
+const path = require("path");
+const { cfg } = require("./config");
+const { sendJson, envelope, errEnvelope, parseMultipart, safeKey, serveFile } = require("./http");
+const {
+  publicUser, createUser, findUserByEmail, findUserByPhone, findUserByUid,
+  saveUser, deleteUser, addBackup, listBackups, findBackup,
+  listLibraries, upsertLibrary, deleteLibrary,
+  setLiked, listLiked, setCollected, listCollected,
+  listColors, addColor, setColors, deleteColor,
+} = require("./db");
+const { issueTokens, uidFromRefresh, authUid } = require("./auth");
+const { wallpaperList, ENGINES, iconPool } = require("./content");
+
+/* [A] endpoints that require a valid Bearer token. */
+const AUTH_PATHS = new Set([
+  "/v2/login_code/mobile_code",
+  "/v2/user/verify_password",
+  "/v2/get_email_bind_code",
+  "/v2/bind/email", "/v2/bind/phone",
+  "/v2/unbind/email", "/v2/unbind/phone",
+  "/v2/user/get_user_profile",
+  "/v2/upload/avatar",
+  "/v2/sync/list", "/v2/sync/token", "/v2/sync/done", "/v2/sync/download_url",
+  "/v2/sync/recover_basic",
+  "/v2/like_wallpaper", "/v2/collection_wallpaper",
+  "/v2/get_liked_wallpaper", "/v2/get_collection_wallpaper",
+  "/v2/create_wallpaper_library", "/v2/get_user_wallpaper_library",
+  "/v2/has_wallpaper_library", "/v2/get_user_wallpaper_library_items",
+  "/v2/get_user_wallpaper_library_items_by_id",
+  "/v2/remove_wallpaper_library", "/v2/remove_wallpaper_library_item",
+  "/v2/add_images_to_library", "/v2/rename_wallpaper_library",
+  "/v2/get_custom_color", "/v2/add_custom_color",
+  "/v2/set_custom_color_items", "/v2/remove_custom_color",
+  "/v2/upload/token", "/v2/upload/public_private_token",
+  "/v2/check_token",
+]);
+
+function storeUpload(key, buf) {
+  const rel = safeKey(key).replace(/^\/+/, "");
+  const dest = path.join(cfg.uploadDir, rel);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, buf);
+  return rel;
+}
+function readUpload(rel) {
+  const p = path.join(cfg.uploadDir, safeKey(rel).replace(/^\/+/, ""));
+  return fs.existsSync(p) ? fs.readFileSync(p) : null;
+}
+
+async function handle(req, res, url, body, raw) {
+  const p = url.pathname;
+  const q = url.searchParams;
+  const method = req.method;
+  const B = cfg.base;
+
+  /* ---- static / health ------------------------------------------ */
+  if (method === "GET" && p === "/") {
+    return sendJson(res, 200, { ok: true, service: "infinity-pro-tab backend", version: "11.0.41", base: B }, req.headers.origin);
+  }
+  if (method === "GET" && p === "/health") {
+    return sendJson(res, 200, { ok: true, uptime: process.uptime() }, req.headers.origin);
+  }
+  if (method === "GET" && p.startsWith("/assets/")) {
+    const fp = path.join(cfg.assetDir, decodeURIComponent(p.slice("/assets/".length)));
+    if (serveFile(res, fp)) return;
+    return sendJson(res, 404, { code: 404, message: "asset not found" }, req.headers.origin);
+  }
+  if (method === "GET" && p.startsWith("/cdn/")) {
+    const fp = path.join(cfg.assetDir, decodeURIComponent(p.slice(1)));
+    const placeholder = path.join(cfg.assetDir, "placeholder.png");
+    const placeholderJpg = path.join(cfg.assetDir, "placeholder.jpg");
+    if (serveFile(res, fp)) return;
+    if (serveFile(res, /\.jpe?g$/i.test(p) ? placeholderJpg : placeholder)) return;
+    return sendJson(res, 404, { code: 404, message: "cdn asset not found" }, req.headers.origin);
+  }
+  if (method === "GET" && p.startsWith("/files/")) {
+    const buf = readUpload(decodeURIComponent(p.slice("/files/".length)));
+    if (buf) {
+      res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+      return res.end(buf);
+    }
+    return sendJson(res, 404, { code: 404, message: "file not found" }, req.headers.origin);
+  }
+  /* OSS-style direct upload target (sync + generic upload token host) */
+  if (method === "POST" && (p === "/oss-upload" || p === "/upload")) {
+    const mp = parseMultipart(req, raw);
+    const key = mp.fields.key || `uploads/${Date.now()}.bin`;
+    const file = mp.files[0];
+    const rel = storeUpload(key, file ? file.data : Buffer.alloc(0));
+    return sendJson(res, 200, { key: rel, url: `${B}/files/${rel}` }, req.headers.origin);
+  }
+  /* mock OAuth provider page (opened as popup by the extension) */
+  const oauthM = /^\/v2\/login\/(google|facebook|qq|weibo|wechat)$/.exec(p);
+  if (method === "GET" && oauthM) {
+    const channel = oauthM[1];
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mock ${channel} login</title></head><body style="font-family:sans-serif;padding:40px">
+<h2>本地模拟 ${channel} 登录</h2><p>这是私有服务的第三方登录页。点下面的按钮模拟授权成功，扩展会收到登录回传。</p>
+<button id="ok" style="font-size:16px;padding:10px 20px">模拟授权成功并返回</button>
+<script>
+document.getElementById("ok").onclick = function(){ sendBack(); };
+function sendBack(){
+  fetch("/v2/mock-oauth-token?channel=${channel}").then(r=>r.json()).then(d=>{
+    const msg = {key:"login", channel:${JSON.stringify(channel)}, user:d.user, token:d.token, refreshToken:d.refreshToken, uid:d.user.uid, secret:d.user.secret, email:d.user.email};
+    if (window.opener) window.opener.postMessage(msg, "*");
+    window.parent.postMessage(msg, "*");
+    document.body.innerHTML = "<h2>已回传登录信息，可以关闭此页</h2>";
+    setTimeout(()=>window.close(), 800);
+  });
+}
+</script></body></html>`);
+  }
+  if (method === "GET" && p === "/v2/mock-oauth-token") {
+    const channel = q.get("channel") || "google";
+    const email = `mock-${channel}@mock.local`;
+    let u = findUserByEmail(email);
+    if (!u) {
+      u = createUser({ email, name: `Mock ${channel} User` });
+      u.third_account = { [channel]: `mock-${channel}-id` };
+      saveUser(u);
+    }
+    const { token, refreshToken } = issueTokens(u.uid);
+    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/oauth/qr") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;padding:40px"><h2>扫码登录（私有服务）</h2><p>私有服务不支持扫码，请关闭此页，在扩展里使用邮箱登录。</p></body></html>`);
+  }
+
+  /* ---- auth guard for [A] endpoints ------------------------------ */
+  const needsAuth = (p.startsWith("/v2/") && AUTH_PATHS.has(p)) ||
+    /^\/v2\/user\/modify_password\//.test(p) ||
+    /^\/v2\/user\/update_profile\//.test(p) ||
+    /^\/v2\/user\/delete\//.test(p) ||
+    /^\/v2\/bind\//.test(p) || /^\/v2\/unbind\//.test(p);
+  let uid = null;
+  if (needsAuth) {
+    uid = authUid(req);
+    if (!uid || !findUserByUid(uid)) {
+      return sendJson(res, 200, errEnvelope(3010, "token expired"), req.headers.origin);
+    }
+  }
+  const me = uid ? findUserByUid(uid) : null;
+
+  /* ---- V2 auth & account ---------------------------------------- */
+  if (method === "POST" && p === "/v2/user/register") {
+    const { email, password, code } = body;
+    if (!email || !password) return sendJson(res, 200, errEnvelope(4000, "email and password required"), req.headers.origin);
+    if (code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
+    if (findUserByEmail(email)) return sendJson(res, 200, errEnvelope(4002, "该邮箱已注册"), req.headers.origin);
+    const u = createUser({ email, password, name: email.split("@")[0] });
+    const { token, refreshToken } = issueTokens(u.uid);
+    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/user/login") {
+    const { email, phone_number, password } = body;
+    const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
+    if (!u || u.password !== password) {
+      return sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
+    }
+    const { token, refreshToken } = issueTokens(u.uid);
+    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/user/login_uid") {
+    const email = body.email || `mock-${body.uid || body.openid || Date.now()}@mock.local`;
+    let u = findUserByEmail(email) || (body.uid && findUserByUid(body.uid));
+    if (!u) {
+      u = createUser({ email, name: body.name || body.nickname || email.split("@")[0] });
+    }
+    const { token, refreshToken } = issueTokens(u.uid);
+    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/user/v1_basic_login") {
+    // old login path, same contract as /v2/user/login
+    const { email, phone_number, password } = body;
+    const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
+    if (!u || u.password !== password) {
+      return sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
+    }
+    const { token, refreshToken } = issueTokens(u.uid);
+    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/check_token") {
+    // reached only with a valid token (AUTH_PATHS guard above); the client
+    // just wants code 0 to know the session is still good
+    return sendJson(res, 200, envelope({ valid: true }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/user/user_hash") {
+    // called after register/login with the returned uid+secret; the exact
+    // data shape was not observable (client tolerates failure), so return a
+    // deterministic hash of the pair
+    const { createHash } = require("node:crypto");
+    const hash = createHash("md5").update(`${q.get("uid") || ""}:${q.get("secret") || ""}`).digest("hex");
+    return sendJson(res, 200, envelope({ hash }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/refresh_token") {
+    const rtUid = uidFromRefresh(body.refresh_token);
+    if (!rtUid || !findUserByUid(rtUid)) {
+      return sendJson(res, 200, errEnvelope(3010, "refresh token invalid"), req.headers.origin);
+    }
+    const { token, refreshToken } = issueTokens(rtUid);
+    return sendJson(res, 200, envelope({ token, refreshToken }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/login_code/mobile_code") {
+    return sendJson(res, 200, envelope({ url: `${B}/oauth/qr`, expire: 120000, code: "mock-qr-1", type: "login" }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/login_code/check") {
+    return sendJson(res, 200, errEnvelope(4004, "not scanned"), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/user/verify_password") {
+    if (me.password !== body.password) return sendJson(res, 200, errEnvelope(4000, "原密码错误"), req.headers.origin);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  const modPw = /^\/v2\/user\/modify_password\/([^/]+)$/.exec(p);
+  if (method === "POST" && modPw) {
+    if (me.password !== body.originPassword) return sendJson(res, 200, errEnvelope(4000, "原密码错误"), req.headers.origin);
+    me.password = body.newPassword; saveUser(me);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/user/forget_password") {
+    const { email, code } = body;
+    if (code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
+    if (email && !findUserByEmail(email)) return sendJson(res, 200, errEnvelope(4003, "该邮箱未注册"), req.headers.origin);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/user/reset_password") {
+    const { email, phone_number, code, password } = body;
+    if (code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
+    const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
+    if (!u) return sendJson(res, 200, errEnvelope(4003, "账号不存在"), req.headers.origin);
+    u.password = password; saveUser(u);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && (p === "/v2/get_code2" || p === "/v2/get_register_code2")) {
+    return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode, hint: `私有服务验证码固定为 ${cfg.verifyCode}` }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/phone/send_code") {
+    return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/phone/verify_code") {
+    if (body.code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/inspce_code") {
+    // verify a code the user typed (register/login flows); only reject when
+    // the caller actually sent a code that is wrong
+    if (body.code && body.code !== cfg.verifyCode) {
+      return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
+    }
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/verify/get_img") {
+    // raw captcha image bytes (the register page uses this as an <img> src);
+    // must be a real PNG, not JSON, or the browser's ORB blocks it
+    const f = path.join(cfg.assetDir, "captcha.png");
+    if (serveFile(res, f)) return;
+    return sendJson(res, 200, errEnvelope(404, "captcha image missing"), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/verify/get_token_img") {
+    const img = `${B}/assets/captcha.png`;
+    return sendJson(res, 200, envelope({ img, url: img, src: img, token: "mock-captcha-token", code: cfg.verifyCode }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/phone/area_list") {
+    return sendJson(res, 200, envelope([
+      { code: "+86", name: "中国 China" }, { code: "+1", name: "美国 USA" },
+      { code: "+44", name: "英国 UK" }, { code: "+81", name: "日本 Japan" },
+      { code: "+852", name: "香港 Hong Kong" }, { code: "+886", name: "台湾 Taiwan" },
+    ]), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/get_email_bind_code") {
+    return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/bind/email") {
+    if (body.email) { me.email = body.email; saveUser(me); }
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/bind/phone") {
+    if (body.phone_number) { me.phone_number = body.phone_number; saveUser(me); }
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && (p === "/v2/unbind/email" || p === "/v2/unbind/phone")) {
+    if (p.endsWith("/email")) me.email = "";
+    else me.phone_number = "";
+    saveUser(me);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  const bindType = /^\/v2\/bind\/([^/]+)$/.exec(p);
+  if (method === "POST" && bindType) {
+    me.third_account = me.third_account || {};
+    me.third_account[bindType[1]] = body.access_code || "mock-bound";
+    saveUser(me);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  const unbindType = /^\/v2\/unbind\/([^/]+)$/.exec(p);
+  if (method === "POST" && unbindType) {
+    if (me.third_account) delete me.third_account[unbindType[1]];
+    saveUser(me);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  const delUser = /^\/v2\/user\/delete\/([^/]+)$/.exec(p);
+  if (method === "POST" && delUser) {
+    deleteUser(me.uid);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+
+  /* ---- profile --------------------------------------------------- */
+  if (method === "GET" && p === "/v2/user/get_user_profile") {
+    return sendJson(res, 200, envelope({ gender: me.gender || "", name: me.name || "", avatar: me.avatar || "" }), req.headers.origin);
+  }
+  const updProf = /^\/v2\/user\/update_profile\/([^/]+)$/.exec(p);
+  if (method === "POST" && updProf) {
+    for (const k of ["name", "gender", "avatar"]) if (body[k] !== undefined) me[k] = body[k];
+    saveUser(me);
+    return sendJson(res, 200, envelope(publicUser(me)), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/upload/avatar") {
+    const mp = parseMultipart(req, raw);
+    const file = mp.files[0];
+    if (!file) return sendJson(res, 200, errEnvelope(4000, "no file"), req.headers.origin);
+    const rel = storeUpload(`avatars/${uid}/${Date.now()}_${file.filename || "avatar.png"}`, file.data);
+    const url = `${B}/files/${rel}`;
+    me.avatar = url; saveUser(me);
+    return sendJson(res, 200, envelope({ url }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_concat_info") {
+    return sendJson(res, 200, envelope({ email: "support@mock.local", qq: "", wechat: "" }), req.headers.origin);
+  }
+
+  /* ---- sync ------------------------------------------------------- */
+  if (method === "GET" && p === "/v2/sync/list") {
+    const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
+    return sendJson(res, 200, envelope({}, {
+      auto: listBackups(uid, "auto").map(fmt),
+      manual: listBackups(uid, "manual").map(fmt),
+    }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/sync/token") {
+    const type = q.get("type") || "auto";
+    const keys = (q.get("keys") || "").split(",").filter(Boolean);
+    const ts = Date.now();
+    const data = keys.map((k) => {
+      const key = `sync/${uid}/${type}/${ts}/${k}.json`;
+      return { url: `${B}/files/${key}?x=1`, key, token: "mock-oss-token", host: `${B}/oss-upload`, timestamp: ts };
+    });
+    if (!data.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
+    return sendJson(res, 200, envelope(data), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/sync/done") {
+    const type = body.type || "auto";
+    const recordTime = body.record_time || Date.now();
+    const keys = Array.isArray(body.keys) ? body.keys : (body.keys ? String(body.keys).split(",") : []);
+    addBackup(uid, type, String(recordTime), "pc", keys, recordTime);
+    const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
+    const list = (type === "manual" ? listBackups(uid, "manual") : listBackups(uid, "auto")).map(fmt);
+    return sendJson(res, 200, envelope({}, list), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/sync/download_url") {
+    const id = q.get("id") || "latest";
+    const type = q.get("type") || "auto";
+    let rec;
+    if (id === "latest") {
+      rec = listBackups(uid, type)[0];
+    } else {
+      rec = findBackup(uid, type, id);
+    }
+    if (!rec) return sendJson(res, 200, errEnvelope(4004, "backup not found"), req.headers.origin);
+    const data = (rec.keys || []).map((k) => ({
+      url: `${B}/files/sync/${uid}/${type}/${rec.ts}/${k}.json?x=1`,
+      fileKey: k,
+    }));
+    return sendJson(res, 200, envelope(data), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/sync/recover_basic") {
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "GET" && p === "/inf/user/recovery-pro") {
+    return sendJson(res, 200, { success: true, data: {} }, req.headers.origin);
+  }
+
+  /* ---- wallpaper -------------------------------------------------- */
+  if (method === "GET" && p === "/v2/get_wallpaper_list") {
+    // Client paging is 0-based: first load sends page=0, then page=nextPage.
+    // (1-based math here used to return slice(-20, 0) = [] for page 0, so
+    // the picker's cloud grid rendered empty.)
+    const page = parseInt(q.get("page") || "0", 10);
+    const all = wallpaperList();
+    const per = 20;
+    const totalPages = Math.max(1, Math.ceil(all.length / per));
+    const slice = all.slice(page * per, (page + 1) * per);
+    return sendJson(res, 200, envelope({ list: slice, total: all.length, page, nextPage: page + 1 < totalPages ? page + 1 : page, totalPages }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_wallpapers_by_id") {
+    const all = wallpaperList();
+    const one = all.find((w) => w._id === q.get("id")) || all[0];
+    return sendJson(res, 200, envelope(one ? [one] : []), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_next_wallpaper") {
+    const all = wallpaperList();
+    const one = all[Math.floor(Math.random() * all.length)] || { rawUrl: "" };
+    return sendJson(res, 200, envelope({ rawUrl: one.rawUrl }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_bing_wallpaper") {
+    const all = wallpaperList();
+    const one = all[0] || { src: { rawSrc: "" } };
+    return sendJson(res, 200, envelope({ src: { rawSrc: one.src.rawSrc } }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/random-wallpaper") {
+    const all = wallpaperList();
+    const one = all[Math.floor(Math.random() * all.length)];
+    return sendJson(res, 200, { success: true, data: one ? [{ src: { rawSrc: one.src.rawSrc }, _id: one._id, source: "mock" }] : [] }, req.headers.origin);
+  }
+  if (method === "GET" && p === "/get-wallpaper") {
+    return sendJson(res, 200, { success: true, data: wallpaperList() }, req.headers.origin);
+  }
+  if (method === "GET" && p === "/get-icons") {
+    const kw = (q.get("keyword") || "").toLowerCase();
+    let icons = iconPool().map((ic, i) => ({ url: ic.url, name: ic.name, source: "infinity", id: `icon-${i}` }));
+    if (kw) icons = icons.filter((ic) => ic.name.toLowerCase().includes(kw));
+    return sendJson(res, 200, { success: true, icons: icons.slice(0, 30) }, req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/like_wallpaper") {
+    setLiked(uid, body.id, !!body.state);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/collection_wallpaper") {
+    setCollected(uid, body.id, !!body.state);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_liked_wallpaper") {
+    const ids = listLiked(uid);
+    return sendJson(res, 200, envelope(wallpaperList().filter((w) => ids.includes(w._id))), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_collection_wallpaper") {
+    const ids = listCollected(uid);
+    return sendJson(res, 200, envelope(wallpaperList().filter((w) => ids.includes(w._id))), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/create_wallpaper_library") {
+    const lib = { libraryId: body.libraryId || `lib-${Date.now()}`, libraryName: body.libraryName || "我的壁纸库", wallpapers: body.wallpapers || [] };
+    upsertLibrary(uid, lib);
+    return sendJson(res, 200, envelope(lib), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_user_wallpaper_library") {
+    return sendJson(res, 200, envelope(listLibraries(uid)), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/has_wallpaper_library") {
+    const libs = listLibraries(uid);
+    return sendJson(res, 200, envelope({ has: libs.some((l) => l.libraryId === q.get("libraryId")) }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_user_wallpaper_library_items") {
+    // client does data.map(...) then wraps {items, count} itself,
+    // so data must be the raw array of items (each with a url field)
+    const lib = listLibraries(uid).find((l) => l.libraryId === q.get("libraryId"));
+    const items = (lib ? lib.wallpapers : []).map((w, i) => ({ url: w.url || w.rawUrl || "", id: w._id || `item-${i}` }));
+    return sendJson(res, 200, envelope(items), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_user_wallpaper_library_items_by_id") {
+    const all = wallpaperList();
+    const one = all.find((w) => w._id === q.get("libraryItemsId"));
+    return sendJson(res, 200, envelope(one ? [{ url: one.url, id: one._id }] : []), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/remove_wallpaper_library") {
+    deleteLibrary(uid, body.libraryId);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/remove_wallpaper_library_item") {
+    const lib = listLibraries(uid).find((l) => l.libraryId === body.libraryId);
+    if (lib) {
+      lib.wallpapers = lib.wallpapers.filter((w) => (w._id || w.id) !== body.libraryItemId);
+      upsertLibrary(uid, lib);
+    }
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/add_images_to_library") {
+    const lib = listLibraries(uid).find((l) => l.libraryId === body.libraryId);
+    if (lib) {
+      lib.wallpapers.push(...(body.wallpapers || []));
+      upsertLibrary(uid, lib);
+    }
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/rename_wallpaper_library") {
+    const lib = listLibraries(uid).find((l) => l.libraryId === body.libraryId);
+    if (lib) { lib.libraryName = body.libraryName; upsertLibrary(uid, lib); }
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_custom_color") {
+    return sendJson(res, 200, envelope(listColors(uid)), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/add_custom_color") {
+    const item = { id: `color-${Date.now()}`, ...body };
+    addColor(uid, item);
+    return sendJson(res, 200, envelope(item), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/set_custom_color_items") {
+    setColors(uid, Array.isArray(body) ? body : (body.items || []));
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/remove_custom_color") {
+    deleteColor(uid, body.id);
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/upload_wallpaper") {
+    const mp = parseMultipart(req, raw);
+    const file = mp.files[0];
+    if (!file) return sendJson(res, 200, errEnvelope(4000, "no file"), req.headers.origin);
+    const rel = storeUpload(`wallpapers/${uid}/${Date.now()}_${file.filename || "wallpaper.jpg"}`, file.data);
+    return sendJson(res, 200, envelope({ url: `${B}/files/${rel}` }), req.headers.origin);
+  }
+
+  /* ---- upload tokens ---------------------------------------------- */
+  if (method === "GET" && (p === "/v2/upload/token" || p === "/v2/upload/public_private_token")) {
+    const type = q.get("type") || "default";
+    return sendJson(res, 200, envelope({
+      token: "mock-oss-token", prefix: `uploads/${type}/`,
+      host: `${B}/oss-upload`, expires: 3600,
+    }), req.headers.origin);
+  }
+
+  /* ---- secondary --------------------------------------------------- */
+  if (method === "GET" && p === "/v2/search/list-tn") {
+    return sendJson(res, 200, envelope(ENGINES, { version: "1" }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/icon/title") {
+    const u = q.get("url") || "";
+    let title = u;
+    try { title = new URL(u).hostname; } catch (e) {}
+    return sendJson(res, 200, envelope({ title }), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/icon/get_icon_urls") {
+    const pool = iconPool();
+    const one = pool[0];
+    return sendJson(res, 200, envelope(one ? [{ url: one.url, host: q.get("host") || "example.com" }] : []), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/icon/get_logo_list") {
+    const pool = iconPool().slice(0, 2);
+    return sendJson(res, 200, envelope(pool.map((ic) => ({ src: ic.url }))), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/notification/list") {
+    // client reads data.list (retrieveList -> updateNotifications(t.list))
+    return sendJson(res, 200, envelope({ list: [] }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/collect") {
+    return sendJson(res, 200, envelope({}), req.headers.origin);
+  }
+  if (method === "GET" && p === "/v2/get_ext_version") {
+    return sendJson(res, 200, envelope({ version: "11.0.41" }), req.headers.origin);
+  }
+
+  /* ---- weather (weatheroffer base) --------------------------------- */
+  if (method === "GET" && p === "/weather/city/locate") {
+    return sendJson(res, 200, { city: { cid: "101010100", name: "北京", country: "中国" } }, req.headers.origin);
+  }
+  if (method === "GET" && p === "/weather/forecast") {
+    const days = [];
+    const conds = ["晴", "多云", "晴", "多云", "小雨", "晴", "多云"];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(Date.now() + i * 86400000);
+      days.push({
+        date: d.toISOString().slice(0, 10), cond_txt_d: conds[i], cond_txt_n: "晴",
+        tmp_max: String(28 - i), tmp_min: String(18 - i),
+        cond_code_d: "100", cond_code_n: "100", wind_dir: "北风", wind_sc: "2级",
+      });
+    }
+    return sendJson(res, 200, { forecast: days }, req.headers.origin);
+  }
+  if (method === "GET" && p === "/weather/city/list") {
+    const kw = (q.get("searchkey") || "").toLowerCase();
+    const cities = [
+      { cid: "101010100", name: "北京" }, { cid: "101020100", name: "上海" },
+      { cid: "101280101", name: "广州" }, { cid: "101280601", name: "深圳" },
+      { cid: "101110101", name: "西安" }, { cid: "101230101", name: "福州" },
+      { cid: "101200101", name: "武汉" }, { cid: "101210101", name: "杭州" },
+    ];
+    return sendJson(res, 200, cities.filter((c) => !kw || c.name.includes(kw)), req.headers.origin);
+  }
+
+  /* ---- not implemented --------------------------------------------- */
+  return sendJson(res, 200, { code: 404, message: `backend: not implemented: ${method} ${p}`, data: null }, req.headers.origin);
+}
+
+module.exports = { handle };

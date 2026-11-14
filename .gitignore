@@ -1,0 +1,12 @@
+# Runtime data (regenerated / local state, never commit)
+backend/data/
+# Generated analysis artifact (113 MB, stays on disk)
+analysis/rea-analysis.json
+# Node / Python junk
+scripts/node_modules/
+scripts/__pycache__/
+**/__pycache__/
+# Logs
+*.log
+# OS junk
+.DS_Store

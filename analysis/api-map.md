@@ -1,0 +1,345 @@
+# Infinity Pro Tab 服务端接口映射报告
+
+> 调查对象：`original/wemark`（Infinity Pro Tab v11.0.41，Manifest V3，webpack 打包）
+> 方法：只读 grep / 上下文提取 + acorn 解析 webpack 模块表，未修改任何源文件
+> 关键文件：`newtab/newtab.js`（新标签页主包，599 个模块）、`background.js`、`serviceworker.js`、`popup/popup.js`、`14.js` / `6.js`（共享 store 与 API 模块）、`22.js`–`26.js`（多语言分包，内容与主包重复）、`9.js`（slave 消息桥）、`chatai/`（AI 聊天分包）
+
+## 1. 基地址与环境切换
+
+### 1.1 配置模块（每个入口包各有一份，语义相同）
+
+所有基地址集中定义在配置模块（`background.js` / `newtab/newtab.js` / `popup/popup.js` 开头的模块 0）里，以单字母常量 + 三元表达式写死。导出别名（以 `newtab/newtab.js` 为准，各包本地变量名不同但导出语义一致）：
+
+| 导出 | 含义 | 生产值（当前构建） | 测试值 |
+|---|---|---|---|
+| `.y` | API v2 基地址 | `https://api.inftab.com/v2` | `https://api-infinitynewtab-com.test690.com/v2` |
+| `.w` | API 裸基地址（无 `/v2`） | `https://api.inftab.com` | `https://api-infinitynewtab-com.test690.com` |
+| `.x` | infinity-api（老版 V1 接口） | `https://infinity-api.infinitynewtab.com`（不切换） | 同左 |
+| `.B` | 官网源 | `https://inftab.com` | `https://test.inftab.com` |
+| `.A` | 天气服务 | `https://weatheroffer.com/api/extfans`（不切换） | 同左 |
+| `.a` | 图标 CDN | `https://infinityicon.infinitynewtab.com/assets` | 同左 |
+| `.u` | 隐私页 | `https://privacy.inftab.com/privacy` | 同左 |
+| `.e` | 版本代号 | `"pro"` | 同左 |
+| `.C` | 客户端信息对象（见 1.3） | — | — |
+
+证据：`background.js` 开头 `T=s?"https://api.inftab.com/v2":"https://api-infinitynewtab-com.test690.com/v2",x=s?..."`；`newtab/newtab.js` 同款；`serviceworker.js` 则把 v2 基地址写死为生产值（`p="https://api.inftab.com/v2"`，无切换逻辑）。
+
+### 1.2 切换逻辑：编译期常量，没有运行时开关
+
+- 切换条件就是一个布尔常量：`background.js` 里的 `s=!0`、`newtab/newtab.js` 里的 `a=!0`（导出为 `.q`）。当前构建恒为 `true`，即**永远走生产地址**。
+- 代码里**没有**从 `chrome.storage`、URL 参数或页面开关读取环境的地方（grep `test690|isTest|testEnv` 只命中基地址定义本身）。`test690.com` 是测试环境域名，**不是运行时可切换的开关**——要切测试环境必须改源码常量重新打包。
+- 例外：`serviceworker.js` 的 v2 基地址是写死的生产值，即使切测试常量也不会变。
+- 另一处三元：`S=a?location.origin:s?"https://inftab.com":"https://test.inftab.com"`，其中 `a`（`.s` 导出）是"是否网页版"标志，扩展里恒为 `false`，所以官网源恒为 `https://inftab.com`。
+
+### 1.3 客户端信息对象 `.C`（请求里反复出现的公共参数来源）
+
+`background.js` 配置模块内 `k` 对象（导出为 `.C`）：
+
+- `lang`：`chrome.i18n.getUILanguage()` 归一化（如 `zh-CN`、`en-US`）；网页版时读 `localStorage.langCode`
+- `extVersion`：`chrome.runtime.getManifest().version` = `11.0.41`
+- `extId`：`chrome.runtime.id`
+- `platform`：扩展里恒为 `"chrome"`；`platformVersion`：浏览器版本号（UA 解析）；`runtimePlatform`：浏览器名（`chrome`，装了 360 相关插件时为 `"360"`）
+- `isZh`：`lang==="zh-CN"`；`vendor`：`"Chrome"`
+- 其它常量：教程域名 `s?"jiaocheng.inftab.com":"qzeuoq1yf.hn-bkt.clouddn.com"`、图片 CDN 另有 `https://infinitypro-img.infinitynewtab.com/findaphoto/big`（`14.js` 命中，用于"找图"功能）
+
+## 2. 请求封装方式
+
+### 2.1 两层封装
+
+**外层——业务请求函数 `_`（`newtab/newtab.js` 模块 3 附近，`l.a` / `a.a`）**，基于 axios 实例 `b=a.a.create({timeout:6e4})`（60 秒超时；另有一个 30 秒超时的独立实例 `l` 专供刷新 token 用）：
+
+```js
+_.get(url, params, opts) / _.delete(...)     // params 进 query
+_.post(url, data, opts) / _.patch / _.put    // data 进 JSON body
+_.jsonp(url, params, opts)
+```
+
+选项字段（以下划线开头，不会发到服务端）：
+
+| 选项 | 作用 |
+|---|---|
+| `_auth: true` | 必须带登录 token，否则直接抛 `Error("error token")`，不发请求 |
+| `_proxy: true` | 不走本页 axios，改走 slave 消息桥发请求（见 2.2） |
+| `_proxyIgnoreRes: true` | 发了就不管响应（埋点用） |
+| `_single: true 或 "名字"` | 同名请求去重：发新请求前取消掉同名未完成的旧请求（CancelToken）；`true` 时 key 为 `method + "-" + url` |
+| `_delay: 毫秒` | 发请求前先睡指定时间 |
+| `_responseAll: true` | 返回完整 axios 响应而不是只返回 `data` |
+| `_Authorization: "Bearer ..."` | 内部使用：刷新后重试时直接指定 Authorization，防循环刷新 |
+| `timeout` / `headers` / `withCredentials` | 直传 axios；`withCredentials: true` 只出现在取验证码的几个接口（见 3.1） |
+
+**请求头（`_auth` 时自动加，见 `newtab/newtab.js` 约 8000 行附近的 `_` 函数）：**
+
+- `Authorization: Bearer <token>`，同时还加一份 `i-token: Bearer <token>`
+- 当 URL 包含 v2 基地址（`.y`）时再加三个头：`i-lang: <C.lang>`、`i-edition: pro`、`i-version: <C.extVersion>`（即 `11.0.41`）
+
+**响应处理：**
+
+- 默认只返回 `response.data`；v2 接口的信封是 `{code, message, data, meta?}`，**`code===0` 才算成功**，其余由各调用点自行判断（多数调用点写 `0!==t.code` 即视为失败）
+- 裸基地址接口（`/random-wallpaper`、`/get-wallpaper`、`/get-icons`）不走 `code` 信封，改用 `{success: true/false, data}`；`infinity-api`（`/user/recovery-pro`）同样是 `{success, data}`；天气服务（weatheroffer）直接返回裸数据，无信封
+- 网络层失败（axios 拦截器）会把错误 `message` 改写为 i18n 的 `"network_error"`
+
+**错误码（代码里实际分支处理过的）：**
+
+| 码 | 含义 / 处理 |
+|---|---|
+| `0` | 成功 |
+| `3010` | token 失效：自动调刷新接口拿新 token，然后**原请求重发一次**（`_Authorization` 置新值防死循环） |
+| `3012` | token 相关：刷新接口里与 3010 并列处理，失败时不抛错、改走 `setOutdated()`（标记过期） |
+| `3006` | `login_uid` 换 token 失败（第三方登录 qq/wechat 分支弹"获取token失败"） |
+| `3021` | 图片验证码错误（取邮箱/手机验证码后触发刷新图形验证码） |
+
+### 2.2 `_proxy`：slave 消息桥（`9.js` 模块 161）
+
+`_proxy: true` 的请求不由新标签页直接发，而是 `postTask("slave:fetch", {url, request, option})` 发给 slave：
+
+- serviceworker 场景：slave 连到 Workbox SW，用 `messageSW` 投递
+- background 场景：slave 用 `chrome.runtime.sendMessage` 投递给 background 页
+- 实际执行 fetch 的是 background / serviceworker 上下文。**对本地模拟的意义：URL 不变，仍按第 3 节的清单实现；但 mock 服务必须允许跨域**（建议 `Access-Control-Allow-Origin: *`，因为请求源是扩展上下文而非普通网页）
+
+### 2.3 密码处理：MD5
+
+所有密码字段先过 `g()` 再发送。`g` 是模块 82 的默认导出，经 acorn 解析 webpack 模块表确认：**MD5 实现**（初值 `1732584193/-271733879/-1732584194/271733878`、轮常量 `-680876936` 即 `0xd76aa478`，js-md5 同款），输出 32 位小写 hex。同一函数还被用来算搜索引擎列表的 `hash` 字段（`g()(JSON.stringify(list))`）。
+
+证据：`newtab/newtab.js` `password:g()(e)`（register/login/modify/reset/verify 各处）；模块 82 源码（`n(82)`，`t.exports=function(t,e){...bytesToHex...}`）。
+
+### 2.4 刷新 token（`p()`，`newtab/newtab.js` 约 6400 行附近）
+
+- 触发条件二选一：请求返回 `code===3010`；或发请求前发现 token 的 JWT `exp` 距现在不足 60 秒（`parseJwt` 解 exp，`getTimestamp()` 取服务器时间，`Math.floor(ts/1000) > exp - 60` 即刷新）
+- 单飞：并发多个请求同时要刷新时只发一次，其余排队等结果（`h` 等待队列 + `f` 进行中标志）
+- 成功条件：HTTP 200 **且** `code===0`；失败且 code 不是 3010/3012 时抛错，否则 `setOutdated()`（见 4.2）
+
+## 3. 接口清单
+
+约定：`V2` = `https://api.inftab.com/v2`（`.y`），`BARE` = `https://api.inftab.com`（`.w`），`INF` = `https://infinity-api.infinitynewtab.com`（`.x`），`WEA` = `https://weatheroffer.com/api/extfans`（`.A`），`AI` = `https://infinity-ai.haohuola.com/api/`（chatai 生产，测试为 `https://api-infinity-ai.test690.com/api/`）。`md5(x)` 表示 MD5 hex。`[A]` 表示 `_auth`，`[P]` 表示 `_proxy`。
+
+### 3.1 认证与账号（核心）
+
+| 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
+|---|---|---|---|---|
+| POST | V2 `/user/register` | 邮箱注册 | body `{email, password: md5, repeatPassword: md5, code}`（code 为邮箱验证码） | 信封与登录同款（见登录行）；`data.user/token/refreshToken`（推断，见注 1） |
+| POST | V2 `/user/login` | 邮箱/手机登录 | body `{email?, phone_number?, password: md5}`（两者至少一个，`trim()` 后传） | `code===0` 时 `data.user`（→`loginEmailSuccess`）、`data` 整体（→`setToken`，即 `data.token`）、`data.refreshToken` |
+| POST | V2 `/user/login_uid` | 第三方登录换 token（qq/wechat） | body = 第三方登录页 postMessage 回来的整个数据对象（透传）；`timeout: 10s` | `code===0` 时 `data`（`data.token`）、`data.refreshToken`；`code===3006` 弹"获取token失败" |
+| POST | V2 `/user/v1_basic_login` | V1 老账号登录 | body 透传；`timeout: 10s` | 未在本次验证中触发；后端已按登录同款实现 |
+| GET | V2 `/user/user_hash?uid=&secret=<redacted> | 取 mobile uid（扫码登录相关） | query `{uid, secret}` | **2026-11-13 实测：注册成功后立即调用**（uid+secret），后端返回 `data.{hash}`（md5(uid:secret)）；data 形状未完全确认，客户端可容忍失败 |
+| GET | V2 `/login_code/mobile_code` [A] | 取扫码登录二维码 | 无 | `code===0` 时 `data.{url, expire, code, type}`；`url` 渲染二维码，`expire`（毫秒→秒）做倒计时，随后调 `/login_code/check` 轮询 |
+| POST | V2 `/login_code/check` [A] | 扫码登录结果轮询 | body `{code, type}`（取自上一接口的 `data`） | `code===0` 视为扫码成功，走登录完成流程（`data` 内字段未在静态代码中展开） |
+| GET | V2 `/check_token` [A] | 校验 token 是否过期 | 无 | 后端已实现：有有效 token 返回 `code 0`，无 token 返回 `code 3010`；调用点未在本次验证中触发 |
+| POST | V2 `/refresh_token` | 刷新 token | body `{refresh_token}`；头 `i-lang` | 要求 HTTP 200 且 `code===0`；`data.{token, refreshToken}` |
+| POST | V2 `/user/verify_password` [A] | 修改密码前验原密码 | body `{password: md5}` | `code===0` |
+| POST | V2 `/user/modify_password/{uid}` [A] | 修改密码 | path 为当前 `userInfo.uid`；body `{originPassword: md5, newPassword: md5}` | 返回值直接返回（调用点未再读字段） |
+| POST | V2 `/user/forget_password` | 找回密码（邮箱分支） | body `{email, code}`（code 为邮箱验证码） | `code===0` 时 `data`；随后跳 `/reset-password/index.html?account=&code=` |
+| POST | V2 `/user/reset_password` | 重置密码 | body `{password: md5, repeatPassword: md5, email?, code, phone_number?}`（email/phone 二选一，`trim()`） | `code===0` 时 `data` |
+| POST | V2 `/get_code2?lang=<lang>` | 找回密码-发邮箱验证码 | query `lang`；body `{email, code, token?}`（code 为图形验证码文字；`token` 为图形验证码 token，仅当浏览器不支持 cookie 时传）；`withCredentials: true` | `code===0` 时 `data`；`code===3021` 时刷新图形验证码 |
+| POST | V2 `/get_register_code2?lang=<lang>` | 注册-发邮箱验证码 | 同上 `{email, code, token?}`；`withCredentials: true` | 同上 |
+| POST | V2 `/phone/send_code` | 发手机验证码 | body `{phone_number, type: "reset_password", code, token?}`；`withCredentials: true` | `code===0` 时 `data`；`code===3021` 时刷新图形验证码 |
+| POST | V2 `/phone/verify_code` | 校验手机验证码（找回密码手机分支） | body `{phone_number, code}` | `code===0` 时 `data`；随后跳 reset-password 页 |
+| POST | V2 `/inspce_code` | 验证码校验（名字疑似 `inspect_code` 拼错） | body 透传 | **2026-11-13 实测：注册页填完邮箱验证码点下一步时调用**（两次），后端按固定验证码校验（错返回 4001） |
+| GET | V2 `/verify/get_token_img` | 取图形验证码图片 | 无 | `code===0` 时 `data`（内含图片与 token，字段未展开）；后端同时返回 `img/url/src/token/code` 五个别名 |
+| GET | V2 `/verify/get_img?t=<ts>` | 图形验证码原图（`<img>` src） | 无 | **返回真实 PNG 字节**，不是 JSON（返回 JSON 会被浏览器 ORB 拦掉）；`t` 为时间戳防缓存 |
+| GET | V2 `/phone/area_list` | 区号列表 | 无 | `code===0` 时 `data` |
+| POST | V2 `/get_email_bind_code` [A] | 绑定邮箱-发验证码 | body 透传；`withCredentials: true` | `code===0` 时 `data` |
+| POST | V2 `/bind/email` [A] | 绑定邮箱 | body 透传 | `code===0` 时 `data` |
+| POST | V2 `/bind/phone` [A] | 绑定手机 | body 透传 | `code===0` 时 `data` |
+| POST | V2 `/unbind/email` [A] | 解绑邮箱 | body `{}` | `code===0` 时 `data` |
+| POST | V2 `/unbind/phone` [A] | 解绑手机 | body `{}` | `code===0` 时 `data` |
+| POST | V2 `/bind/{type}` [A] | 绑定第三方账号 | body `{access_code}` | `code===0` 时 `data` |
+| POST | V2 `/unbind/{type}` [A] | 解绑第三方账号 | body `{}` | `code===0` 时 `data` |
+| POST | V2 `/user/delete/{uid}` [A] | 注销账号 | path 为当前 `userInfo.uid`；body `{}` | 返回值直接返回 |
+| — | V2 `/login/{google,facebook,qq,weibo,wechat}` | 第三方登录页（非 API，浏览器弹窗打开） | 弹窗 URL = `{V2}/login/<渠道>` | 页面每 300ms 收 `postMessage({from:"origin_login"})`，等页面回 postMessage `{key:"login", ...登录数据}`；qq/wechat 走 `/user/login_uid`，其余直接 `setUserData(t)` + `setToken(t)` + `setRefreshToken(t.refreshToken)` |
+
+注 1：注册接口的响应形状未在注册页代码里逐字段确认；登录流程对 `data.user/token/refreshToken` 的处理见 `14.js`（`login()`：`loginEmailSuccess(i.data.user)`、`setToken(i.data)`、`setRefreshToken(i.data.refreshToken)`），注册大概率同款信封，mock 时按同款实现即可。
+
+### 3.2 用户资料（核心）
+
+| 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
+|---|---|---|---|---|
+| GET | V2 `/user/get_user_profile` [A][P] | 拉用户资料 | 无 | `code===0` 时 `data.{gender, name, avatar}`（写入 `userInfo`；`uid/secret/email/phone_number` 来自登录响应，不从这里取） |
+| POST | V2 `/user/update_profile/{uid}` [A] | 改资料 | path 为当前 `userInfo.uid`；body = 资料字段对象（透传，调用点传入 `{name, gender, avatar}` 一类字段） | 成功后本地同步改 `userInfo.{name, gender, avatar}` |
+| POST | V2 `/upload/avatar` [A] | 上传头像 | `FormData{file}`；头 `Content-Type: multipart/form-data` | `code===0` 即成功（否则弹"upload_avatar_failure"） |
+| GET | V2 `/get_concat_info` | 联系/修复信息 | 无 | `code===0` 时 `data`（原样返回给调用点；serviceworker 会缓存 1 小时） |
+
+`userInfo` 在代码里被实际读到的字段（`14.js` 统计）：`uid`、`secret`、`email`、`phone_number`、`name`、`gender`、`avatar`、`third_account`、`renderAI`，以及两个同步相关的标记 `backup-version-v2`、`auto-backup`（见 3.3）、`mobileuid`（错误上报过滤白名单里出现）。
+
+### 3.3 同步（核心）：上传 / 下载 / 恢复
+
+同步的是一份 JSON 文件，内容是 7 个本地 store 各自 `getBackupData()` 的结果，以 `backupFileKey` 为 key 组装：
+
+| backupFileKey | 内容字段 |
+|---|---|
+| `note` | `list`、`checkedId` |
+| `searcher` | `searchEngine` |
+| `setting` | `setting` |
+| `site` | `sites` |
+| `todo` | `todoList` |
+| `wallpaper` | `id`、`url`、`rawUrl`、`wpSource`、`wpSourceName`、`type`、`switchType`、`color`、`timeEnd`、`index`、`opacity`、`blur`、`cloudRecentUsed`、`cloudRecentUsedOrder`、`customColorItems`、`nextPage`、`totalPage`、`wpExt` |
+| `weather` | `list`、`unit` |
+
+证据：`14.js` 里的 `initAutoBackup("note",["list","checkedId"])`、`initAutoBackup("searcher",["searchEngine"])` 等 7 处调用；`getAllBackupData()` / `toSync()`。
+
+| 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
+|---|---|---|---|---|
+| GET | V2 `/sync/list` [A][P] | 同步记录列表 | 无 | `code===0` 时 `meta.auto[]`、`meta.manual[]`，每项 `{_id, _platform}` → 客户端映射为 `{id: _id, time: fmtTime(Number(_id)), platform: _platform ?? "pc"}` |
+| GET | V2 `/sync/token` [A] | 取上传凭证（自动备份） | query `{type: "auto", keys: "<fileKey 逗号列表>"}` | `code===0` 且 `data` 非空；`data[]` 每项 `{url, key, token, host}`；随后逐项 `POST FormData{token, key, file}` 到 `host`（OSS 直传，`multipart/form-data`，超时 180s），成功后 `localStorage.setItem("pre-sync-id", <timestamp>)` |
+| GET | V2 `/sync/token` [A] | 取上传凭证（手动备份） | query `{type: "manual", keys: "data"}` | `data[0]` 的 `{token, url, timestamp, host}`；同样 FormData 直传到 `host` |
+| POST | V2 `/sync/done` [A] | 上传完成确认（自动） | body `{type: "auto", websocketkeys: <fileKey 列表>, keys: <同左>, record_time: <timestamp>}` | `code===0` 时 `meta[]`（同 `/sync/list` 的项结构）→ 更新自动备份列表 |
+| POST | V2 `/sync/done` [A] | 上传完成确认（手动） | body `{type: "manual", keys: "data", record_time: <timestamp>}` | 同上 |
+| GET | V2 `/sync/download_url` [A] | 取下载地址 | query `{id, type: "auto"/"manual", keys: "all"}` | `code===0` 时 `data[]` 每项 `{url, fileKey}`；随后逐项 `GET url + "&timestampid=" + (id==="latest" ? Date.now() : id)`（超时 180s）；manual 按 `fileKey` 合并成一个对象，auto 按 `fileKey` 分组；下载内容按 `backupFileKey` 分发给各 store 的 `mergeRemote()` |
+| GET | V2 `/sync/recover_basic` [A] | 免费版 V1 数据恢复 | 无；`timeout: 200s` | `code===0` 时 `data`（整个 V1 数据包，结构未展开；随后 `useRemote(data)` 合并，再触发一次备份） |
+| GET | INF `/user/recovery-pro` | Pro 版 V1 数据恢复 | query `{uid, secret}`（取自 `userInfo`）；`timeout: 200s`；**无 `_auth`**（靠 uid+secret 鉴权） | `success===true` 时 `data`（整个 V1 数据包；失败则抛错）；同样 `useRemote` 合并后触发备份 |
+
+同步触发逻辑（`14.js` sync store，`getAutoLatest` / `autoRunGetAutoLatest` / `toSync`）：
+
+- 启动后（登录态变化的 reaction 里 `setTimeout(..., 0)` 调 `getAutoLatest()`）：先 `GET /sync/list`；若无自动备份记录且 `userInfo["auto-backup"]` 为真且无 `userInfo["backup-version-v2"]` → 按有无 email 决定调 V1 恢复（有 email 调 `basic`，否则调 `pro`）；否则直接触发一次备份
+- 若有自动备份且最新一条的 `id` 与本地 `syncId`、`waitMergeId`、`localStorage["pre-sync-id"]` 都不同 → 下载并合并（`getDetail(id, "auto")`）
+- 本地 7 个 store 的字段变化会触发自动备份反应（`initAutoBackup`），经 `updateSyncPipe` 把变更写进 `store-sync` 的 `autoBackupPipe {data, timestamp, websocketKeys}`，再走 `/sync/token` → OSS 上传 → `/sync/done`
+- 手动备份：收集 7 个 store 的全量数据 → `/sync/token?type=manual` → 上传 → `/sync/done`
+
+### 3.4 壁纸与收藏（核心）
+
+壁纸 URL 有一套客户端变换（`newtab/newtab.js` 壁纸模块的 `k()` 函数）：原始地址 `rawSrc` 派生出 `url = rawSrc + "?imageView2/2/w/<屏宽>/...interlace/1"`、`content/thumbnail`（小图变体）。**mock 只需返回 `rawSrc`，变换由客户端做。**
+
+| 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
+|---|---|---|---|---|
+| GET | V2 `/get_wallpaper_list` | 壁纸列表（分类浏览） | query `{client: "pc", ...params}`（`params` 由调用点透传，含 `source/type/page/order`；`order` 在客户端被改写：`"1"→"like"`、`"2"→"_id"`；**`page` 是 0-based**，首屏发 `page=0`，之后发 `data.nextPage`）；`_single: "getWallpaperListByType"` | `code===0` 时 `data.list[]`，每项取 `src.rawSrc`；客户端随后把 `data.list` 赋给 `data.data` 并置 `success=1`；响应还应含 `nextPage`/`totalPages`（客户端用 `nextPage` 续翻、`totalPages` 记总页数） |
+| GET | V2 `/get_wallpapers_by_id` | 按 id 取壁纸 | query `{id}` | `code===0` 时 `data[]`，每项取 `src.rawSrc` |
+| GET | V2 `/get_next_wallpaper` | 下一张壁纸（轮播/自动换） | query `{source, type: "library", _id?}`；`_single: "getNextWallpaper"` | `code===0` 时 `data.{rawUrl}` |
+| GET | V2 `/get_bing_wallpaper` | 必应每日壁纸 | 无；`_single: "getBingWallpaper"` | `data.{src: {rawSrc}}`（注意：这里不判 `code`，直接取 `data`；出错时看 `t.error`） |
+| GET | BARE `/random-wallpaper` | 随机壁纸（点风车/换壁纸时触发） | query `{_: Date.now()}` | **`{success, data}` 信封**；`data[0].{src: {rawSrc}, _id, source}` |
+| GET | BARE `/get-wallpaper` | 壁纸列表（另一入口） | query = 调用点透传对象；`_single: "getWallpapers"` | `data` 数组（无 `code` 信封，直接取 `data`），每项取 `src.rawSrc` |
+| GET | BARE `/get-icons` | 图标搜索 | query `{lang, page, type, source, keyword, version}`（`version` 仅当本地 `l` 为真时传 `extVersion`）；`_single`、`_delay: 200` | **`{success, icons[]}` 信封**；`icons[]` 每项按 `source==="infinity"` 时特殊处理 `infinity://wallpaper` 等 URL |
+| POST | V2 `/like_wallpaper` [A] | 点赞壁纸 | body `{id, state}` | `code===0` |
+| POST | V2 `/collection_wallpaper` [A] | 收藏壁纸 | body `{id, state}` | `code===0` |
+| GET | V2 `/get_liked_wallpaper` [A] | 已点赞列表 | 无 | 整包返回（调用点直接用 `data`） |
+| GET | V2 `/get_collection_wallpaper` [A] | 已收藏列表 | 无 | 同上 |
+| POST | V2 `/create_wallpaper_library` [A] | 新建壁纸库 | body `{libraryName, libraryId, wallpapers}` | 整包返回 |
+| GET | V2 `/get_user_wallpaper_library` [A] | 我的壁纸库 | 无 | 整包返回（另见 3.6：同一路径挂在 BARE 下带 `/v2` 前缀的版本只出现在 serviceworker 缓存路由里） |
+| GET | V2 `/has_wallpaper_library` [A][P] | 是否已有该壁纸库 | query `{libraryId}` | 整包返回 |
+| GET | V2 `/get_user_wallpaper_library_items` [A] | 库内壁纸 | query `{libraryId}` | `data[]` 每项取 `url` 派生 `content/url/rawUrl`；客户端重组为 `{items, count}` |
+| GET | V2 `/get_user_wallpaper_library_items_by_id` [A] | 按条目 id 取库内壁纸 | query `{libraryItemsId}` | `data[]` → `{items, count}` |
+| POST | V2 `/remove_wallpaper_library` [A] | 删除壁纸库 | body `{libraryId}` | 整包返回 |
+| POST | V2 `/remove_wallpaper_library_item` [A] | 删除库内一项 | body `{libraryId, libraryItemId, ext}` | 整包返回 |
+| POST | V2 `/add_images_to_library` [A] | 向库加图 | body `{libraryId, wallpapers}` | 整包返回 |
+| POST | V2 `/rename_wallpaper_library` [A] | 库改名 | body `{libraryId, libraryName}` | 整包返回 |
+| GET | V2 `/get_custom_color` [A] | 自定义配色列表 | 无 | `code===0` 时整包返回 |
+| POST | V2 `/add_custom_color` [A] | 加配色 | body `{...配色字段, newVer: true}` | `code===0` |
+| POST | V2 `/set_custom_color_items` [A] | 设置配色项 | body 透传（配色对象） | `code===0` |
+| POST | V2 `/remove_custom_color` [A] | 删除配色 | body `{id, newVer: true}` | `code===0` |
+| POST | V2 `/upload_wallpaper` | 上传壁纸（投稿） | `FormData`（multipart）；**无 `_auth` 标记** | `code===0` 时 `data` |
+
+### 3.5 文件上传（OSS 中转，笔记图片 / 自定义壁纸库共用）
+
+| 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
+|---|---|---|---|---|
+| GET | V2 `/upload/token` [A] | 取 OSS 上传凭证（通用桶） | query `{type: <桶名>}` | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}` |
+| GET | V2 `/upload/public_private_token` [A] | 取 OSS 上传凭证（公开/私有桶） | query `{type}`；仅当 `type` 为 `infinity-notes-img` 或 `custom-wallpaper-library` 时走这个接口 | 同上 |
+| POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}` |
+
+凭证客户端缓存：`expires` 秒后减 600 秒作为本地过期时间（`endTime = Date.now() + 1000 * (expires - 600)`），过期前复用。
+
+### 3.6 次要接口
+
+| 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
+|---|---|---|---|---|
+| GET | WEA `/city/locate` | 按 IP 定位城市 | query `{lang}`；`timeout: 10s` | 直接读 `t.city`（无信封）；失败返回 `{error}` |
+| GET | WEA `/weather/forecast` | 天气预报 | query `{lang, cid}`；`timeout: 10s` | 直接读 `.forecast`（无信封） |
+| GET | WEA `/city/list` | 城市搜索 | query `{lang, searchkey}`；`timeout: 10s` | 整包当 `data` 返回 |
+| GET | V2 `/search/list-tn` | 搜索引擎列表 | query `{lang, platform, platformVersion, edition: "pro", maybe360, version}`（`version` 传缓存的版本号，无缓存时传 `Date.now()`；生产环境节流 10 分钟，测试 1 分钟） | `code===0` 时 `data[]` 逐项映射：`{name, uuid: seId, logo, desc, types, highlight?...}`；`meta.version` 存为本地版本号；客户端另算 `hash = MD5(JSON)` 与本地 `listHash` 比较决定是否更新 |
+| GET | V2 `/icon/title` | 取网页标题（加图标时） | query `{url}`；`_single`、`_delay: 0`、`timeout: 3s` | `code===0` 时 `data.title` |
+| GET | V2 `/icon/get_icon_urls` | 取网站图标地址 | query `{host}` | `code===0` 时 `data[].url` |
+| GET | V2 `/icon/get_logo_list` | 取网站 logo | query `{host, limit: 2}`；`_single`、`_delay: 100` | `code===0` 时 `data[].src` |
+| GET | V2 `/notification/list` | 通知列表 | query `{platform, runtimePlatform, platformVersion}`；10 分钟节流 | `code===0` 时 `data.list[]`（2026-11-13 实测修正：`retrieveList` 里 `updateNotifications(t.list)`，`data` 是 `{list}` 对象不是数组；返回 `[]` 会导致 `undefined.map` 抛错） |
+| POST | V2 `/collect` | 前端报错上报 | body `{type, user, stack, info, env}`（`user` 是过滤后的 JSON，只留 `mobileuid/avatar/refreshToken/secret/gender/name`；`env` 是 `.C` 客户端信息全量） | `code===0` 时 `data` |
+| GET | 任意 URL | 埋点发送（`sendLog`） | URL 是 GA 统计地址（`ga.getPageviewUrl/getEventUrl` 生成）；`_proxy` + `_proxyIgnoreRes` | 不读响应 |
+| GET | `https://suggestion.baidu.com` | 搜索建议 | query `{q}`（百度联想接口）；`_single`、`_delay: 200` | 返回数组，取 `[2]`（无则取 `[1]`）逐项拼 `{text}` |
+| GET | BARE `/v2/get_ext_version` | 取扩展版本（供其它端） | — | **扩展 JS 内无调用点**；只出现在 `serviceworker.js` 的缓存路由里（缓存 1 小时） |
+| GET | BARE `/v2/get_user_wallpaper_library` | 我的壁纸库（另一挂载） | — | 同上，只出现在 serviceworker 缓存路由里 |
+| — | AI `/api/chat/list`、`/api/chat/recommended`、`/api/chat/assistant-list`、`/api/chat-pay/vip-group` | AI 聊天列表/推荐/助手/VIP 组 | — | 只出现在 `serviceworker.js` 缓存路由（缓存 10 分钟，`credentials: omit`）；调用点在 `chatai/` 分包内，未逐个展开 |
+| POST | AI `chat-sub/check`、`chat-sub/cancel`、`chat-sub/resume`、`chat-sub/checkout`、`chat-sub/plan` [A] | AI 订阅查询/取消/恢复/结算/套餐 | body `{}`（check/cancel/resume）/`{planId}`（plan 相关） | `code===0` 时 `data` |
+
+serviceworker 的缓存路由（`serviceworker.js` 末尾，Workbox 路由，按 pathname 匹配）：`/get_concat_info` 与 `/v2/get_ext_version`（缓存 1 小时）、`/v2/get_user_wallpaper_library`、`/get-wallpaper`、`/get-icons`、`/api/chat/*` 与 `/api/chat-pay/*`（缓存 10 分钟，最多 10 条）。本地模拟若要还原启动体验，这些路由的缓存语义可以忽略（直接返回新鲜数据即可）。
+
+## 4. 登录态存储与过期处理
+
+### 4.1 存在哪
+
+用户 store（`14.js` / `6.js` 里的 userStore）的持久化键是 **`store-user`**，键名定义在存储键模块（`newtab/newtab.js` 约 17300 行：`t.storeUser="store-user"`；同批还有 `store-notes`、`store-search`、`store-setting`、`store-site`、`store-sync`、`store-todo`、`store-wallpaper`、`store-weather`、`store-bookmarks`、`store-gmail` 等）。
+
+存储位置由配置常量 `.i` 决定：当前构建 `.i === true` → **localStorage**；否则 IndexedDB（localForage）。写入内容是 userStore 的订阅字段（`initSyncStore(m.l, ["userInfo","isLogin","token","refreshToken","wpColorUpdate"])`，`14.js` 约 79991 行）：
+
+```json
+// localStorage["store-user"]（JSON 字符串）
+{
+  "userInfo": {"uid": "...", "secret": "...", "email": "...", "phone_number": "...",
+               "name": "...", "gender": "...", "avatar": "...",
+               "third_account": {...}, "renderAI": false,
+               "backup-version-v2": "...", "auto-backup": true},
+  "isLogin": true,
+  "token": "<JWT>",
+  "refreshToken": "<refreshToken>",
+  "wpColorUpdate": ...
+}
+```
+
+- `token` / `refreshToken` 是顶层字段（`setToken(t){this.token=t.token; ...postIframeMessage({type: authToken, authToken: _.token})}`、`setRefreshToken(t){this.refreshToken=t}`，`14.js` 约 76505 行；`setToken` 还会向 iframe 广播新 token）
+- 其它本地键（同步相关）：IndexedDB `store-sync`（同步 store，含 `autoBackupPipe {data, timestamp, websocketKeys}`、`isOpenSync` 等）；`localStorage["pre-sync-id"]`（上次上传成功的时间戳）、`localStorage["lock-auto-recover"]`（防重入锁 3 秒）、`localStorage["restoring"]="1"`（恢复中标记）；`chrome.storage.local` 里只有少量杂项（`onInstalled`、`error-data`、`infinity-wallpaper`、`infinity-bing-wallpaper-md5`），**登录态不在 `chrome.storage` 里**
+- 一个分支：请求封装在取 token 时，若某条件（`c.a`，模块 50 的标志，疑似 360/网页版分支）为真，会直接读 `localStorage` 而不是走 userStore；扩展主流程走 userStore
+
+### 4.2 过期处理
+
+- `token` 是 JWT：`parseJwt` 解出 `exp`；发请求前若 `now > exp - 60`（秒）就先刷新
+- 刷新失败且无 `refreshToken` → 抛 `Error("no refreshtoken")`，并调 `setOutdated()`：`isExpired=true`、`isLogin=false`（`14.js`）
+- 刷新接口返回非 200、或 `code` 非 0 且非 3010/3012 → 抛错；code 为 3010/3012 时同样 `setOutdated()`
+- UI 侧：`isExpired` 变化会触发重新登录弹窗（`toggleReLogin` / `firstSync` 反应里 `isLogin ? getUserProfile() : closeProfileModal()`）
+- 登出：`clearToken(){this.token=""; this.refreshToken=""}`，并清本地各 store（`deleteForLogout`，带 `keepWithLogout` 的书签/Gmail store 除外）
+
+## 5. 新标签页启动时序与本地模拟优先级
+
+### 5.1 启动时序（按代码执行顺序）
+
+1. **预渲染（零网络）**：入口模块（`newtab/newtab.js` 最后一个模块）先读本地 store（壁纸 store `o.n.read()`、图标等），把**缓存的壁纸**（`local`/`bing`/`cloud`/`color`/`userLibraryAuto`/`cloudAuto`/`default` 七种类型分别处理）画出来；`h()`（壁纸）与 `D()`（图标）并行执行。壁纸 URL 本地失效时才回退到默认图（`u()`）。**所以首屏不需要任何服务端请求。**
+2. **chunk 加载 + store 水合**：加载 chunk 0/1/2/3/14（`n.e(0),n.e(1),n.e(2),n.e(3),n.e(14)`）后执行 level1/level2 初始化；各 store 从本地（localStorage/IndexedDB）恢复后触发 `firstSync` 反应：
+   - **搜索引擎**：`firstSync && getEnginesList()` → `GET /search/list-tn`（**每次启动都发**，带 `version` 参数做增量；生产节流 10 分钟）
+   - **用户（仅已登录）**：`firstSync` 反应里 `isLogin ? (closeModal(), toggleReLogin(), userProfilePromise = getUserProfile())` → `GET /user/get_user_profile`（`_proxy`）
+   - **同步（仅已登录或开启同步时）**：reaction 里调 `autoRunGetAutoLatest()`（`setTimeout(..., 0)`）→ `GET /sync/list`（`_proxy`）→ 按 3.3 的逻辑决定下载最新备份 / V1 迁移 / 触发备份；下载走 `GET /sync/download_url` + 直链 GET
+   - **天气**：按已保存城市逐个 `GET weatheroffer /weather/forecast`（`getWeatherByCid`，在同步合并与天气 store 初始化时触发）；`GET /city/locate` 只在用户主动添加城市时触发，不在启动序列里
+   - **通知**：通知铃铛组件首绘后 `requestIdleCallback(() => retrieveList())` → `GET /notification/list`（10 分钟节流）
+   - **壁纸**：启动不发请求；只有用户点"换壁纸/风车"才调 `GET /random-wallpaper`，或壁纸 `switchType==="when-newtab"` / 已过期时调 `GET /get_next_wallpaper`；`get_bing_wallpaper` / `get_wallpaper_list` 只在壁纸面板打开或切换来源时调
+3. **登录态相关**：未登录时 `_auth` 接口根本不会发（封装层无 token 直接抛错），页面靠本地缓存 + 匿名接口渲染。
+
+### 5.2 本地模拟必须先实现的接口（按优先级）
+
+| 优先级 | 接口 | 原因 |
+|---|---|---|
+| P0 | `GET /search/list-tn` | 每次启动都发；返回空或错都会影响搜索框（但有本地缓存兜底：`hash` 不变时不更新） |
+| P0 | `POST /user/login`、`POST /user/register` | 登录/注册主流程；返回 `{code:0, data:{user, token, refreshToken}}` |
+| P0 | `POST /refresh_token` | token 快过期或 3010 时自动调；没有它登录态撑不过一次过期 |
+| P0 | `GET /user/get_user_profile` | 已登录启动时必发（`_proxy`）；返回 `{code:0, data:{gender, name, avatar}}` |
+| P0 | `GET /sync/list`、`GET /sync/download_url` + 文件直链 GET | 已登录启动时必发（`_proxy`）；`download_url` 返回的 `url` 必须能 GET 到备份 JSON（可先返回空列表让流程走"触发备份"分支） |
+| P1 | `GET /sync/token` + `POST /sync/done` | 备份上传闭环；没有它自动备份会失败（但页面仍可用） |
+| P1 | `GET /get_wallpaper_list`、`GET /random-wallpaper`、`GET /get_bing_wallpaper`、`GET /get_next_wallpaper` | 壁纸面板与换壁纸；首屏不依赖 |
+| P1 | `POST /user/forget_password`、`POST /user/reset_password`、`POST /get_code2`、`POST /get_register_code2`、`POST /phone/send_code`、`POST /phone/verify_code`、`GET /verify/get_token_img`、`GET /phone/area_list` | 找回/注册验证码全流程（验证码内容可固定写死，如 `123456`） |
+| P1 | `POST /user/modify_password/{uid}`、`POST /user/verify_password` | 改密码 |
+| P2 | `GET /weather/forecast`、`GET /city/locate`、`GET /city/list`（weatheroffer） | 天气挂件；无响应时挂件显示本地缓存 |
+| P2 | `GET /icon/title`、`/icon/get_icon_urls`、`/icon/get_logo_list` | 加书签/图标时按需触发 |
+| P2 | `GET /notification/list` | 通知铃铛，节流 10 分钟 |
+| P2 | `GET /upload/token`、`/upload/public_private_token` + OSS 直传 | 笔记图片/自定义壁纸上传；mock 可直接返回固定 `{token, prefix, host, expires}`，`host` 指向 mock 自己的上传地址并返回 `{key, url}` |
+| P2 | `GET /get_user_wallpaper_library`、`/get_liked_wallpaper`、`/get_collection_wallpaper` 等壁纸库接口 | 我的壁纸库/收藏页 |
+| P2 | `GET /user/recovery-pro`（INF）、`GET /sync/recover_basic` | 仅 V1 老用户首次迁移时触发 |
+| P3 | chatai 的 `/api/chat/*`、`chat-sub/*` | AI 聊天分包，不影响新标签页主流程 |
+
+**mock 响应的通用规则**：v2 接口一律包 `{code: 0, message: "ok", data: ..., meta?: ...}`；`code` 非 0 时客户端按失败处理；`3010` 会触发刷新重试，mock 的 token 校验失败时应返回 `code: 3010` 而不是 HTTP 401（客户端不认 HTTP 状态码，只认 `code`，刷新接口本身还要求 HTTP 200）。`token` 用真 JWT（`exp` 字段要留够时间）或任意字符串均可——只有刷新逻辑会 `parseJwt` 解 `exp`，若 `exp` 缺失/解析失败，`n.exp - 60` 为 `NaN`，比较为 false，不会误触发刷新（但建议 mock 直接发 `exp` 很久以后的 JWT）。
+
+## 6. 未确认事项与注意事项
+
+1. **注册响应**：`POST /user/register` 的 `data` 字段已于 2026-11-13 用真实注册页实测：返回与登录同款信封 `{user, token, refreshToken}`，注册后自动跳到设置昵称页并立即调 `/user/user_hash`。
+2. **`/user/forget_password` 与 `/inspce_code`**：前者 body 在找回页邮箱分支确认为 `{email, code}`；后者调用点未定位，用途未确认。
+3. **`/verify/get_token_img` 的 `data`**：内含图形验证码图片与 token，字段名未展开（mock 时返回 `{img: <base64 或 URL>, token: <串>}` 即可，调用点只取 `data` 整体）。
+4. **第三方登录回传数据**：弹窗页 postMessage 回来的对象字段未在扩展内定义（由 `inftab.com` 的登录页构造）；qq/wechat 走 `/user/login_uid` 时 body 就是该对象整体，mock 该流程需配合一个本地登录页回传 `{token, refreshToken, ...}`。
+5. **~~`v1_basic_login`、`/user/user_hash`、`/check_token` 无调用点~~（已修正 2026-11-13）**：`user_hash` 在注册成功后被调用；三者后端均已实现。
+6. **`/get_wallpaper_list` 的完整 query**：除 `client:"pc"` 外其余参数由调用点透传，常见为 `source/type/page/order/keyword`，未逐个确认。
+7. **`getIcons` / `get-wallpaper`（BARE）的完整响应**：`icons[]` 与壁纸 `data[]` 的全部字段未逐个枚举，mock 时按客户端实际读取的字段给即可（图标取 `url/name/source`，壁纸取 `src.rawSrc`）。
+8. **chatai（AI 聊天）已删除**：用户 2026-11-13 决定不需要，`chatai/` 已从还原版扩展删除，相关入口已失效，后端无 AI 路由；本条原调查内容作废。
+9. **图片 CDN 不走 API**：壁纸原图、图标、`infinityicon` 与 `infinitypro-img` 均为静态文件地址，mock 时可直接返回占位图 URL 或代理原站。
+10. **密码是 MD5（无盐）**：mock 校验登录时，应把用户输入的密码算 MD5 后再比对；注册时直接存 MD5 值即可。
+11. **不要把 `test690` 当运行时开关**：它是编译期常量选出的另一套域名；本地模拟应在 mock 侧直接接管生产域名（改 hosts 或扩展内常量重定向），而不是指望扩展自己切过去。
+12. **22.js–26.js 是多语言分包**：与 `newtab.js`/`popup.js` 里的 API 模块内容重复，只是语言包不同；改接口行为只需认准 `newtab/newtab.js` 里的那份实现。

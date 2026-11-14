@@ -1,0 +1,8 @@
+{
+  "dataDir": "./data",
+  "host": "127.0.0.1",
+  "jwtExpiresDays": 30,
+  "port": 17841,
+  "publicBaseUrl": "http://127.0.0.1:17841",
+  "verifyCode": "123456"
+}

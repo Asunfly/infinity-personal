@@ -1,0 +1,224 @@
+// Backend unit tests (zero dependencies, Node built-in node:test).
+// Covers auth (JWT), db (SQLite CRUD), http helpers, content lists and config.
+// Uses a throwaway DATA_DIR so the real backend/data is never touched.
+// Run: node --test test/unit.test.js   (also wired into `npm test`)
+"use strict";
+const { test, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "inf-unit-"));
+process.env.DATA_DIR = TMP; // must be set before requiring the backend modules
+process.env.JWT_SECRET = ""; // force the generated-secret path (kv-backed)
+
+const { signJwt, verifyJwt, issueTokens, uidFromRefresh, authUid } = require("../src/auth");
+const db = require("../src/db");
+const { sendJson, envelope, errEnvelope, b64url, parseBody } = require("../src/http");
+const { wallpaperList, ENGINES, iconPool } = require("../src/content");
+const { cfg } = require("../src/config");
+
+after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
+
+function mockReq(headers = {}) { return { headers }; }
+function mockRes() {
+  const r = { status: null, headers: {}, body: null,
+    writeHead(s, h) { r.status = s; r.headers = h; },
+    end(b) { r.body = b; } };
+  return r;
+}
+
+/* ---------------- auth ---------------- */
+test("auth: sign/verify round-trip", () => {
+  const t = signJwt("u123", 3600);
+  assert.equal(t.split(".").length, 3);
+  const p = verifyJwt(t);
+  assert.equal(p.uid, "u123");
+  assert.ok(p.exp * 1000 > Date.now());
+  assert.ok(p.iat * 1000 <= Date.now());
+});
+test("auth: tampered signature rejected", () => {
+  const t = signJwt("u123", 3600);
+  const [h, p] = t.split(".");
+  assert.equal(verifyJwt(`${h}.${p}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`), null);
+});
+test("auth: expired token rejected", () => {
+  assert.equal(verifyJwt(signJwt("u123", -10)), null);
+});
+test("auth: malformed tokens rejected", () => {
+  for (const bad of ["", "abc", "a.b", "a.b.c.d", null, undefined]) assert.equal(verifyJwt(bad), null);
+});
+test("auth: issueTokens shape", () => {
+  const { token, refreshToken } = issueTokens("uABC");
+  assert.equal(verifyJwt(token).uid, "uABC");
+  assert.match(refreshToken, /^rt_uABC_[0-9a-f]{24}$/);
+});
+test("auth: uidFromRefresh", () => {
+  assert.equal(uidFromRefresh("rt_uABC_0123456789abcdef01234567"), "uABC");
+  assert.equal(uidFromRefresh("garbage"), null);
+  assert.equal(uidFromRefresh(""), null);
+  assert.equal(uidFromRefresh(null), null);
+});
+test("auth: authUid from Authorization and i-token", () => {
+  const { token } = issueTokens("u9");
+  assert.equal(authUid(mockReq({ authorization: `Bearer ${token}` })), "u9");
+  assert.equal(authUid(mockReq({ "i-token": `Bearer ${token}` })), "u9");
+  assert.equal(authUid(mockReq({})), null);
+  assert.equal(authUid(mockReq({ authorization: "Bearer nope" })), null);
+  assert.equal(authUid(mockReq({ authorization: "Basic abc" })), null);
+});
+
+/* ---------------- db: users ---------------- */
+test("db: create/find user round-trip", () => {
+  const u = db.createUser({ email: "unit@test.local", phone_number: "13800000001", password: "md5hash", name: "Unit" });
+  assert.ok(u.uid.startsWith("u"));
+  assert.ok(u.secret.length === 32);
+  assert.equal(db.findUserByEmail("unit@test.local").uid, u.uid);
+  assert.equal(db.findUserByPhone("13800000001").uid, u.uid);
+  assert.equal(db.findUserByUid(u.uid).name, "Unit");
+  assert.equal(db.findUserByEmail("nobody@test.local"), null);
+});
+test("db: publicUser strips password", () => {
+  const u = db.findUserByEmail("unit@test.local");
+  const pub = db.publicUser(u);
+  assert.equal("password" in pub, false);
+  assert.equal(pub.email, "unit@test.local");
+});
+test("db: duplicate email throws", () => {
+  assert.throws(() => db.createUser({ email: "unit@test.local", password: "x", name: "Dup" }));
+});
+test("db: kv get/set + jwt secret stable", () => {
+  assert.equal(db.kvGet("no-such-key"), null);
+  db.kvSet("k1", "v1");
+  assert.equal(db.kvGet("k1"), "v1");
+  db.kvSet("k1", "v2");
+  assert.equal(db.kvGet("k1"), "v2");
+  const s1 = db.getJwtSecret();
+  const s2 = db.getJwtSecret();
+  assert.equal(s1, s2);
+  assert.match(s1, /^[0-9a-f]{64}$/);
+});
+test("db: saveUser updates", () => {
+  const u = db.findUserByEmail("unit@test.local");
+  u.name = "Renamed";
+  db.saveUser(u);
+  assert.equal(db.findUserByUid(u.uid).name, "Renamed");
+});
+
+/* ---------------- db: backups / libraries / likes / colors ---------------- */
+test("db: backups add/list/find", () => {
+  const u = db.findUserByEmail("unit@test.local");
+  db.addBackup(u.uid, "full", "rec1", "chrome", ["site", "todo"], 1000);
+  db.addBackup(u.uid, "full", "rec2", "chrome", ["site"], 2000);
+  const all = db.listBackups(u.uid, "full");
+  assert.equal(all.length, 2);
+  assert.ok(db.findBackup(u.uid, "full", "rec1"));
+  assert.equal(db.findBackup(u.uid, "full", "nope"), null);
+  assert.equal(db.listBackups(u.uid, "other-type").length, 0);
+});
+test("db: libraries upsert/list/delete", () => {
+  const u = db.findUserByEmail("unit@test.local");
+  db.upsertLibrary(u.uid, { libraryId: "lib1", libraryName: "My Lib", wallpapers: [{ url: "x" }] });
+  const libs = db.listLibraries(u.uid);
+  assert.equal(libs.length, 1);
+  assert.equal(libs[0].libraryName, "My Lib");
+  assert.equal(libs[0].wallpapers.length, 1);
+  db.upsertLibrary(u.uid, { libraryId: "lib1", libraryName: "Renamed Lib", wallpapers: [] });
+  assert.equal(db.listLibraries(u.uid)[0].libraryName, "Renamed Lib");
+  db.deleteLibrary(u.uid, "lib1");
+  assert.equal(db.listLibraries(u.uid).length, 0);
+});
+test("db: likes and collections", () => {
+  const u = db.findUserByEmail("unit@test.local");
+  db.setLiked(u.uid, "wp1", true);
+  db.setLiked(u.uid, "wp2", true);
+  assert.deepEqual(db.listLiked(u.uid).sort(), ["wp1", "wp2"]);
+  db.setLiked(u.uid, "wp1", false);
+  assert.deepEqual(db.listLiked(u.uid), ["wp2"]);
+  db.setCollected(u.uid, "wp9", true);
+  assert.deepEqual(db.listCollected(u.uid), ["wp9"]);
+  db.setCollected(u.uid, "wp9", false);
+  assert.deepEqual(db.listCollected(u.uid), []);
+});
+test("db: colors add/list/set/delete", () => {
+  const u = db.findUserByEmail("unit@test.local");
+  db.addColor(u.uid, { id: "c1", value: "#ff0000" });
+  assert.equal(db.listColors(u.uid).length, 1);
+  db.setColors(u.uid, [{ id: "c2", value: "#00ff00" }, { id: "c3", value: "#0000ff" }]);
+  assert.equal(db.listColors(u.uid).length, 2);
+  db.deleteColor(u.uid, "c2");
+  assert.equal(db.listColors(u.uid).length, 1);
+});
+test("db: deleteUser cascades", () => {
+  const u = db.createUser({ email: "gone@test.local", password: "x", name: "Gone" });
+  db.addBackup(u.uid, "full", "r1", "chrome", [], 1);
+  db.setLiked(u.uid, "wp1", true);
+  db.deleteUser(u.uid);
+  assert.equal(db.findUserByUid(u.uid), null);
+  assert.equal(db.listBackups(u.uid, "full").length, 0);
+  assert.equal(db.listLiked(u.uid).length, 0);
+});
+
+/* ---------------- http helpers ---------------- */
+test("http: envelope / errEnvelope shapes", () => {
+  assert.deepEqual(envelope({ a: 1 }), { code: 0, message: "ok", data: { a: 1 } });
+  assert.deepEqual(envelope([1, 2], { total: 2 }), { code: 0, message: "ok", data: [1, 2], meta: { total: 2 } });
+  assert.deepEqual(errEnvelope(3010, "token expired"), { code: 3010, message: "token expired", data: null });
+});
+test("http: b64url has no +/= and round-trips", () => {
+  const s = b64url(Buffer.from("hello world \xff\xfe", "binary"));
+  assert.equal(/[+/=]/.test(s), false);
+  const back = Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("binary");
+  assert.equal(back, "hello world \xff\xfe");
+});
+test("http: sendJson echoes Origin + credentials", () => {
+  const res = mockRes();
+  sendJson(res, 200, envelope({ ok: true }), "https://example.com");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers["Access-Control-Allow-Origin"], "https://example.com");
+  assert.equal(res.headers["Access-Control-Allow-Credentials"], "true");
+  assert.match(res.headers["Content-Type"], /application\/json/);
+  assert.deepEqual(JSON.parse(res.body), { code: 0, message: "ok", data: { ok: true } });
+  const res2 = mockRes();
+  sendJson(res2, 200, envelope({}), undefined);
+  assert.equal(res2.headers["Access-Control-Allow-Origin"], "*");
+});
+test("http: parseBody json / urlencoded / bad json", () => {
+  assert.deepEqual(parseBody(mockReq({ "content-type": "application/json" }), Buffer.from('{"a":1}')), { a: 1 });
+  assert.deepEqual(parseBody(mockReq({ "content-type": "application/x-www-form-urlencoded" }), Buffer.from("a=1&b=hi%20there")), { a: "1", b: "hi there" });
+  assert.deepEqual(parseBody(mockReq({ "content-type": "application/json" }), Buffer.from("{bad")), {});
+  assert.deepEqual(parseBody(mockReq({}), Buffer.from("x")), {});
+});
+
+/* ---------------- content + config ---------------- */
+test("content: wallpaperList", () => {
+  const list = wallpaperList();
+  assert.equal(list.length, 8);
+  const ids = new Set(list.map((w) => w._id));
+  assert.equal(ids.size, 8);
+  for (const w of list) {
+    assert.ok(w.url.startsWith(cfg.base + "/assets/wallpapers/"));
+    assert.ok(w.src.rawSrc === w.url);
+    assert.ok(w.name.length > 0);
+  }
+});
+test("content: ENGINES", () => {
+  assert.equal(ENGINES.length, 8);
+  const ids = new Set(ENGINES.map((e) => e.seId));
+  assert.equal(ids.size, 8);
+  for (const e of ENGINES) {
+    assert.ok(e.name && e.seId && e.logo);
+    assert.ok(e.types.includes("web"));
+  }
+});
+test("content: iconPool", () => {
+  const pool = iconPool();
+  assert.ok(pool.length > 0 && pool.length <= 60);
+  for (const ic of pool) assert.ok(ic.url && ic.name);
+});
+test("config: defaults", () => {
+  assert.equal(cfg.verifyCode, "123456");
+  assert.equal(cfg.port, 17841);
+  assert.equal(cfg.jwtExpiresDays, 30);
+});
