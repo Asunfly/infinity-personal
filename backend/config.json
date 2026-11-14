@@ -5,6 +5,12 @@
   "port": 17841,
   "publicBaseUrl": "http://127.0.0.1:17841",
   "verifyCode": "123456",
+  "contact": {
+    "email": "",
+    "qq": "",
+    "wechat": "",
+    "note": "Contact channels shown by /v2/get_concat_info. Empty means the operator has not published a contact channel — the backend must not invent a fake address."
+  },
   "weather": {
     "defaultCity": "101010100",
     "defaultCityNote": "HeWeather cid used by /weather/city/locate. This is the configured default city, NOT IP geolocation: the service only listens on loopback, so there is no real client IP to locate from."

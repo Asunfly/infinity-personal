@@ -19,12 +19,13 @@ const {
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
-  listNotifications, addErrorReport,
+  listNotifications, addNotification, addErrorReport,
 } = require("./db");
-const { issueTokens, uidFromRefresh, authUid } = require("./auth");
+const { issueTokens, uidFromRefresh, authUid, signUploadToken, verifyUploadToken } = require("./auth");
 const { wallpaperList, ENGINES, iconPool } = require("./content");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
 const { getForecast, searchCities, getBingWallpaper, defaultCity } = require("./weather");
+const { fetchTitle, fetchIconUrls, fetchLogoList } = require("./sitefetch");
 
 /* Graphic captcha, cookie-backed: the extension loads the image through an
  * <img> tag and sends the code with withCredentials, so the token travels
@@ -132,10 +133,17 @@ async function handle(req, res, url, body, raw) {
     }
     return sendJson(res, 404, { code: 404, message: "file not found" }, req.headers.origin);
   }
-  /* OSS-style direct upload target (sync + generic upload token host) */
+  /* OSS-style direct upload target (sync + generic upload token host).
+   * The multipart form must carry a valid HMAC-signed upload token whose
+   * prefix matches the key being written; anything else is rejected with
+   * HTTP 403 so the client's HTTP layer treats the upload as failed. */
   if (method === "POST" && (p === "/oss-upload" || p === "/upload")) {
     const mp = parseMultipart(req, raw);
     const key = mp.fields.key || `uploads/${Date.now()}.bin`;
+    const vt = verifyUploadToken(mp.fields.token);
+    if (!vt || !key.startsWith(vt.prefix)) {
+      return sendJson(res, 403, { code: 4001, message: "invalid or expired upload token", data: null }, req.headers.origin);
+    }
     const file = mp.files[0];
     const rel = storeUpload(key, file ? file.data : Buffer.alloc(0));
     return sendJson(res, 200, { key: rel, url: `${B}/files/${rel}` }, req.headers.origin);
@@ -415,7 +423,10 @@ function sendBack(){
     return sendJson(res, 200, envelope({ url }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_concat_info") {
-    return sendJson(res, 200, envelope({ email: "support@mock.local", qq: "", wechat: "" }), req.headers.origin);
+    // Contact details are configured in config.json; empty means the
+    // operator has not published a contact channel — never invent one.
+    const c = cfg.contact || {};
+    return sendJson(res, 200, envelope({ email: c.email || "", qq: c.qq || "", wechat: c.wechat || "" }), req.headers.origin);
   }
 
   /* ---- sync ------------------------------------------------------- */
@@ -432,7 +443,9 @@ function sendBack(){
     const ts = Date.now();
     const data = keys.map((k) => {
       const key = `sync/${uid}/${type}/${ts}/${k}.json`;
-      return { url: `${B}/files/${key}?x=1`, key, token: "mock-oss-token", host: `${B}/oss-upload`, timestamp: ts };
+      // Signed token scoped to exactly this key; the upload host verifies
+      // it before writing (see /oss-upload above).
+      return { url: `${B}/files/${key}?x=1`, key, token: signUploadToken(key, 3600), host: `${B}/oss-upload`, timestamp: ts };
     });
     if (!data.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
     return sendJson(res, 200, envelope(data), req.headers.origin);
@@ -607,8 +620,11 @@ function sendBack(){
   /* ---- upload tokens ---------------------------------------------- */
   if (method === "GET" && (p === "/v2/upload/token" || p === "/v2/upload/public_private_token")) {
     const type = q.get("type") || "default";
+    // Signed token scoped to the uploads/<type>/ prefix; the client posts
+    // key = prefix + filename, and the upload host verifies the prefix.
     return sendJson(res, 200, envelope({
-      token: "mock-oss-token", prefix: `uploads/${type}/`,
+      token: signUploadToken(`uploads/${type}/`, 3600),
+      prefix: `uploads/${type}/`,
       host: `${B}/oss-upload`, expires: 3600,
     }), req.headers.origin);
   }
@@ -619,24 +635,53 @@ function sendBack(){
   }
   if (method === "GET" && p === "/v2/icon/title") {
     const u = q.get("url") || "";
-    let title = u;
-    try { title = new URL(u).hostname; } catch (e) {}
+    let title = "";
+    try { title = new URL(u).hostname; } catch (e) { title = u; }
+    try {
+      const real = await fetchTitle(u);
+      if (real && real.title) title = real.title;
+    } catch (e) { /* fetch failed (offline, private host, bad page) — hostname fallback */ }
     return sendJson(res, 200, envelope({ title }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/icon/get_icon_urls") {
-    const pool = iconPool();
-    const one = pool[0];
-    return sendJson(res, 200, envelope(one ? [{ url: one.url, host: q.get("host") || "example.com" }] : []), req.headers.origin);
+    const host = q.get("host") || "example.com";
+    let urls = [];
+    try { urls = await fetchIconUrls(host); } catch (e) { /* pool fallback */ }
+    if (!urls.length) {
+      const pool = iconPool();
+      const one = pool[0];
+      urls = one ? [{ url: one.url, host }] : [];
+    }
+    return sendJson(res, 200, envelope(urls), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/icon/get_logo_list") {
-    const pool = iconPool().slice(0, 2);
-    return sendJson(res, 200, envelope(pool.map((ic) => ({ src: ic.url }))), req.headers.origin);
+    const host = q.get("host") || "example.com";
+    const limit = parseInt(q.get("limit") || "2", 10) || 2;
+    let logos = [];
+    try { logos = await fetchLogoList(host, limit); } catch (e) { /* pool fallback */ }
+    if (!logos.length) {
+      const pool = iconPool().slice(0, limit);
+      logos = pool.map((ic) => ({ src: ic.url }));
+    }
+    return sendJson(res, 200, envelope(logos), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/notification/list") {
-    // client reads data.list (retrieveList -> updateNotifications(t.list))
-    return sendJson(res, 200, envelope({ list: [] }), req.headers.origin);
+    // client reads data.list (retrieveList -> updateNotifications(t.list));
+    // items carry {id, title, richtext, expand, time, url} (see db.js).
+    return sendJson(res, 200, envelope({ list: listNotifications() }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/collect") {
+    // Error reports are stored for the operator to inspect; the client
+    // does not read the response beyond the success code.
+    try {
+      addErrorReport({
+        type: body.type || "",
+        user: body.user || null,
+        stack: body.stack || "",
+        info: body.info || null,
+        env: body.env || null,
+      });
+    } catch (e) { /* reporting must never break the client */ }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_ext_version") {

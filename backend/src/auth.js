@@ -43,4 +43,27 @@ function authUid(req) {
   return payload ? payload.uid : null;
 }
 
-module.exports = { signJwt, verifyJwt, issueTokens, uidFromRefresh, authUid };
+/* ---- upload tokens (HMAC-signed, scoped to a key prefix) ------------- */
+/* Token shape: base64url(JSON {p: prefix, e: expSeconds}).base64url(HMAC).
+ * The OSS upload host verifies the signature, the expiry, and that the
+ * uploaded key starts with the token's prefix — so a token minted for one
+ * prefix cannot be used to write anywhere else. */
+function signUploadToken(prefix, ttlSec) {
+  const payload = b64url(JSON.stringify({ p: prefix, e: Math.floor(Date.now() / 1000) + ttlSec }));
+  const sig = b64url(crypto.createHmac("sha256", getJwtSecret()).update(payload).digest());
+  return `${payload}.${sig}`;
+}
+function verifyUploadToken(token) {
+  try {
+    const [payload, sig] = String(token || "").split(".");
+    if (!payload || !sig) return null;
+    const expect = b64url(crypto.createHmac("sha256", getJwtSecret()).update(payload).digest());
+    const a = Buffer.from(sig), b = Buffer.from(expect);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const o = JSON.parse(Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+    if (!o.p || !o.e || o.e * 1000 < Date.now()) return null;
+    return { prefix: o.p, exp: o.e };
+  } catch (e) { return null; }
+}
+
+module.exports = { signJwt, verifyJwt, issueTokens, uidFromRefresh, authUid, signUploadToken, verifyUploadToken };

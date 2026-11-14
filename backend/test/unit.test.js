@@ -283,6 +283,67 @@ test("weather: wmoToCond mapping", () => {
   }
 });
 
+/* ---------------- upload tokens (HMAC, prefix-scoped) ---------------- */
+test("upload token: sign/verify round-trip, tamper and expiry rejected", () => {
+  const { signUploadToken, verifyUploadToken } = require("../src/auth");
+  const tok = signUploadToken("uploads/custom-icon/", 3600);
+  const v = verifyUploadToken(tok);
+  assert.ok(v && v.prefix === "uploads/custom-icon/" && v.exp > Math.floor(Date.now() / 1000));
+  // Tampered payload (change one char in the base64url payload) -> null.
+  const parts = tok.split(".");
+  const bad = parts[0].slice(0, -1) + (parts[0].slice(-1) === "A" ? "B" : "A") + "." + parts[1];
+  assert.equal(verifyUploadToken(bad), null);
+  // Forged token with no signature -> null.
+  assert.equal(verifyUploadToken("eyJwIjoidXBsb2Fkcy94LyIsImUiOjk5OTk5OTk5OTl9"), null);
+  // Expired token (negative TTL) -> null.
+  assert.equal(verifyUploadToken(signUploadToken("uploads/x/", -10)), null);
+  assert.equal(verifyUploadToken(""), null);
+  assert.equal(verifyUploadToken(null), null);
+});
+
+/* ---------------- notifications + error reports ---------------- */
+test("notifications: add/list returns client fields (id/title/richtext/expand)", () => {
+  const id = db.addNotification({ title: "Hello", content: "<p>World</p>", url: "https://example.com", expand: false });
+  const rows = db.listNotifications();
+  const row = rows.find((r) => r.id === id);
+  assert.ok(row);
+  assert.equal(row.title, "Hello");
+  assert.equal(row.richtext, "<p>World</p>");
+  assert.equal(row.expand, false);
+  assert.equal(row.url, "https://example.com");
+  assert.ok(typeof row.time === "number");
+});
+test("error reports: objects stored as JSON", () => {
+  const id = db.addErrorReport({ type: "test", user: { uid: "u1" }, stack: "boom", info: { a: 1 }, env: { platform: "pc" } });
+  const row = db.db.prepare("SELECT * FROM error_reports WHERE id = ?").get(id);
+  assert.equal(row.type, "test");
+  assert.equal(row.user_json, JSON.stringify({ uid: "u1" }));
+  assert.equal(row.info_json, JSON.stringify({ a: 1 }));
+  assert.equal(row.stack, "boom");
+});
+
+/* ---------------- site fetching (pure parsers + SSRF guard) ---------------- */
+test("sitefetch: parseTitle, parseIconLinks, isPrivateIp", () => {
+  const { parseTitle, parseIconLinks, isPrivateIp } = require("../src/sitefetch");
+  assert.equal(parseTitle("<html><head><title>  Example &amp; Co </title></head></html>"), "Example &amp; Co");
+  assert.equal(parseTitle("<html><head><title><b>Bold</b> Title</title></head></html>"), "Bold Title");
+  assert.equal(parseTitle("<html><head></head></html>"), null);
+  const links = parseIconLinks(
+    '<link rel="icon" href="/favicon.ico"><link rel="apple-touch-icon" href="https://cdn.example.com/touch.png"><link rel="stylesheet" href="/x.css"><link rel="icon" href="/favicon.ico">',
+    "https://example.com/page");
+  assert.deepEqual(links, ["https://example.com/favicon.ico", "https://cdn.example.com/touch.png"]);
+  assert.equal(isPrivateIp("127.0.0.1"), true);
+  assert.equal(isPrivateIp("10.1.2.3"), true);
+  assert.equal(isPrivateIp("172.16.0.1"), true);
+  assert.equal(isPrivateIp("172.31.255.255"), true);
+  assert.equal(isPrivateIp("172.32.0.1"), false);
+  assert.equal(isPrivateIp("192.168.1.1"), true);
+  assert.equal(isPrivateIp("8.8.8.8"), false);
+  assert.equal(isPrivateIp("::1"), true);
+  assert.equal(isPrivateIp("fe80::1"), true);
+  assert.equal(isPrivateIp("2001:4860:4860::8888"), false);
+});
+
 /* ---------------- content + config ---------------- */
 test("content: wallpaperList", () => {
   const list = wallpaperList();

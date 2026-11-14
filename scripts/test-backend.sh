@@ -31,13 +31,20 @@ HOST=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['d
 KEY1=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['key'])")
 KEY2=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][1]['key'])")
 TS=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0].get('timestamp',''))")
+TOK1=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['token'])")
+TOK2=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][1]['token'])")
 echo "host=$HOST key1=$KEY1 key2=$KEY2 ts=$TS"
-echo "== oss upload note =="
+echo "== oss upload with a forged token (expect 403) =="
+echo '{"list":[]}' > /tmp/bad.json
+curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST "$HOST" -F "token=forged.bad.token" -F "key=$KEY1" -F "file=@/tmp/bad.json;type=application/json"
+echo "== oss upload with a token for the wrong key (expect 403) =="
+curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST "$HOST" -F "token=$TOK2" -F "key=$KEY1" -F "file=@/tmp/bad.json;type=application/json"
+echo "== oss upload note (real signed token) =="
 echo '{"list":[{"title":"hello"}],"checkedId":null}' > /tmp/note.json
-curl -s -X POST "$HOST" -F "token=mock-oss-token" -F "key=$KEY1" -F "file=@/tmp/note.json;type=application/json"
-echo; echo "== oss upload setting =="
+curl -s -X POST "$HOST" -F "token=$TOK1" -F "key=$KEY1" -F "file=@/tmp/note.json;type=application/json"
+echo; echo "== oss upload setting (real signed token) =="
 echo '{"setting":{"theme":"dark"}}' > /tmp/setting.json
-curl -s -X POST "$HOST" -F "token=mock-oss-token" -F "key=$KEY2" -F "file=@/tmp/setting.json;type=application/json"
+curl -s -X POST "$HOST" -F "token=$TOK2" -F "key=$KEY2" -F "file=@/tmp/setting.json;type=application/json"
 echo; echo "== sync done =="
 curl -s -X POST $B/v2/sync/done -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" \
   -d "{\"type\":\"auto\",\"websocketkeys\":[\"note\",\"setting\"],\"keys\":[\"note\",\"setting\"],\"record_time\":$TS}"
@@ -114,6 +121,30 @@ curl -s "$B/v2/nope"
 echo; echo "ALL DONE"
 echo "== notification list shape (data.list must be an array) =="
 curl -s "$B/v2/notification/list?platform=chrome&runtimePlatform=chrome&platformVersion=157.0.0.0" | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d['data'].get('list'), list), d; print('notification list shape OK')"
+echo "== notification add + list (real row, client fields) =="
+NID=$(node scripts/add-notification.mjs --title "E2E test notice" --content "<p>hello from e2e</p>" | sed 's/.*id=//')
+curl -s "$B/v2/notification/list" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+rows = d['data']['list']
+row = [r for r in rows if r['id'] == $NID][0]
+assert row['title'] == 'E2E test notice' and row['richtext'] == '<p>hello from e2e</p>' and row['expand'] is False, row
+print('notification row OK:', row)
+"
+node -e "require('./src/db').db.prepare('DELETE FROM notifications WHERE id=?').run($NID)"
+echo "== contact info (honest empty values) =="
+curl -s "$B/v2/get_concat_info" | python3 -c "import json,sys; d=json.load(sys.stdin)['data']; assert d == {'email':'','qq':'','wechat':''}, d; print('contact OK:', d)"
+echo "== collect (error report stored) =="
+curl -s -X POST $B/v2/collect -H 'Content-Type: application/json' -d '{"type":"e2e","user":{"uid":"u1"},"stack":"boom","info":{"a":1},"env":{"platform":"pc"}}'
+node -e "const r=require('./src/db').db.prepare(\"SELECT type,user_json FROM error_reports WHERE type='e2e' ORDER BY id DESC LIMIT 1\").get(); if(!r) throw new Error('no error report row'); console.log('error report stored OK:', r.type, r.user_json)"
+echo "== icon/title real fetch (example.com) =="
+curl -s "$B/v2/icon/title?url=https%3A%2F%2Fexample.com%2F" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['data']['title'] == 'Example Domain', d; print('title OK:', d['data'])"
+echo "== icon/title SSRF guard (loopback falls back to hostname, no fetch) =="
+curl -s "$B/v2/icon/title?url=http%3A%2F%2F127.0.0.1%3A17841%2Fhealth" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['data']['title'] == '127.0.0.1', d; print('SSRF fallback OK:', d['data'])"
+echo "== icon urls real fetch (github.com has real favicons) =="
+curl -s "$B/v2/icon/get_icon_urls?host=github.com" | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d['data'], list) and len(d['data']) >= 1 and 'github' in d['data'][0]['url'], d; print('icon urls OK:', d['data'][0])"
+echo "== logo list real fetch (github.com, limit 2) =="
+curl -s "$B/v2/icon/get_logo_list?host=github.com&limit=2" | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d['data'], list) and len(d['data']) <= 2 and 'github' in d['data'][0]['src'], d; print('logo list OK:', d['data'])"
 echo "== wallpaper library items shape (data must be an array) =="
 LIB=$(curl -s -X POST $B/v2/create_wallpaper_library -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d '{"libraryName":"test-lib","libraryId":"lib-test","wallpapers":[{"url":"http://127.0.0.1:17841/assets/wallpapers/wallpaper-1.jpg","_id":"mock-wp-1"}]}')
 echo "$LIB" | head -c 200; echo

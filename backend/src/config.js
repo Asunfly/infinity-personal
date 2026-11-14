@@ -25,6 +25,11 @@ const cfg = {
   jwtExpiresDays: parseInt(process.env.JWT_EXPIRES_DAYS || fileCfg.jwtExpiresDays || "30", 10),
   verifyCode: process.env.VERIFY_CODE || fileCfg.verifyCode || "123456",
   weather: { defaultCity: (fileCfg.weather && fileCfg.weather.defaultCity) || "101010100" },
+  contact: {
+    email: (fileCfg.contact && fileCfg.contact.email) || "",
+    qq: (fileCfg.contact && fileCfg.contact.qq) || "",
+    wechat: (fileCfg.contact && fileCfg.contact.wechat) || "",
+  },
 };
 
 cfg.base = cfg.publicBaseUrl;

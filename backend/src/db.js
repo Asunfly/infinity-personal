@@ -36,9 +36,12 @@ CREATE TABLE IF NOT EXISTS collections(uid TEXT, wallpaperId TEXT, PRIMARY KEY(u
 CREATE TABLE IF NOT EXISTS colors(uid TEXT, id TEXT, data_json TEXT, PRIMARY KEY(uid, id));
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS captchas(token TEXT PRIMARY KEY, code TEXT, created_at INTEGER, used INTEGER);
-CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, content TEXT, url TEXT, time INTEGER);
+CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, content TEXT, url TEXT, time INTEGER, expand INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS error_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, user_json TEXT, stack TEXT, info_json TEXT, env_json TEXT, created_at INTEGER);
 `);
+// Lightweight migration for DBs created before the notifications.expand
+// column existed (M1 created the table without it).
+try { db.exec("ALTER TABLE notifications ADD COLUMN expand INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
 
 function kvGet(key) {
   const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
@@ -193,20 +196,25 @@ function purgeCaptchas(olderThanMs) {
 }
 
 /* ---------------- notifications (admin-published announcements) ---------------- */
+/* The client renders each item's {id, title, richtext, expand}: richtext is
+ * HTML shown in the card body, expand=true auto-opens the card on load. */
 function listNotifications() {
-  return db.prepare("SELECT id, title, content, url, time FROM notifications ORDER BY time DESC LIMIT 50")
-    .all().map((r) => ({ id: r.id, title: r.title || "", content: r.content || "", url: r.url || "", time: r.time }));
+  return db.prepare("SELECT id, title, content, url, time, expand FROM notifications ORDER BY time DESC LIMIT 50")
+    .all().map((r) => ({ id: r.id, title: r.title || "", richtext: r.content || "", expand: !!r.expand, time: r.time, url: r.url || "" }));
 }
-function addNotification({ title, content, url }) {
-  const r = db.prepare("INSERT INTO notifications(title, content, url, time) VALUES(?, ?, ?, ?)")
-    .run(title || "", content || "", url || "", Date.now());
+function addNotification({ title, content, url, expand }) {
+  const r = db.prepare("INSERT INTO notifications(title, content, url, time, expand) VALUES(?, ?, ?, ?, ?)")
+    .run(title || "", content || "", url || "", Date.now(), expand ? 1 : 0);
   return Number(r.lastInsertRowid);
 }
 
 /* ---------------- error reports from the extension ---------------- */
 function addErrorReport({ type, user, stack, info, env }) {
+  // user/info/env arrive as JSON objects from the client — stringify them
+  // for storage (SQLite binds only strings/numbers/buffers).
+  const s = (v) => (v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
   const r = db.prepare("INSERT INTO error_reports(type, user_json, stack, info_json, env_json, created_at) VALUES(?, ?, ?, ?, ?, ?)")
-    .run(type || "", user || "", stack || "", info || "", env || "", Date.now());
+    .run(type || "", s(user), stack || "", s(info), s(env), Date.now());
   return Number(r.lastInsertRowid);
 }
 
