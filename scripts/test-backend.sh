@@ -145,6 +145,9 @@ echo "== icon urls real fetch (github.com has real favicons) =="
 curl -s "$B/v2/icon/get_icon_urls?host=github.com" | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d['data'], list) and len(d['data']) >= 1 and 'github' in d['data'][0]['url'], d; print('icon urls OK:', d['data'][0])"
 echo "== logo list real fetch (github.com, limit 2) =="
 curl -s "$B/v2/icon/get_logo_list?host=github.com&limit=2" | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d['data'], list) and len(d['data']) <= 2 and 'github' in d['data'][0]['src'], d; print('logo list OK:', d['data'])"
+echo "== QR login honestly unsupported (no fake QR, code 4004) =="
+curl -s "$B/v2/login_code/mobile_code" -H "Authorization: Bearer $TOKEN" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['code'] == 4004 and 'not supported' in d['message'] and 'url' not in str(d.get('data') or ''), d; print('mobile_code unsupported OK:', d['message'][:60])"
+curl -s -X POST "$B/v2/login_code/check" -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d '{"code":"x","type":"login"}' | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['code'] == 4004 and 'not supported' in d['message'], d; print('login_code check unsupported OK')"
 echo "== wallpaper library items shape (data must be an array) =="
 LIB=$(curl -s -X POST $B/v2/create_wallpaper_library -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d '{"libraryName":"test-lib","libraryId":"lib-test","wallpapers":[{"url":"http://127.0.0.1:17841/assets/wallpapers/wallpaper-1.jpg","_id":"mock-wp-1"}]}')
 echo "$LIB" | head -c 200; echo

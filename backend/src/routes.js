@@ -261,10 +261,15 @@ function sendBack(){
     return sendJson(res, 200, envelope({ token, refreshToken }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/login_code/mobile_code") {
-    return sendJson(res, 200, envelope({ url: `${B}/oauth/qr`, expire: 120000, code: "mock-qr-1", type: "login" }), req.headers.origin);
+    // QR login is honestly unsupported on this private service: there is
+    // no mobile app to scan a code, so no QR is issued at all. The client
+    // (UserStore.getMobileloginUrl) treats a non-zero code as an error and
+    // leaves mobileloginUrl empty, so the QR modal renders a blank canvas
+    // instead of a scannable code — no fake QR is ever shown.
+    return sendJson(res, 200, errEnvelope(4004, "QR code login is not supported by this private service; please sign in with your account and password （本私有服务不支持扫码登录，请使用账号密码登录）"), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/login_code/check") {
-    return sendJson(res, 200, errEnvelope(4004, "not scanned"), req.headers.origin);
+    return sendJson(res, 200, errEnvelope(4004, "QR code login is not supported by this private service; please sign in with your account and password （本私有服务不支持扫码登录，请使用账号密码登录）"), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/verify_password") {
     if (me.password !== body.password) return sendJson(res, 200, errEnvelope(4000, "原密码错误"), req.headers.origin);
