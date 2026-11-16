@@ -184,13 +184,13 @@
     b = (u || l || f || h) && !c,
     isMac = navigator.platform.indexOf("Mac") >= 0,
     v = !1,
-    tutorialCdnHost = isProduction ? "jiaocheng.inftab.com" : "qzeuoq1yf.hn-bkt.clouddn.com",
+    tutorialCdnHost = isProduction ? "" : "",
     iconCdnBase = "http://127.0.0.1:17841/cdn/icon/assets",
     apiBaseV2 = isProduction ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
     apiBase = isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    privacyUrl = "https://privacy.inftab.com/privacy",
+    privacyUrl = "about:blank",
     legacyApiBase = "http://127.0.0.1:17841/inf",
-    siteOrigin = isWebBuild ? location.origin : isProduction ? "https://inftab.com" : "https://test.inftab.com",
+    siteOrigin = isWebBuild ? location.origin : isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
     weatherApiBase = "http://127.0.0.1:17841/weather",
     gmailUrl = "https://mail.google.com",
     baiduSuggestUrl = "https://suggestion.baidu.com",
@@ -1382,7 +1382,7 @@
     h = async (t) => {
       try {
         return {
-          data: (await l.a.get(u.A + "/weather/forecast", {
+          data: (await l.a.get(u.A + "/forecast", {
             lang: u.C.lang,
             cid: t
           }, {
@@ -2284,29 +2284,16 @@
             if (!t.includes(e)) return n;
           });
         }
-        const c = await l.a.post(u.y + "/collect", {
-          type: t,
-          user: a,
-          stack: r,
-          info: o,
-          env: Object.assign({}, u.C)
-        });
-        if (0 === c.code) return {
-          data: c.data
+        return {
+          error: t
         };
-        throw c;
       } catch (t) {
         return {
           error: t
         };
       }
     },
-    vt = async (t) => {
-      await l.a.get(t, void 0, {
-        _proxy: !0,
-        _proxyIgnoreRes: !0
-      });
-    },
+    vt = async (t) => {},
     _t = (t) => {
       const e = JSON.stringify(t),
         n = new TextEncoder().encode(e);
@@ -7561,18 +7548,18 @@
   var r = n(0);
   const i = .2;
   function o(t) {
-    return `https://chrome.google.com/webstore/detail/infinity-new-tab-pro/${t}/reviews?utm_source=infinity-rate`;
+    return `about:blank`;
   }
-  const a = "https://addons.mozilla.org/" + r.C.lang + "/firefox/addon/infinity-new-tab-pro-firefox/";
+  const a = "https://addons.mozilla.org/" + r.C.lang + "";
   function s(t) {
-    return "https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab-pro/" + t;
+    return "about:blank" + t;
   }
   const c = "privacy_data_uninstall_title_pro",
     u = "privacy_data_uninstall_confirm_pro",
     l = !0,
     f = () => {},
     h = () => {
-      r.C.isZh ? chrome.runtime.setUninstallURL("https://hello.wetab.link/") : chrome.runtime.setUninstallURL("https://uninstall.infinitynewtab.com/?from=" + r.c);
+      r.C.isZh ? void 0 : void 0;
     },
     p = "http://127.0.0.1:17841/cdn/icon/assets/logo-pro.png";
 }, function (t, e, n) {
@@ -11253,19 +11240,19 @@
       desc: Object(r.i18n)("most_used_in_chinese"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://www.baidu.com/s?tn=75144485_dg&ch=3&ie=utf-8&wd="
+        url: "https://www.baidu.com/s?ie=utf-8&wd="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://image.baidu.com/search/index?isource=infinity&iname=baidu&tn=baiduimage&word="
+        url: "https://image.baidu.com/search/index?tn=baiduimage&word="
       }, {
         name: Object(r.i18n)("news"),
-        url: "https://news.baidu.com/ns?isource=infinity&iname=baidu&tn=news&ie=utf-8&word="
+        url: "https://news.baidu.com/ns?tn=news&ie=utf-8&word="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "https://video.baidu.com/v?isource=infinity&iname=baidu&ie=utf-8&word="
+        url: "https://video.baidu.com/v?ie=utf-8&word="
       }, {
         name: Object(r.i18n)("map"),
-        url: "http://map.baidu.com/?isource=infinity&iname=baidu&newmap=1&ie=utf-8&s=s%26wd%3D"
+        url: "http://map.baidu.com/?newmap=1&ie=utf-8&s=s%26wd%3D"
       }]
     },
     u = {
@@ -11278,16 +11265,16 @@
         url: "https://www.google.com/search?q="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://www.google.com/search?isource=infinity&iname=google&tbm=isch&q="
+        url: "https://www.google.com/search?tbm=isch&q="
       }, {
         name: Object(r.i18n)("news"),
-        url: "https://www.google.com/search?isource=infinity&iname=google&tbm=nws&q="
+        url: "https://www.google.com/search?tbm=nws&q="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "https://www.google.com/search?isource=infinity&iname=google&tbm=vid&q="
+        url: "https://www.google.com/search?tbm=vid&q="
       }, {
         name: Object(r.i18n)("map"),
-        url: "https://www.google.com/maps/preview?isource=infinity&iname=google&q="
+        url: "https://www.google.com/maps/preview?q="
       }]
     },
     l = {
@@ -11297,19 +11284,19 @@
       desc: Object(r.i18n)("bing_desc"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://cn.bing.com/search?isource=infinity&iname=bing&itype=web&q="
+        url: "https://cn.bing.com/search?itype=web&q="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://cn.bing.com/images/search?isource=infinity&iname=bing&q="
+        url: "https://cn.bing.com/images/search?q="
       }, {
         name: Object(r.i18n)("news"),
-        url: "https://global.bing.com/news/search?isource=infinity&iname=bing&q="
+        url: "https://global.bing.com/news/search?q="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "https://cn.bing.com/videos/search?isource=infinity&iname=bing&q="
+        url: "https://cn.bing.com/videos/search?q="
       }, {
         name: Object(r.i18n)("map"),
-        url: "https://www.bing.com/ditu/?isource=infinity&iname=bing&q="
+        url: "https://www.bing.com/ditu/?q="
       }]
     },
     f = [c, l, {
@@ -11319,16 +11306,16 @@
       desc: Object(r.i18n)("yahoo_desc"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://search.yahoo.com/search?isource=infinity&iname=yahoo&itype=web&p="
+        url: "https://search.yahoo.com/search?itype=web&p="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://images.search.yahoo.com/search?isource=infinity&iname=yahoo&p="
+        url: "https://images.search.yahoo.com/search?p="
       }, {
         name: Object(r.i18n)("news"),
-        url: "https://news.search.yahoo.com/search?isource=infinity&iname=yahoo&p="
+        url: "https://news.search.yahoo.com/search?p="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "https://video.search.yahoo.com/search/video?isource=infinity&iname=yahoo&p="
+        url: "https://video.search.yahoo.com/search/video?p="
       }]
     }, {
       name: Object(r.i18n)("yandex"),
@@ -11337,16 +11324,16 @@
       desc: Object(r.i18n)("yandex_desc"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://yandex.com/search/?isource=infinity&itype=web&iname=yandex&text="
+        url: "https://yandex.com/search/?itype=web&text="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://yandex.com/images/search?isource=infinity&iname=yandex&text="
+        url: "https://yandex.com/images/search?text="
       }, {
         name: Object(r.i18n)("news"),
-        url: "https://news.yandex.com/yandsearch?isource=infinity&iname=yandex&text="
+        url: "https://news.yandex.com/yandsearch?text="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "https://yandex.com/video/search?isource=infinity&iname=yandex&text="
+        url: "https://yandex.com/video/search?text="
       }]
     }, {
       name: Object(r.i18n)("duckduckgo"),
@@ -11355,16 +11342,16 @@
       desc: Object(r.i18n)("duckduckgo_desc"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://duckduckgo.com/?isource=infinity&iname=duckduckgo&itype=web&q="
+        url: "https://duckduckgo.com/?itype=web&q="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://duckduckgo.com/?isource=infinity&iname=duckduckgo&t=h_&dbexp=a&iax=1&ia=images&q="
+        url: "https://duckduckgo.com/?t=h_&dbexp=a&iax=1&ia=images&q="
       }, {
         name: Object(r.i18n)("news"),
-        url: "https://duckduckgo.com/?isource=infinity&iname=duckduckgo&t=h_&dbexp=a&ia=news&q="
+        url: "https://duckduckgo.com/?t=h_&dbexp=a&ia=news&q="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "https://duckduckgo.com/?isource=infinity&iname=duckduckgo&t=h_&iax=1&ia=videos&q="
+        url: "https://duckduckgo.com/?t=h_&iax=1&ia=videos&q="
       }]
     }, {
       name: Object(r.i18n)("n_360"),
@@ -11373,16 +11360,16 @@
       desc: Object(r.i18n)("360_desc"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://www.so.com/s?src=lm&ls=sm2054017&lm_extend=ctype:4&q="
+        url: "https://www.so.com/s?q="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://image.so.com/i?isource=infinity&iname=360&src=infinitynewtab&q="
+        url: "https://image.so.com/i?q="
       }, {
         name: Object(r.i18n)("news"),
-        url: "http://news.so.com/ns?isource=infinity&iname=360&src=infinitynewtab&q="
+        url: "http://news.so.com/ns?q="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "http://video.so.com/v?isource=infinity&iname=360&src=infinitynewtab&q="
+        url: "http://video.so.com/v?q="
       }]
     }, {
       name: Object(r.i18n)("sougou"),
@@ -11391,19 +11378,19 @@
       desc: Object(r.i18n)("sougou_desc"),
       types: [{
         name: Object(r.i18n)("html"),
-        url: "https://www.sogou.com/sogou?isource=infinity&iname=sogou&itype=web&pid=sogou-site-7985672db979303a&query="
+        url: "https://www.sogou.com/sogou?itype=web&query="
       }, {
         name: Object(r.i18n)("photos"),
-        url: "https://pic.sogou.com/pics?isource=infinity&iname=sogou&ie=utf8&query="
+        url: "https://pic.sogou.com/pics?ie=utf8&query="
       }, {
         name: Object(r.i18n)("news"),
-        url: "http://news.sogou.com/news?isource=infinity&iname=sogou&ie=utf8&query="
+        url: "http://news.sogou.com/news?ie=utf8&query="
       }, {
         name: Object(r.i18n)("videos"),
-        url: "http://v.sogou.com/v?isource=infinity&iname=sogou&ie=utf8&query="
+        url: "http://v.sogou.com/v?ie=utf8&query="
       }, {
         name: Object(r.i18n)("wechat"),
-        url: "http://weixin.sogou.com/weixin?isource=infinity&iname=sogou&type=2&ie=utf8&query="
+        url: "http://weixin.sogou.com/weixin?type=2&ie=utf8&query="
       }]
     }, {
       name: Object(r.i18n)("yarndex_ru"),
@@ -11425,11 +11412,11 @@
       }]
     }],
     h = "6dcbbe4e9dc6ef2fd68da7d8befd117c",
-    p = "https://www.infinitynewtab.com/jd.pro.html",
-    d = "https://homepage.inftab.com/jd.pro.html",
+    p = "https://www.jd.com/",
+    d = "https://www.jd.com/",
     m = "5001b4d70b1c62f14859b51a6e8abd6f",
-    g = "https://games.infinitynewtab.com/",
-    y = "https://games.inftab.com/",
+    g = "about:blank",
+    y = "about:blank",
     b = {
       "zh-CN": [{
         name: Object(r.i18n)("settings"),
@@ -11451,84 +11438,84 @@
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/2f301c86bb2d0efeec3d49930147157f.png",
         type: "web",
-        target: "https://s.click.taobao.com/t?e=m%3D2%26s%3DV5ucSP%2F1kT4cQipKwQzePCperVdZeJviK7Vc7tFgwiFRAdhuF14FMRBynALhehQ4RitN3%2FurF3xNWm%2FATOfjswMAKinyMfntv%2FFgqkVH8133BMlVy3qlGE2srC8Mk09eQgZss1jm63jcHtRpEUy6RPalRWTdFmFpJPwiig1bxLMnyi1UQ%2F17I10hO9fBPG8oXH%2BQH9e66Y4%3D"
+        target: "https://www.tmall.com/"
       }, {
         name: "爱淘宝",
         uuid: "c34f380f9d9136fc3b4dbd32f24feea3",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/346647fb95fbac4d303c93fa0a4936d3.png",
         type: "web",
-        target: "https://ai.taobao.com/?pid=mm_50570328_39070332_145428725"
+        target: "https://www.taobao.com/"
       }, {
         name: "唯品会",
         uuid: "237ae8efe805e4bd741fa32f040b4571",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/150127100741.png.png",
-        target: "http://click.union.vip.com/redirect.php?url=eyJjaGFuIjoiaW5maW5pdHkiLCJhZGNvZGUiOiI5dnpnMHBxYiIsInNjaGVtZWNvZGUiOiJmNWEwNWQ2NiIsInVjb2RlIjoibWQyd2dycnUifQ==",
+        target: "https://www.vip.com/",
         type: "web"
       }, {
         name: "稿定设计",
         uuid: "f0b90e0f436466b121ebcc46297cbfc1",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/f0b90e0f436466b121ebcc46297cbfc1.png",
-        target: "https://www.gaoding.com/utms/6ab367adcc9945e38f24ebec652c295e ",
+        target: "https://www.gaoding.com/",
         type: "web"
       }, {
         name: "百度",
         uuid: "aeb990ca3978666676b1fbb811bb0dfc",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/c9f7546ad597dd7fb53e8129b6c07877.png",
-        target: "https://www.baidu.com/?tn=44004473_48_oem_dg&ie=utf-8",
+        target: "https://www.baidu.com/",
         type: "web"
       }, {
         name: "论文猫",
         uuid: "ebd5cc9193bde437e76de2ca1abd2121",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/ebd5cc9193bde437e76de2ca1abd2121.png",
-        target: "https://papercat.pro?pic=gk2W",
+        target: "https://papercat.pro/",
         type: "web"
       }, {
         name: "携程网",
         uuid: "afe7a96e6db449e6199df118756d5672",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/1502895222082.png",
-        target: "http://www.ctrip.com/?allianceid=1050724&sid=1786019",
+        target: "https://www.ctrip.com/",
         type: "web"
       }, {
         name: "DeepSider",
         uuid: "dbd6895d645eceb05cbcc5926952c505",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/dbd6895d645eceb05cbcc5926952c505.png",
-        target: "https://deepsider.ai/?utm_source=infinity",
+        target: "https://deepsider.ai/",
         type: "web"
       }, {
         name: "爱奇艺",
         uuid: "3d3a7777700d30c5f29be964835f398d",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/226c6aff617dbc253ce26d23be07c446.png",
-        target: "https://www.iqiyi.com/?vfm=m_470_zhd&fv=97e6d58de4b83d39",
+        target: "https://www.iqiyi.com/",
         type: "web"
       }, {
         name: "狐猴",
         uuid: "7e6e38a85dc4b7873d6e36ae00753142",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/7e6e38a85dc4b7873d6e36ae00753142.png",
-        target: "https://www.lemurbrowser.com/app/zh/?utm_source=infinity",
+        target: "https://www.lemurbrowser.com/",
         type: "web"
-      }, {
+      }, null && {
         name: "Infinity Games",
         uuid: m,
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/5001b4d70b1c62f14859b51a6e8abd6f.png",
         type: "web",
         target: y
-      }, {
+      }, null && {
         name: "Infinitytab",
         uuid: "bc545d7b32d3dc84c3041ca092fb2689",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/bc545d7b32d3dc84c3041ca092fb2689.png",
         type: "web",
-        target: "https://www.infinitytab.com/?utm_source=extension"
+        target: "about:blank"
       }, (i.i || i.k) && {
         name: "扩展管理",
         uuid: "194dd7b46ac16ac93becf5386f14bcca",
@@ -11562,7 +11549,7 @@
         uuid: "f3e3cb59c45d1bc6687b8393b4f271b1",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/img/custom-icon/9001cf4suf1jwn7y3b7juxl0x1tpbc.png",
-        target: "https://c.duomai.com/track.php?aid=4705&dm_fid=16055&euid=infinity&site_id=950780&t=https%3A%2F%2Fwww.xiaomiyoupin.com",
+        target: "https://www.xiaomiyoupin.com/",
         type: "web"
       }, {
         name: "哔哩哔哩",
@@ -11590,7 +11577,7 @@
         uuid: "940dba4bb4740f5340b2115a90582e6b",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/940dba4bb4740f5340b2115a90582e6b.png",
-        target: "https://c.duomai.com/track.php?aid=387&dm_fid=16055&euid=infinity&site_id=950780&t=https%3A%2F%2Fwww.vmall.com%2Findex.html",
+        target: "https://www.vmall.com/",
         type: "web",
         bgColor: ""
       }, {
@@ -11605,14 +11592,14 @@
         uuid: "25bbf99ce3252149703a0a9b71dcd6b3",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/513b4167dd3c9bfd83f6ceae56d7bf7f.png",
-        target: "http://union.dangdang.com/transfer.php?from=P-319540-infinity&amp;amp;amp;ad_type=10&amp;amp;amp;sys_id=1&amp;amp;amp;backurl=http://www.dangdang.com",
+        target: "http://www.dangdang.com/",
         type: "web"
       }, {
         name: "微软",
         uuid: "422f830b299a5d3a3f3c4d5a939d25bf",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/2f580fd771401efdc2118f0562e3ab45.png",
-        target: "https://c.duomai.com/track.php?aid=2649&dm_fid=16052&euid=infinity&site_id=339485&t=https%3A%2F%2Fwww.microsoftstore.com.cn",
+        target: "https://www.microsoft.com/zh-cn/",
         type: "web"
       }, {
         name: "新浪微博",
@@ -11625,7 +11612,7 @@
       default: [{
         uuid: "080772d54828d47e7f8ce223c66f36df",
         name: "Booking",
-        target: "https://www.booking.com/index.html?aid=1267011",
+        target: "https://www.booking.com/",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/83e58c13ed40dc8393297d43d2639cce.png",
         bgType: "image",
         type: "web"
@@ -11639,14 +11626,14 @@
       }, {
         uuid: "4299970b2e054e9a39450e6f854a684c",
         name: "Amazon",
-        target: "https://sovrn.co/11h5wnr",
+        target: "https://www.amazon.com/",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/e67eed044bf08fbcac16a0527fcc165a.png",
         bgType: "image",
         type: "web"
       }, {
         uuid: "912ed4e109a1cde4b956fa8a1670fae2",
         name: "eBay",
-        target: "https://www.ebay.com/?mkcid=1&mkrid=711-53200-19255-0&siteid=0&campid=5339103610&customid=infinity&toolid=10001&mkevt=1",
+        target: "https://www.ebay.com/",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/ebay.png",
         bgType: "image",
         type: "web"
@@ -11669,7 +11656,7 @@
         uuid: "c4cbd39c0ff571475f3f4d09df79426c",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/07ec46eac62dca559954f3c21736b5c0.png",
-        target: "http://s.click.aliexpress.com/e/jy3RvNn",
+        target: "https://www.aliexpress.com/",
         type: "web"
       }, {
         name: "Settings",
@@ -11683,42 +11670,42 @@
         uuid: "f91b1d1670595c8e7a5459fcc32ad0d4",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/a0fdd81b4dda32d7394a9151f6d274ef.png",
-        target: "https://sovrn.co/19egzal",
+        target: "https://www.spotify.com/",
         type: "web"
       }, {
         name: "Walmart",
         uuid: "778bb326cdf44093d702f6f016754cec",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/150127100751.png",
-        target: "https://redirect.viglink.com?key=ddac7c192269498283581986ec8a9aaa&u=https%3A%2F%2Fwww.walmart.com%2F",
+        target: "https://www.walmart.com/",
         type: "web"
       }, {
         name: "Microsoft",
         uuid: "cbad4a1402d12a5574cabf9c0cc10634",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/150127092730.png",
-        target: "https://sovrn.co/3to9uma",
+        target: "https://www.microsoft.com/",
         type: "web"
       }, {
         name: "Lemur",
         uuid: "24f02a8178e6236d22dc563857bf32f8",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/24f02a8178e6236d22dc563857bf32f8.png",
-        target: "https://www.lemurbrowser.com/app/en/?utm_source=infinity",
+        target: "https://www.lemurbrowser.com/",
         type: "web"
       }, {
         name: "Turbotax",
         uuid: "b170651fde3c3b89289c588266c582a3",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/b170651fde3c3b89289c588266c582a3.png",
-        target: "https://sovrn.co/9mrq11x",
+        target: "https://turbotax.intuit.com/",
         type: "web"
       }, {
         name: "Samsung",
         uuid: "4f7ffdfa59a5879cba9bfd41e8b5b9f6",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/ea07e21040037300243e520d89e0e818.png",
-        target: "https://sovrn.co/15mhkmf",
+        target: "https://www.samsung.com/",
         type: "web"
       }, {
         name: "Alibaba",
@@ -11755,14 +11742,14 @@
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/7ef4532818b99d9320879c3e4979fc01.png",
         type: "web",
         target: "https://addons.mozilla.org"
-      }, {
+      }, null && {
         name: "Infinitytab",
         uuid: "bc545d7b32d3dc84c3041ca092fb2689",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/bc545d7b32d3dc84c3041ca092fb2689.png",
         type: "web",
-        target: "https://www.infinitytab.com/?utm_source=extension"
-      }, {
+        target: "about:blank"
+      }, null && {
         name: "Infinity Games",
         uuid: m,
         bgType: "image",
@@ -11788,56 +11775,56 @@
         uuid: "c4b68571e44bb47d16456c5182e590ee",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/9001c8a3ah8l05e5u2fqhoxf8rh9ek.png.png",
-        target: "https://redirect.viglink.com?key=ddac7c192269498283581986ec8a9aaa&u=https%3A%2F%2Fwww.tripadvisor.com%2F",
+        target: "https://www.tripadvisor.com/",
         type: "web"
       }, {
         name: "Indeed",
         uuid: "69a66cfb185c3aef3539de59316d8e28",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/69a66cfb185c3aef3539de59316d8e28.png",
-        target: "https://sovrn.co/o8pohng",
+        target: "https://www.indeed.com/",
         type: "web"
       }, {
         name: "Hulu",
         uuid: "ae3c79247f84079e195ba1290e6c7946",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/150127092951.png",
-        target: "https://sovrn.co/c6vffrc",
+        target: "https://www.hulu.com/",
         type: "web"
       }, {
         name: "Lenovo",
         uuid: "04d2045593f65a947d5d8a225e2d966d",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/04d2045593f65a947d5d8a225e2d966d.png",
-        target: "https://sovrn.co/1laxjon",
+        target: "https://www.lenovo.com/",
         type: "web"
       }, {
         name: "macys",
         uuid: "174e3ea9866bdaad35be4899a3890f5e",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/174e3ea9866bdaad35be4899a3890f5e.png",
-        target: "https://sovrn.co/0qtuyb4",
+        target: "https://www.macys.com/",
         type: "web"
       }, {
         name: "Expedia",
         uuid: "0aac2322924424d864d45919527a4bd9",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/0aac2322924424d864d45919527a4bd9.png",
-        target: "https://sovrn.co/1afrm3y",
+        target: "https://www.expedia.com/",
         type: "web"
       }, {
         name: "Airbnb",
         uuid: "e76e90dc2b1acac991f19e82c58f5259",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/user-share-icon/5bcf01b6d7301fd2adf4155a807262ac.png",
-        target: "https://sovrn.co/l1ewazi",
+        target: "https://www.airbnb.com/",
         type: "web"
       }, {
         name: "AT&T",
         uuid: "e0f4649ae91a59cb296b3f266cd9eb80",
         bgType: "image",
         bgImage: "http://127.0.0.1:17841/cdn/icon/icon/e0f4649ae91a59cb296b3f266cd9eb80.png",
-        target: "https://sovrn.co/153zpbb",
+        target: "https://www.att.com/",
         type: "web"
       }]
     },
@@ -16884,7 +16871,7 @@
   function renderFaviconImg(url) {
     return ` <img style="margin: 0;" class="bookmark-icon" src="${function (t) {
       if (config.n || config.h) {
-        return "https://favicon.infinitynewtab.com/" + faviconUtils.a.getFavIconSrc(t) + ".png";
+        return "http://127.0.0.1:17841/favicon/" + faviconUtils.a.getFavIconSrc(t) + ".png";
       }
       return Object(faviconFallback.a)(t);
     }(url)}" /> `;

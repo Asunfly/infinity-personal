@@ -11,7 +11,14 @@ What it does:
      Only string literals are replaced; no code is restructured.
      Replacements run longest-first so the /v2 base is replaced before the
      bare base that is its prefix.
-  3. Verifies no target string remains.
+  3. Runs debrand(): removes Infinity official navigation/promo links, ICP,
+     store rating pages, uninstall beacon, error reporting/analytics and
+     affiliate/tracking parameters; rewrites favicon/legacy Bing/wallpaper
+     URLs to the private backend. See THIRD-PARTY.md for the remaining
+     public third-party services (Bing/Open-Meteo, search suggestions,
+     Gmail feed) and for OAuth/SMTP/SMS credentials that must be applied
+     for a production deployment.
+  4. Verifies no Infinity official target remains.
 
 The base URL is the public address of your backend (backend/config.json
 publicBaseUrl). For local use keep the default http://127.0.0.1:17841;
@@ -19,12 +26,10 @@ for a deployed server use its https address, e.g.
 https://inftab.example.com -- then restart the backend with the same
 publicBaseUrl so the URLs it returns match.
 
-Deliberately NOT patched (left pointing at the real internet):
-  - https://inftab.com, https://privacy.inftab.com : plain navigation links
+Public third-party services intentionally kept (documented, not Infinity):
   - https://suggestion.baidu.com, https://www.google.com : search/suggest
-  - https://mail.google.com : Gmail widget
-  - https://favicon.infinitynewtab.com : favicon service
-  - https://clients2.google.com : extension update URL in manifest
+  - https://mail.google.com : optional Gmail widget
+  - Bing/Open-Meteo calls are made by backend/, not the extension.
   (AI chat has been REMOVED from this project at the user's request, see
   remove_ai_chat() below: the chatai/ directory is deleted, its iframe is
   pointed at about:blank, the auto-add-home-AI check is neutralized, and
@@ -32,11 +37,13 @@ Deliberately NOT patched (left pointing at the real internet):
   still contains chatai/ as the untouched reference.)
 """
 import argparse
+import json
 import os
+import re
 import shutil
 import sys
 
-PROJECT = "/home/hatch/workspace/infinity-pro-tab"
+PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORIGINAL = os.path.join(PROJECT, "original", "wemark")
 REBUILD = os.path.join(PROJECT, "rebuild")
 
@@ -98,6 +105,9 @@ def main():
 
     # 2b. remove AI chat (user decision 2026-11-13: not needed, delete it)
     remove_ai_chat()
+
+    # 2b2. remove Infinity official dependencies/links/telemetry
+    debrand(mock)
 
     # 2c. rename config locals (5.js) to readable names via Babel
     # (see scripts/rename-5js.mjs: only module 0's locals; export keys stay)
@@ -180,6 +190,360 @@ def remove_ai_chat():
     with open(html, "w", encoding="utf-8") as f:
         f.write(text)
     print("  hid .btn-chatai in newtab/index.html")
+
+
+def _iter_files(root, exts):
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            if any(name.endswith(e) for e in exts):
+                yield os.path.join(base, name)
+
+
+def _drop_block(text, start, end, expected=1):
+    n = text.count(start)
+    assert n == expected, f"expected {expected} occurrences of {start!r}, found {n}"
+    for _ in range(n):
+        i = text.find(start)
+        j = text.find(end, i)
+        assert j != -1, f"end marker {end!r} not found after {start!r}"
+        text = text[:i] + text[j + len(end):]
+    return text
+
+
+def _replace_pairs(pairs, exts=(".js", ".html")):
+    counts = {src: 0 for src, _dst in pairs}
+    for p in _iter_files(REBUILD, exts):
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        new = text
+        for src, dst in pairs:
+            n = new.count(src)
+            if n:
+                counts[src] += n
+                new = new.replace(src, dst)
+        if new != text:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(new)
+    for src, _dst in pairs:
+        if counts[src] == 0:
+            print(f"  note: no occurrence of {src!r} (already removed by a block deletion?)")
+    return counts
+
+
+def _sub_all(pattern, repl, exts=(".js", ".html")):
+    total = 0
+    for p in _iter_files(REBUILD, exts):
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        new, n = pattern.subn(repl, text)
+        if n:
+            total += n
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(new)
+    return total
+
+
+def _clean_tracking_urls():
+    """Drop Infinity/affiliate tracking parameters from quoted URLs.
+
+    Operates on URL string values only, so JS `&&` operators are never
+    touched. Exact affiliate host replacements are handled separately.
+    """
+    url_re = re.compile(r'"((?:https?:)?//[^"\s]+)"')
+    drop_src = {"infinitynewtab", "lm"}
+    drop_utm = {"infinity", "extension"}
+    drop_tn = {"75144485_dg", "44004473_48_oem_dg"}
+
+    def clean(m):
+        url = m.group(1)
+        if "?" not in url:
+            return m.group(0)
+        base, query = url.split("?", 1)
+        host = ""
+        try:
+            host = url.split("://", 1)[1].split("/", 1)[0].lower()
+        except IndexError:
+            pass
+        kept = []
+        for part in query.split("&"):
+            if not part:
+                continue
+            key, _, val = part.partition("=")
+            drop = (
+                (key == "isource" and val == "infinity")
+                or key == "iname"
+                or (key == "src" and val in drop_src)
+                or (key == "utm_source" and val in drop_utm)
+                or (key == "pid" and val.startswith("sogou-site-"))
+                or (key == "tn" and val in drop_tn)
+                or (key == "ls" and val == "sm2054017")
+                or (key == "lm_extend" and val == "ctype:4")
+                or (key == "ac" and val == "6891140047")
+                or (key == "ch" and val == "3" and "baidu.com" in host)
+            )
+            if not drop:
+                kept.append(part)
+        return '"' + base + (("?" + "&".join(kept)) if kept else "") + '"'
+
+    changed = 0
+    for p in _iter_files(REBUILD, (".js", ".html")):
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        new, n = url_re.subn(clean, text)
+        if n:
+            changed += n
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(new)
+    return changed
+
+
+def debrand(mock):
+    """Remove Infinity official links/assets/telemetry and clean affiliate
+    tracking. Runs on rebuild/ after the base-URL patch; regenerate-clean.sh
+    then produces a matching clean/ tree.
+    """
+    mock = mock.rstrip("/")
+
+    # --- SideUser official cards/portals (14.js, minified) ---------------
+    js14 = os.path.join(REBUILD, "14.js")
+    with open(js14, "r", encoding="utf-8", errors="ignore") as f:
+        text = f.read()
+    # Drop the CRX-install WeChat QR block (official QR image), including
+    # its surrounding ${o.C.isZh ? ... : null} conditional.
+    wi = text.find('class="weixin"')
+    if wi != -1:
+        qr_start = text.rfind("${o.C.isZh?a.e`", 0, wi)
+        qr_end = text.find(":null}", wi)
+        assert qr_start != -1 and qr_end != -1, "WeChat QR conditional not found"
+        text = text[:qr_start] + text[qr_end + len(":null}"):]
+    card_blocks = [
+        ('<infinito-card cTitle="${Object(Z.i18n)("user_evaluation")}">', "</infinito-card>"),
+        ('<infinito-card cTitle="${Object(Z.i18n)("give_money")}">', "</infinito-card>"),
+        ('<infinito-card cTitle="${Object(Z.i18n)("share")}">', "</infinito-card>"),
+        ('<infinito-card cTitle="${Object(Z.i18n)("follow_us")}">', "</infinito-card>"),
+        ('<infinito-card cTitle="${Object(Z.i18n)("support")}">', "</infinito-card>"),
+        ('<infinito-card cTitle="${Object(Z.i18n)("about")}">', "</infinito-card>"),
+        ('<div class="icp ${Z.IS_ZH&&o.s?"":"hide"}">', "</div>"),
+        ('<div class="icp ${Z.IS_ZH&&o.s&&!l.settingStore.setting.view.isHideIcp?"":"hide"}">', "</div>"),
+        ('<div class="icp ${Z.IS_EN&&!l.settingStore.setting.view.isHideIcp?"":"hide"}">', "</div>"),
+        ('<div class="concat-email">', "</div>"),
+        ('<div class="qr-code"', "</div>"),
+        ('<infinito-portal-entrance destination="mobile-qrcode">', "</infinito-portal-entrance>"),
+        ('<infinito-portal-entrance destination="donate">', "</infinito-portal-entrance>"),
+        ('<infinito-portal-entrance destination="qqgroup">', "</infinito-portal-entrance>"),
+    ]
+    for start, end in card_blocks:
+        text = _drop_block(text, start, end)
+    # socialShare init (official share URL); keep the surrounding comma expr valid
+    text = _drop_block(text, "window.socialShare(", 'sites:["qzone","douban","weibo"]}),')
+    # SettingGuide store-promo array -> empty
+    bc_start = text.find("bc=[")
+    bc_end_marker = "{src:i(779)(`./${t.desc}.png`)}));"
+    bc_end = text.find(bc_end_marker, bc_start)
+    assert bc_start != -1 and bc_end != -1, "SettingGuide bc array not found"
+    text = text[:bc_start] + "bc=[];" + text[bc_end + len(bc_end_marker):]
+    with open(js14, "w", encoding="utf-8") as f:
+        f.write(text)
+    print("  debrand: removed SideUser promo cards, ICP, QR, repair email, share init")
+
+    # --- static ICP copies in newtab/index.html --------------------------
+    html = os.path.join(REBUILD, "newtab", "index.html")
+    with open(html, "r", encoding="utf-8", errors="ignore") as f:
+        htext = f.read()
+    for start in ('<div class="icp zh hide">', '<div class="icp en hide">'):
+        htext = _drop_block(htext, start, "</div>")
+    with open(html, "w", encoding="utf-8") as f:
+        f.write(htext)
+    print("  debrand: removed static ICP footers")
+
+    # --- exact official URL replacements --------------------------------
+    pairs = [
+        ("https://privacy.inftab.com/privacy", "about:blank"),
+        ("https://homepage.inftab.com/policies/about.html", "about:blank"),
+        ("https://homepage.inftab.com/policies/contact.html", "about:blank"),
+        ("https://homepage.inftab.com/policies/terms.html", "about:blank"),
+        ("https://infinity.mikecrm.com/x5tPd5V", "about:blank"),
+        ("https://hello.wetab.link/", "about:blank"),
+        ("https://uninstall.infinitynewtab.com/?from=", "about:blank?from="),
+        ("https://favicon.infinitynewtab.com/", mock + "/favicon/"),
+        ("https://img.infinitynewtab.com/bingWallpaper/bg.jpg?md5=", mock + "/assets/bing/latest.jpg?md5="),
+        ("https://img.infinitynewtab.com/bingWallpaper/bg.jpg", mock + "/assets/bing/latest.jpg"),
+        ("https://www.infinitynewtab.com/jd.pro.html", "https://www.jd.com/"),
+        ("https://homepage.inftab.com/jd.pro.html", "https://www.jd.com/"),
+        ("https://games.infinitynewtab.com/", "about:blank"),
+        ("https://games.inftab.com/", "about:blank"),
+        ("https://www.infinitytab.com/?utm_source=extension", "about:blank"),
+        ("https://www.infinitytab.com/", "about:blank"),
+        ("https://infinitynewtab.com", "about:blank"),
+        ("http://weibo.com/u/5868302170", "about:blank"),
+        ("infinitynewtab@gmail.com", ""),
+        ("https://test.inftab.com", mock),
+        ("https://inftab.com", mock),
+        ("jiaocheng.inftab.com", ""),
+        ("qzeuoq1yf.hn-bkt.clouddn.com", ""),
+        ("https://chrome.google.com/webstore/detail/infinity-new-tab-pro/nnnkddnnlpamobajfibfdgfnbcnkgngh", "about:blank"),
+        ("https://chrome.google.com/webstore/detail/infinity-new-tab/dbfmnekepjoapopniengjbcpnbljalfg?hl=en-US", "about:blank"),
+        ("https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab-pro/hajlmbnnniemimmaehcefkamdadpjlfa", "about:blank"),
+        ("https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab/aadnmeanpbokjjahcnikajejglihibpd?hl=en-US", "about:blank"),
+        ("https://addons.mozilla.org/zh-CN/firefox/addon/infinity-new-tab-pro-firefox", "about:blank"),
+        ("https://addons.mozilla.org/en-GB/firefox/addon/infinity-new-tab", "about:blank"),
+        ("itms-apps://apps.apple.com/cn/app/id1600202109", "about:blank"),
+        ('if(o.r){const t="itms-apps://apps.apple.com/cn/app/"+"id1600202109";window.open(t,"_blank")}', "if(o.r){}"),
+    ]
+    _replace_pairs(pairs)
+
+    # legacy wallpaper templates -> local backend
+    _replace_pairs([
+        ("https://wallpaper.infinitynewtab.com/InfinityWallpaper/${t.getMonth()+1}_${t.getDate()}.jpg",
+         mock + "/assets/wallpapers/wallpaper-1.jpg"),
+    ])
+
+    # review URLs (dynamic templates / helper functions)
+    _sub_all(
+        re.compile(r"https://chrome\.google\.com/webstore/detail/infinity-new-tab-pro/\$\{[^}]+\}/reviews\?utm_source=infinity-rate"),
+        "about:blank",
+    )
+    _sub_all(re.compile(r"https://microsoftedge\.microsoft\.com/addons/detail/infinity-new-tab-pro/"), "about:blank")
+    _sub_all(re.compile(r'"/firefox/addon/infinity-new-tab-pro-firefox/"'), '""')
+
+    # --- affiliate / promo targets -> clean canonical destinations -------
+    affiliate_patterns = [
+        (r"https://s\.click\.taobao\.com/t\?e=[^\"]+", "https://www.tmall.com/"),
+        (r"https://ai\.taobao\.com/\?pid=[^\"]+", "https://www.taobao.com/"),
+        (r"http://click\.union\.vip\.com/redirect\.php\?url=[^\"]+", "https://www.vip.com/"),
+        (r"https://www\.gaoding\.com/utms/[^\"]+", "https://www.gaoding.com/"),
+        (r"https?://www\.ctrip\.com/\?allianceid=[^\"]+", "https://www.ctrip.com/"),
+        (r"https://c\.duomai\.com/track\.php\?aid=4705[^\"]+", "https://www.xiaomiyoupin.com/"),
+        (r"https://c\.duomai\.com/track\.php\?aid=387[^\"]+", "https://www.vmall.com/"),
+        (r"http://union\.dangdang\.com/transfer\.php\?[^\"]+", "http://www.dangdang.com/"),
+        (r"https://c\.duomai\.com/track\.php\?aid=2649[^\"]+", "https://www.microsoft.com/zh-cn/"),
+        (r"https://www\.ebay\.com/\?[^\"]+", "https://www.ebay.com/"),
+        (r"http://s\.click\.aliexpress\.com/e/[^\"]+", "https://www.aliexpress.com/"),
+        (r"https://www\.booking\.com/index\.html\?aid=[^\"]+", "https://www.booking.com/"),
+        (r"https://www\.iqiyi\.com/\?vfm=[^\"]+", "https://www.iqiyi.com/"),
+        (r"https://papercat\.pro\?pic=[^\"]+", "https://papercat.pro/"),
+        (r"https://www\.baidu\.com/\?tn=[^\"]+", "https://www.baidu.com/"),
+        (r"https://deepsider\.ai/\?utm_source=infinity", "https://deepsider.ai/"),
+        (r"https://www\.lemurbrowser\.com/app/(?:zh|en)/\?utm_source=infinity", "https://www.lemurbrowser.com/"),
+    ]
+    for pat, repl in affiliate_patterns:
+        n = _sub_all(re.compile(pat), repl)
+        assert n > 0, f"affiliate URL pattern not found: {pat}"
+
+    # sovrn short links (map by id to the real destination)
+    sovrn = {
+        "11h5wnr": "https://www.amazon.com/",
+        "19egzal": "https://www.spotify.com/",
+        "3to9uma": "https://www.microsoft.com/",
+        "9mrq11x": "https://turbotax.intuit.com/",
+        "15mhkmf": "https://www.samsung.com/",
+        "o8pohng": "https://www.indeed.com/",
+        "c6vffrc": "https://www.hulu.com/",
+        "1laxjon": "https://www.lenovo.com/",
+        "0qtuyb4": "https://www.macys.com/",
+        "1afrm3y": "https://www.expedia.com/",
+        "l1ewazi": "https://www.airbnb.com/",
+        "153zpbb": "https://www.att.com/",
+    }
+    _replace_pairs([(f"https://sovrn.co/{k}", v) for k, v in sovrn.items()])
+    _replace_pairs([
+        ("https://redirect.viglink.com?key=ddac7c192269498283581986ec8a9aaa&u=https%3A%2F%2Fwww.walmart.com%2F",
+         "https://www.walmart.com/"),
+        ("https://redirect.viglink.com?key=ddac7c192269498283581986ec8a9aaa&u=https%3A%2F%2Fwww.tripadvisor.com%2F",
+         "https://www.tripadvisor.com/"),
+    ])
+
+    # --- tracking parameters on remaining quoted URLs --------------------
+    cleaned = _clean_tracking_urls()
+    print(f"  debrand: cleaned tracking params on {cleaned} URL strings")
+
+    # --- weather API path fix (client appended an extra /weather) --------
+    n = _sub_all(re.compile(r'([A-Za-z_$][\w$]*)\.A\+"/weather/forecast"'), r'\1.A+"/forecast"')
+    assert n > 0, "client weather path not found"
+    n = _sub_all(re.compile(r'\$\{([A-Za-z_$][\w$]*)\.m\}/weather/forecast'), r'${\1.m}/forecast')
+    assert n > 0, "service-worker weather path not found"
+
+    # --- telemetry / error reporting / uninstall ------------------------
+    sendlog = re.compile(
+        r"([A-Za-z_$][\w$]*)=async\s*\(?t\)?\s*=>\s*\{await\s+[A-Za-z_$][\w$]*\.a\.get\(t,void 0,\{_proxy:!0,_proxyIgnoreRes:!0\}\)\}"
+    )
+    n = _sub_all(sendlog, r"\1=async t=>{}")
+    assert n > 0, "sendLog implementation not found"
+
+    collect = re.compile(
+        r'const ([A-Za-z_$][\w$]*)=await [A-Za-z_$][\w$]*\.a\.post\([A-Za-z_$][\w$]*\.y\+"/collect",[\s\S]*?\);if\(0===\1\.code\)return\{data:\1\.data\};throw \1'
+    )
+    n = _sub_all(collect, "return{error:t}")
+    assert n > 0, "/collect caller not found"
+
+    uninstall = re.compile(r'chrome\.runtime\.setUninstallURL\("about:blank[^"]*"(?:\+[A-Za-z_$][\w$.]*)?\)')
+    n = _sub_all(uninstall, "void 0")
+    assert n > 0, "setUninstallURL call not found after URL rewrite"
+
+    # --- default-site Infinity tiles -> filtered out --------------------
+    for rel in ("7.js", os.path.join("newtab", "newtab.js")):
+        path = os.path.join(REBUILD, rel)
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            d = f.read()
+        for name, expected in (("Infinity Games", 2), ("Infinitytab", 2)):
+            marker = '{name:"%s",' % name
+            n = d.count(marker)
+            assert n == expected, f"expected {expected} {name} entries in {rel}, found {n}"
+            d = d.replace(marker, "null&&" + marker)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(d)
+    print("  debrand: filtered Infinity Games/Infinitytab default tiles")
+
+    # --- manifest update_url -------------------------------------------
+    manifest = os.path.join(REBUILD, "manifest.json")
+    with open(manifest, "r", encoding="utf-8") as f:
+        m = json.load(f)
+    if "update_url" in m:
+        del m["update_url"]
+        with open(manifest, "w", encoding="utf-8") as f:
+            json.dump(m, f, ensure_ascii=False, indent=2)
+        print("  debrand: removed manifest update_url")
+
+    # --- locale homepage guides ----------------------------------------
+    locale_count = 0
+    for p in _iter_files(os.path.join(REBUILD, "_locales"), (".json",)):
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            d = f.read()
+        if "https://inftab.com" in d:
+            d = d.replace("https://inftab.com", mock)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(d)
+            locale_count += 1
+    assert locale_count > 0, "no locale homepage guide with inftab.com found"
+    print(f"  debrand: rewrote homepage guides in {locale_count} locale files")
+
+    # --- verification --------------------------------------------------
+    forbidden = [
+        "infinitynewtab.com", "inftab.com", "infinitytab.com", "wetab.link",
+        "mikecrm.com", "beian.miit.gov.cn", "qzeuoq1yf.hn-bkt.clouddn.com",
+        "infinity-new-tab-pro", "infinitynewtab@gmail.com",
+        "weibo.com/u/5868302170", "itms-apps://apps.apple.com/cn/app/id1600202109",
+        "itms-apps", "id1600202109",
+        "isource=infinity", "src=infinitynewtab", "utm_source=infinity",
+        "euid=infinity", "pid=sogou-site-", "tn=75144485_dg",
+        "tn=44004473_48_oem_dg", "ls=sm2054017", "lm_extend=ctype:4", "ac=6891140047",
+        "sovrn.co", "c.duomai.com", "redirect.viglink.com",
+        "s.click.taobao.com", "ai.taobao.com", "click.union.vip.com", "union.dangdang.com",
+        "customid=infinity", "campid=5339103610", "booking.com/index.html?aid=",
+    ]
+    leftovers = []
+    for p in _iter_files(REBUILD, (".js", ".html", ".json")):
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            d = f.read()
+        for token in forbidden:
+            if token in d:
+                leftovers.append((token, os.path.relpath(p, REBUILD)))
+    if leftovers:
+        print("LEFTOVER INFINITY REFERENCES (BAD):")
+        for token, p in leftovers[:40]:
+            print(f"  {token} in {p}")
+        raise AssertionError(f"{len(leftovers)} leftover Infinity references")
+    print("  debrand: verify no Infinity official URLs/params remain")
 
 
 if __name__ == "__main__":

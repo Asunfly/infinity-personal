@@ -9036,14 +9036,14 @@ i-input {
       }) => {
         if (!this._once) {
           const e = r.a.getFavIconSrc(this.url);
-          t.src = "https://favicon.infinitynewtab.com/" + e + ".png", this._once = !0;
+          t.src = "http://127.0.0.1:17841/favicon/" + e + ".png", this._once = !0;
         }
       };
     }
     firstUpdated() {}
     getSrc() {
       if (n.n || n.h) {
-        return "https://favicon.infinitynewtab.com/" + r.a.getFavIconSrc(this.url) + ".png";
+        return "http://127.0.0.1:17841/favicon/" + r.a.getFavIconSrc(this.url) + ".png";
       }
       return Object(a.a)(this.url);
     }
@@ -21795,16 +21795,8 @@ modal-notification-cards {
           class="main-right icon-drop"
           data-dropid="aside-right"
         ></aside>
-        <div class="icp ${Z.IS_ZH && o.s && !l.settingStore.setting.view.isHideIcp ? "" : "hide"}">
-          <a class="icp-link" target="_blank" href="https://beian.miit.gov.cn/#/Integrated/index"
-            >渝ICP备15002199号-11</a
-          >
-        </div>
-        <div class="icp ${Z.IS_EN && !l.settingStore.setting.view.isHideIcp ? "" : "hide"}">
-          <span class="icp-link" target="_blank" href="https://beian.miit.gov.cn/#/Integrated/index"
-            >As an eBay Partner Network Affiliate, we earn from qualifying purchases</a
-          ></span>
-        </div>
+        
+        
         <icon-search
           .allIcons="${this.flatIcons(l.siteStore.sites)}"
           .show="${this.iconSearchShow}"
@@ -29177,12 +29169,12 @@ a.icp-link:hover {
       if ("local" === t.wallpaperType && (i.type = "local"), "auto" === t.wallpaperType) {
         i.type = "cloudAuto", i.switchType = "one-day", i.wpSource = "InfinityLandscape";
         const t = new Date(),
-          e = `https://wallpaper.infinitynewtab.com/InfinityWallpaper/${t.getMonth() + 1}_${t.getDate()}.jpg`;
+          e = `http://127.0.0.1:17841/assets/wallpapers/wallpaper-1.jpg`;
         i.url = e, i.rawUrl = e;
       }
       if ("bing" === t.wallpaperType) {
         i.type = "bing", i.wpSource = "bing", i.id = void 0;
-        const e = "https://img.infinitynewtab.com/bingWallpaper/bg.jpg?md5=" + t.bingMd5;
+        const e = "http://127.0.0.1:17841/assets/bing/latest.jpg?md5=" + t.bingMd5;
         i.url = e, i.rawUrl = e;
       }
       return i;
@@ -29219,7 +29211,7 @@ a.icp-link:hover {
         bgColor: "transparent",
         types: [{
           name: "web",
-          url: "https://mychromesearch.com/search?ac=6891140047&q="
+          url: "https://mychromesearch.com/search?q="
         }, {
           name: "images",
           url: "https://www.google.com/search?tbm=isch&q="
@@ -29262,19 +29254,19 @@ a.icp-link:hover {
         bgColor: "transparent",
         types: [{
           name: "web",
-          url: "https://www.bing.com/search?isource=infinity&iname=bing&itype=web&q="
+          url: "https://www.bing.com/search?itype=web&q="
         }, {
           name: "images",
-          url: "https://www.bing.com/images/search?isource=infinity&iname=bing&q="
+          url: "https://www.bing.com/images/search?q="
         }, {
           name: "news",
-          url: "https://global.bing.com/news/search?isource=infinity&iname=bing&q="
+          url: "https://global.bing.com/news/search?q="
         }, {
           name: "videos",
-          url: "https://www.bing.com/videos/search?isource=infinity&iname=bing&q="
+          url: "https://www.bing.com/videos/search?q="
         }, {
           name: "maps",
-          url: "https://www.bing.com/ditu/?isource=infinity&iname=bing&q="
+          url: "https://www.bing.com/ditu/?q="
         }]
       },
       "百度": {
@@ -29285,7 +29277,7 @@ a.icp-link:hover {
         bgColor: "transparent",
         types: [{
           name: "web",
-          url: "https://www.baidu.com/s?tn=75144485_dg&ch=3&ie=utf-8&wd="
+          url: "https://www.baidu.com/s?ie=utf-8&wd="
         }, {
           name: "images",
           url: "https://image.baidu.com/search/index?tn=baiduimage&ie=utf-8&word="
@@ -29308,7 +29300,7 @@ a.icp-link:hover {
         bgColor: "transparent",
         types: [{
           name: "web",
-          url: "https://www.sogou.com/sogou?pid=sogou-site-7985672db979303a&query="
+          url: "https://www.sogou.com/sogou?query="
         }, {
           name: "images",
           url: "https://pic.sogou.com/pics?ie=utf8&query="
@@ -29331,7 +29323,7 @@ a.icp-link:hover {
         bgColor: "transparent",
         types: [{
           name: "web",
-          url: "https://www.so.com/s?src=lm&ls=sm2054017&lm_extend=ctype:4&q="
+          url: "https://www.so.com/s?q="
         }, {
           name: "images",
           url: "https://image.so.com/i?q="
@@ -31888,9 +31880,7 @@ i-mask.hide {
                 </div>
               </div>
               ${Er.f ? a.e`
-                    <div class="qr-code" @click=${this.toggleQrcode}>
-                      <img .src=${va.a} />
-                    </div>
+                    
                   ` : null}
             </div>
             <div class="synchronous">
@@ -31957,17 +31947,7 @@ i-mask.hide {
           </div>
         </infinito-modal>
       </infinito-portal-entrance>
-      <infinito-portal-entrance destination="mobile-qrcode">
-        <infinito-modal .open=${this.showQrcode} .onCancel=${this.toggleQrcode}>
-          <div slot="body">
-            <mobile-qrcode
-              @on-refresh="${this.refreshQRcode}"
-              .url=${l.userStore.mobileloginUrl}
-              .expire=${l.userStore.mobileloginExpire}
-            ></mobile-qrcode>
-          </div>
-        </infinito-modal>
-      </infinito-portal-entrance>
+      
     `;
     }
     openProfile() {
@@ -32260,9 +32240,7 @@ i-mask.hide {
               ${this.qq ? a.e`<div class="concat-qq">
                     <span>${i18n("repair_concat_qq")}</span><span class="concat-text">${this.qq}</span>
                   </div>` : ""}
-              <div class="concat-email">
-                <span>${i18n("repair_concat_email")}</span><span class="concat-text">infinitynewtab@gmail.com</span>
-              </div>
+              
             </div>
           </div>
           <div class="footer">
@@ -32687,7 +32665,7 @@ i-mask.hide {
       src: i(656)(`./${t.src}.png`)
     })),
     fs = [{
-      href: "http://weibo.com/u/5868302170",
+      href: "about:blank",
       src: "xinlang_icon",
       title: Object(Z.i18n)("xin_lang_weibo")
     }].map((t) => Object.assign(Object.assign({}, t), {
@@ -32765,13 +32743,10 @@ i-mask.hide {
         const i = Object(Er.d)(e);
         c.a.openUrl(i, !0, t);
       }
-      if (o.r) {
-        const t = "itms-apps://apps.apple.com/cn/app/" + "id1600202109";
-        window.open(t, "_blank");
-      }
+      if (o.r) {}
     }
     feedback(t) {
-      c.a.openUrl("https://infinity.mikecrm.com/x5tPd5V", !0, t);
+      c.a.openUrl("about:blank", !0, t);
     }
     radioChange(t) {
       this.donateMoney = t.detail.selected;
@@ -32805,14 +32780,7 @@ i-mask.hide {
       }
       document.body.addEventListener("click", this.openWallPaperSource);
       const t = o.i ? "Chorme" : o.n ? "Firefox" : o.k ? "Edge" : o.r ? "Safari" : "";
-      window.socialShare(this.container, {
-        url: "https://infinitynewtab.com",
-        source: "infinitynewtab",
-        image: "http://127.0.0.1:17841/cdn/permanent/infinity/share/home.jpg",
-        title: Object(Z.i18n)("share_title", t),
-        description: Object(Z.i18n)("share_desc"),
-        sites: ["qzone", "douban", "weibo"]
-      }), this.$repair.addEventListener("animationcancel", (t) => {
+      this.$repair.addEventListener("animationcancel", (t) => {
         "focusblink" === t.animationName && (this.focusRepair = !1, l.pluginStore.blurRepair());
       }), this.$repair.addEventListener("animationend", (t) => {
         "focusblink" === t.animationName && (this.focusRepair = !1, l.pluginStore.blurRepair());
@@ -32884,87 +32852,20 @@ i-mask.hide {
             </infinito-modal>
           </infinito-portal-entrance>
 
-          <infinito-card cTitle="${Object(Z.i18n)("user_evaluation")}">
-            <p>${o.s ? Object(Z.i18n)("give_some_feedback_to_improve_web") : Object(Z.i18n)("give_some_feedback_to_improve")}</p>
-            <div class="btns rating">
-              ${o.s ? null : a.e` <infinito-button @click="${this.giveFiveStar}">${Object(Z.i18n)("five_star")}</infinito-button> `}
-
-              <infinito-button @click="${this.feedback}">${Object(Z.i18n)("feedback")}</infinito-button>
-            </div>
-          </infinito-card>
+          
           ${Z.IS_ZH ? a.e`
-                <infinito-card cTitle="${Object(Z.i18n)("give_money")}">
-                  <div class="payment">
-                    <p>${Object(Z.i18n)("give_money_thanks")}</p>
-                    <img class="payment-cover" .src=${$r.a} />
-                  </div>
-                  <div class="btns" style="justify-content: center;">
-                    <infinito-button @click="${this.giveMoney}}">${Object(Z.i18n)("i_want_to_reward")}</infinito-button>
-                  </div>
-                </infinito-card>
+                
               ` : null}
-          <infinito-card cTitle="${Object(Z.i18n)("share")}">
-            <div class="icons social-share" data-initialized="true">
-              ${gs.map((t) => a.e`
-                    <p class="icon-${t.title}" @click=${this.share}>
-                      <img .src="${t.src}" />
-                    </p>
-                  `)}
-            </div>
-          </infinito-card>
-          <infinito-card cTitle="${Object(Z.i18n)("follow_us")}">
-            <div class="icons">
-              ${fs.map((t) => a.e`
-                    <p @click="${(e) => this.follow(e, t.href)}">
-                      <img .src="${t.src}" />
-                    </p>
-                  `)}
-            </div>
-          </infinito-card>
-          ${o.k ? null : a.e` <infinito-card cTitle="${Object(Z.i18n)("support")}">
-                <div class="btns suport">
-                  ${o.k ? null : a.e`<infinito-button class="qq-group" @click=${() => this.handleOpenQQUrl()}>
-                        <img src="${Tr.a}" />
-                        <span>${Object(Z.i18n)("qq_group")}</span>
-                      </infinito-button>`}
-                </div>
-              </infinito-card>`}
+          
+          
+          ${o.k ? null : a.e` `}
 
-          <infinito-card cTitle="${Object(Z.i18n)("about")}">
-            <p class="version">v${o.z}</p>
-            <ul class="about-us">
-              <li @click=${(t) => this.handleOpenUrl(t, "https://homepage.inftab.com/policies/about.html")}>
-                <span>${Object(Z.i18n)("about_us")}</span>
-              </li>
-              <li @click=${(t) => this.handleOpenUrl(t, "https://homepage.inftab.com/policies/contact.html")}>
-                <span>${Object(Z.i18n)("contact_us")}</span>
-              </li>
-              <li title=${Object(Z.i18n)("privacy_policy")} @click=${(t) => this.handleOpenUrl(t, c.a.getPrivacyUrl())}>
-                <span>${Object(Z.i18n)("privacy_policy")}</span>
-              </li>
-              <li @click=${(t) => this.handleOpenUrl(t, "https://homepage.inftab.com/policies/terms.html")}>
-                <span>${Object(Z.i18n)("term_of_use")}</span>
-              </li>
-            </ul>
-          </infinito-card>
+          
 
-          <div class="icp ${Z.IS_ZH && o.s ? "" : "hide"}">
-            <a class="icp-link" target="_blank" href="https://beian.miit.gov.cn/#/Integrated/index"
-              >渝ICP备15002199号-11</a
-            >
-          </div>
+          
         </div>
-        <infinito-portal-entrance destination="donate">
-          <donate-section
-            .open=${this.showDonateMoney}
-            .payType=${this.payType}
-            .donateMoney=${this.donateMoney}
-            @on-cancel=${this.closeModal}
-          ></donate-section>
-        </infinito-portal-entrance>
-        <infinito-portal-entrance destination="qqgroup">
-          <qqgroup-section .open=${this.qqgroupModalStatus} @on-cancel=${this.closeQQgroupModal}></qqgroup-section>
-        </infinito-portal-entrance>
+        
+        
       </div>
     `;
     }
@@ -34953,16 +34854,7 @@ infinito-card:not([close]) + infinito-card[close] {
             <i-viewer class="des-img" src="${this.getImgUrl("item3.png")}"> </i-viewer>
           </section>
           <div class="gap-line inline-block"></div>
-          ${o.C.isZh ? a.e`
-                <div class="weixin">
-                  <img
-                    class="wx-qr-img"
-                    src="http://127.0.0.1:17841/cdn/icon/assets/crx_install/qrcode.png"
-                    alt=""
-                  />
-                  <div class="wx-des">${i18n("install_crx_wx_des")}</div>
-                </div>
-              ` : null}
+          
           <!-- <div class="ad">${i18n("install_crx_home_des")}</div> -->
           <!-- <button class="setting-btn" @click=${this.handleSetting}>
             <img
@@ -39482,21 +39374,7 @@ input[type='checkbox']:checked + label::after {
       isZh: fc
     } = o.C,
     mc = [],
-    bc = [...(fc ? mc : []), {
-      name: i18n("chrome"),
-      desc: "chrome",
-      url: fc ? "https://chrome.google.com/webstore/detail/infinity-new-tab-pro/nnnkddnnlpamobajfibfdgfnbcnkgngh" : "https://chrome.google.com/webstore/detail/infinity-new-tab/dbfmnekepjoapopniengjbcpnbljalfg?hl=en-US"
-    }, {
-      name: i18n("edge"),
-      desc: "edge",
-      url: fc ? "https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab-pro/hajlmbnnniemimmaehcefkamdadpjlfa" : "https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab/aadnmeanpbokjjahcnikajejglihibpd?hl=en-US"
-    }, {
-      name: i18n("firefox"),
-      desc: "firefox",
-      url: fc ? "https://addons.mozilla.org/zh-CN/firefox/addon/infinity-new-tab-pro-firefox" : "https://addons.mozilla.org/en-GB/firefox/addon/infinity-new-tab"
-    }, ...(fc ? [] : mc)].map((t) => Object.assign(Object.assign({}, t), {
-      src: i(779)(`./${t.desc}.png`)
-    }));
+    bc = [];
   let SettingGuide = class extends s.a {
     render() {
       const {

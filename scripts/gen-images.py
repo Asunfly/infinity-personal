@@ -10,7 +10,8 @@ import random
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = "/home/hatch/workspace/infinity-pro-tab/mock-server/assets"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.environ.get("INFINITY_ASSET_DIR", os.path.join(ROOT, "backend", "assets"))
 os.makedirs(os.path.join(OUT, "wallpapers"), exist_ok=True)
 
 random.seed(20261113)
@@ -32,21 +33,26 @@ def lerp(a, b, t):
 
 
 def wallpaper(path, c1, c2):
-    w, h = 1920, 1080
-    img = Image.new("RGB", (w, h))
+    # Render the gradient at 480x270 and upscale: setting every pixel of a
+    # 1920x1080 image in pure Python is needlessly slow, and the earlier
+    # 4-pixel stride left 15/16 of the canvas black, which looked like a
+    # black screen when switching wallpaper.
+    sm_w, sm_h = 480, 270
+    img = Image.new("RGB", (sm_w, sm_h))
     px = img.load()
     angle = random.uniform(0.2, 0.9)
     dx, dy = math.cos(angle), math.sin(angle)
-    for y in range(0, h, 4):
-        for x in range(0, w, 4):
-            t = (x * dx + y * dy) / (w * dx + h * dy)
+    denom = (sm_w - 1) * dx + (sm_h - 1) * dy
+    for y in range(sm_h):
+        for x in range(sm_w):
+            t = (x * dx + y * dy) / denom
             t = max(0.0, min(1.0, t))
             px[x, y] = lerp(c1, c2, t)
-    img = img.resize((w, h))
-    ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    img = img.resize((1920, 1080), Image.BICUBIC)
+    ov = Image.new("RGBA", (1920, 1080), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
     for _ in range(6):
-        cx, cy = random.randint(0, w), random.randint(0, h)
+        cx, cy = random.randint(0, 1920), random.randint(0, 1080)
         r = random.randint(150, 480)
         d.ellipse([cx - r, cy - r, cx + r, cy + r],
                   fill=(255, 255, 255, random.randint(8, 22)))

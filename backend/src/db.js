@@ -123,9 +123,18 @@ function addBackup(uid, type, recordId, platform, keys, ts) {
     .run(uid, type, String(recordId), platform || "pc", JSON.stringify(keys || []), ts);
 }
 function listBackups(uid, type) {
-  return db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? ORDER BY ts DESC LIMIT 20")
+  return db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? ORDER BY ts DESC, id DESC LIMIT 3")
     .all(uid, type)
     .map((r) => ({ id: r.record_id, platform: r.platform || "pc", keys: JSON.parse(r.keys_json || "[]"), ts: r.ts }));
+}
+function pruneBackups(uid, type, keep = 3) {
+  const rows = db.prepare("SELECT id, record_id FROM backups WHERE uid = ? AND type = ? ORDER BY ts DESC, id DESC")
+    .all(uid, type);
+  const stale = rows.slice(keep);
+  if (!stale.length) return [];
+  const del = db.prepare("DELETE FROM backups WHERE id = ?");
+  for (const r of stale) del.run(r.id);
+  return stale.map((r) => r.record_id);
 }
 function findBackup(uid, type, recordId) {
   const r = db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? AND record_id = ?").get(uid, type, String(recordId));
@@ -267,7 +276,7 @@ module.exports = {
   db, kvGet, kvSet, getJwtSecret,
   publicUser, newUid, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser,
-  addBackup, listBackups, findBackup,
+  addBackup, listBackups, findBackup, pruneBackups,
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,

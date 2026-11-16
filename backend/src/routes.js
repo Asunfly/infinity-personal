@@ -14,18 +14,19 @@ const { cfg } = require("./config");
 const { sendJson, envelope, errEnvelope, parseMultipart, safeKey, serveFile } = require("./http");
 const {
   publicUser, createUser, findUserByEmail, findUserByPhone, findUserByUid,
-  saveUser, deleteUser, addBackup, listBackups, findBackup,
+  saveUser, deleteUser, addBackup, listBackups, findBackup, pruneBackups,
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
-  listNotifications, addNotification, addErrorReport,
+  listNotifications, addNotification,
 } = require("./db");
 const { issueTokens, uidFromRefresh, authUid, signUploadToken, verifyUploadToken } = require("./auth");
-const { wallpaperList, ENGINES, iconPool } = require("./content");
+const { wallpaperList, ENGINES } = require("./content");
+const { siteCatalog, findSiteByHost } = require("./site-catalog");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
 const { getForecast, searchCities, getBingWallpaper, defaultCity } = require("./weather");
-const { fetchTitle, fetchIconUrls, fetchLogoList } = require("./sitefetch");
+const { fetchTitle, fetchIconUrls, fetchLogoList, hostIsPublic } = require("./sitefetch");
 
 /* Graphic captcha, cookie-backed: the extension loads the image through an
  * <img> tag and sends the code with withCredentials, so the token travels
@@ -98,6 +99,19 @@ function readUpload(rel) {
   const p = path.join(cfg.uploadDir, safeKey(rel).replace(/^\/+/, ""));
   return fs.existsSync(p) ? fs.readFileSync(p) : null;
 }
+function removeBackupFiles(uid, type, recordId) {
+  const dir = path.join(cfg.uploadDir, "sync", safeKey(uid), safeKey(type), safeKey(String(recordId)));
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
+}
+// Log the first request for each missing static asset. Missing /cdn/ files
+// are served the gray placeholder, which is otherwise indistinguishable from
+// a real asset in the browser; this makes gaps auditable from server.log.
+const missingAssets = new Set();
+function logMissingAsset(p) {
+  if (missingAssets.has(p)) return;
+  missingAssets.add(p);
+  console.log(`[missing-asset] ${p}`);
+}
 
 async function handle(req, res, url, body, raw) {
   const p = url.pathname;
@@ -112,9 +126,82 @@ async function handle(req, res, url, body, raw) {
   if (method === "GET" && p === "/health") {
     return sendJson(res, 200, { ok: true, uptime: process.uptime() }, req.headers.origin);
   }
+  if (method === "GET" && p === "/assets/bing/latest.jpg") {
+    // Stable local URL for the legacy V1 migration path (the old client
+    // built an Infinity-hosted URL here). Ensures today's Bing file
+    // exists, then serves it from disk; never redirects to Bing.
+    const bing = await getBingWallpaper();
+    if (bing && bing.rawSrc) {
+      try {
+        const file = path.join(cfg.assetDir, "bing", path.basename(new URL(bing.rawSrc).pathname));
+        if (serveFile(res, file)) return;
+      } catch (e) { /* fall through to the newest local file */ }
+    }
+    const dir = path.join(cfg.assetDir, "bing");
+    if (fs.existsSync(dir)) {
+      const files = fs.readdirSync(dir).filter((f) => /^bing-.*\.jpg$/i.test(f)).sort();
+      if (files.length && serveFile(res, path.join(dir, files[files.length - 1]))) return;
+    }
+    return sendJson(res, 404, { code: 404, message: "bing image not available" }, req.headers.origin);
+  }
+  if (method === "GET" && p.startsWith("/favicon/") && p.endsWith(".png")) {
+    // Local replacement for the former official favicon service. The client
+    // builds /favicon/<host>.png; we fetch that site's own icon (no
+    // third-party favicon service) with the same SSRF guard as sitefetch,
+    // cache it on disk and fall back to the local placeholder. Third-party
+    // dependency: the target site itself (documented in THIRD-PARTY.md).
+    const raw = decodeURIComponent(p.slice("/favicon/".length, -".png".length));
+    let hostname = "";
+    try { hostname = new URL(`http://${raw}`).hostname; } catch (e) { /* invalid */ }
+    if (!hostname || !(await hostIsPublic(hostname))) {
+      if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
+      return sendJson(res, 404, { code: 404, message: "invalid favicon host" }, req.headers.origin);
+    }
+    const cacheDir = path.join(cfg.dataDir, "favicon-cache");
+    const cacheFile = path.join(cacheDir, `${safeKey(raw)}.png`);
+    const sendIcon = (buf) => {
+      let type = "image/png";
+      if (buf[0] === 0xff && buf[1] === 0xd8) type = "image/jpeg";
+      else if (buf[0] === 0x47 && buf[1] === 0x49) type = "image/gif";
+      else if (buf[0] === 0x00 && buf[1] === 0x00) type = "image/x-icon";
+      else {
+        const head = buf.subarray(0, 200).toString("utf8").trim().toLowerCase();
+        if (head.startsWith("<svg") || head.startsWith("<?xml")) type = "image/svg+xml";
+      }
+      res.writeHead(200, {
+        "Content-Type": type,
+        "Cache-Control": "public, max-age=86400",
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(buf);
+    };
+    if (fs.existsSync(cacheFile)) return sendIcon(fs.readFileSync(cacheFile));
+    let icon = null;
+    try {
+      const icons = await fetchIconUrls(raw);
+      for (const ic of icons.slice(0, 3)) {
+        try {
+          const u = new URL(ic.url);
+          if (!(await hostIsPublic(u.hostname))) continue;
+          const r = await fetch(u, { signal: AbortSignal.timeout(3000), redirect: "follow" });
+          if (!r.ok) continue;
+          if (!(await hostIsPublic(new URL(r.url).hostname))) continue;
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length > 0 && buf.length <= 1024 * 1024) { icon = buf; break; }
+        } catch (e) { /* try next icon */ }
+      }
+    } catch (e) { /* fall back below */ }
+    if (icon) {
+      try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(cacheFile, icon); } catch (e) { /* best effort */ }
+      return sendIcon(icon);
+    }
+    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
+    return sendJson(res, 404, { code: 404, message: "favicon not available" }, req.headers.origin);
+  }
   if (method === "GET" && p.startsWith("/assets/")) {
     const fp = path.join(cfg.assetDir, decodeURIComponent(p.slice("/assets/".length)));
     if (serveFile(res, fp)) return;
+    logMissingAsset(p);
     return sendJson(res, 404, { code: 404, message: "asset not found" }, req.headers.origin);
   }
   if (method === "GET" && p.startsWith("/cdn/")) {
@@ -122,6 +209,7 @@ async function handle(req, res, url, body, raw) {
     const placeholder = path.join(cfg.assetDir, "placeholder.png");
     const placeholderJpg = path.join(cfg.assetDir, "placeholder.jpg");
     if (serveFile(res, fp)) return;
+    logMissingAsset(p);
     if (serveFile(res, /\.jpe?g$/i.test(p) ? placeholderJpg : placeholder)) return;
     return sendJson(res, 404, { code: 404, message: "cdn asset not found" }, req.headers.origin);
   }
@@ -436,6 +524,12 @@ function sendBack(){
 
   /* ---- sync ------------------------------------------------------- */
   if (method === "GET" && p === "/v2/sync/list") {
+    // The client and its settings UI keep at most 3 auto + 3 manual
+    // backup nodes. Prune legacy extra rows (and their files) on read so an
+    // existing database converges without a separate migration.
+    for (const t of ["auto", "manual"]) {
+      for (const recordId of pruneBackups(uid, t, 3)) removeBackupFiles(uid, t, recordId);
+    }
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     return sendJson(res, 200, envelope({}, {
       auto: listBackups(uid, "auto").map(fmt),
@@ -455,7 +549,12 @@ function sendBack(){
       // to `host`, so the url it sends as `key` has to start with the
       // signed prefix (the key). A full `${B}/files/...` URL does not,
       // and /oss-upload rejected every backup upload with 403.
-      return { url: key, key, token: signUploadToken(key, 3600), host: `${B}/oss-upload`, timestamp: ts };
+      // `url` is the upload destination (and must start with the signed
+      // prefix); `key` is the short file key the client uses to look up the
+      // payload (`t[key]` is keyed by note/setting/...). Returning the full
+      // storage path as `key` made the lookup undefined and uploaded empty
+      // 0-byte backup files.
+      return { url: key, key: k, token: signUploadToken(key, 3600), host: `${B}/oss-upload`, timestamp: ts };
     });
     if (!data.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
     return sendJson(res, 200, envelope(data), req.headers.origin);
@@ -465,6 +564,7 @@ function sendBack(){
     const recordTime = body.record_time || Date.now();
     const keys = Array.isArray(body.keys) ? body.keys : (body.keys ? String(body.keys).split(",") : []);
     addBackup(uid, type, String(recordTime), "pc", keys, recordTime);
+    for (const recordId of pruneBackups(uid, type, 3)) removeBackupFiles(uid, type, recordId);
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     const list = (type === "manual" ? listBackups(uid, "manual") : listBackups(uid, "auto")).map(fmt);
     return sendJson(res, 200, envelope({}, list), req.headers.origin);
@@ -533,10 +633,29 @@ function sendBack(){
     return sendJson(res, 200, { success: true, data: wallpaperList() }, req.headers.origin);
   }
   if (method === "GET" && p === "/get-icons") {
-    const kw = (q.get("keyword") || "").toLowerCase();
-    let icons = iconPool().map((ic, i) => ({ url: ic.url, name: ic.name, source: "infinity", id: `icon-${i}` }));
-    if (kw) icons = icons.filter((ic) => ic.name.toLowerCase().includes(kw));
-    return sendJson(res, 200, { success: true, icons: icons.slice(0, 30) }, req.headers.origin);
+    // The add-site panel reads {uid, name, url, src, _footer, userName?}
+    // and the pagination fields totalPages/nextPage. Build the list from the
+    // local site catalog so names and targets are real, locally-served icons
+    // are used, and the card's "already added" check can match siteStore.uids.
+    const source = q.get("source") || "";
+    const kw = (q.get("keyword") || "").trim().toLowerCase();
+    const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
+    const pageSize = 18;
+    let icons = siteCatalog(cfg.base);
+    if (source === "shareByUser") icons = icons.filter((ic) => ic.shared);
+    if (kw) icons = icons.filter((ic) => ic.name.toLowerCase().includes(kw) || ic.url.toLowerCase().includes(kw));
+    const totalPages = Math.max(1, Math.ceil(icons.length / pageSize));
+    const slice = icons.slice(page * pageSize, (page + 1) * pageSize).map((ic) => {
+      const item = { uid: ic.uid, name: ic.name, url: ic.url, src: ic.src, description: ic.description, _footer: ic._footer, source: ic.source };
+      if (source === "shareByUser") item.userName = "Infinity";
+      return item;
+    });
+    return sendJson(res, 200, {
+      success: true,
+      icons: slice,
+      totalPages,
+      nextPage: page + 1 < totalPages ? page + 1 : page,
+    }, req.headers.origin);
   }
   if (method === "POST" && p === "/v2/like_wallpaper") {
     setLiked(uid, body.id, !!body.state);
@@ -656,11 +775,10 @@ function sendBack(){
   if (method === "GET" && p === "/v2/icon/get_icon_urls") {
     const host = q.get("host") || "example.com";
     let urls = [];
-    try { urls = await fetchIconUrls(host); } catch (e) { /* pool fallback */ }
+    try { urls = await fetchIconUrls(host); } catch (e) { /* catalog fallback below */ }
     if (!urls.length) {
-      const pool = iconPool();
-      const one = pool[0];
-      urls = one ? [{ url: one.url, host }] : [];
+      const site = findSiteByHost(host);
+      urls = site ? [{ url: `${cfg.base}/${site.icon}`, host }] : [];
     }
     return sendJson(res, 200, envelope(urls), req.headers.origin);
   }
@@ -668,10 +786,10 @@ function sendBack(){
     const host = q.get("host") || "example.com";
     const limit = parseInt(q.get("limit") || "2", 10) || 2;
     let logos = [];
-    try { logos = await fetchLogoList(host, limit); } catch (e) { /* pool fallback */ }
+    try { logos = await fetchLogoList(host, limit); } catch (e) { /* catalog fallback below */ }
     if (!logos.length) {
-      const pool = iconPool().slice(0, limit);
-      logos = pool.map((ic) => ({ src: ic.url }));
+      const site = findSiteByHost(host);
+      logos = site ? [{ src: `${cfg.base}/${site.icon}` }] : [];
     }
     return sendJson(res, 200, envelope(logos), req.headers.origin);
   }
@@ -679,20 +797,6 @@ function sendBack(){
     // client reads data.list (retrieveList -> updateNotifications(t.list));
     // items carry {id, title, richtext, expand, time, url} (see db.js).
     return sendJson(res, 200, envelope({ list: listNotifications() }), req.headers.origin);
-  }
-  if (method === "POST" && p === "/v2/collect") {
-    // Error reports are stored for the operator to inspect; the client
-    // does not read the response beyond the success code.
-    try {
-      addErrorReport({
-        type: body.type || "",
-        user: body.user || null,
-        stack: body.stack || "",
-        info: body.info || null,
-        env: body.env || null,
-      });
-    } catch (e) { /* reporting must never break the client */ }
-    return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_ext_version") {
     return sendJson(res, 200, envelope({ version: "11.0.41" }), req.headers.origin);
@@ -712,7 +816,9 @@ function sendBack(){
   }
   if (method === "GET" && p === "/weather/city/list") {
     const cities = await searchCities(q.get("searchkey") || "");
-    return sendJson(res, 200, cities, req.headers.origin);
+    // The extension reads data.status === 200 and data.cities; keep the
+    // public envelope shape it expects instead of a bare array.
+    return sendJson(res, 200, { status: 200, cities }, req.headers.origin);
   }
 
   /* ---- not implemented --------------------------------------------- */

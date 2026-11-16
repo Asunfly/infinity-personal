@@ -11,6 +11,7 @@ function sendJson(res, status, obj, origin) {
   const allowOrigin = origin || "*";
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Headers": "*",

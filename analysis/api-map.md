@@ -242,13 +242,13 @@ _.jsonp(url, params, opts)
 |---|---|---|---|---|
 | GET | WEA `/city/locate` | 按 IP 定位城市 | query `{lang}`；`timeout: 10s` | 直接读 `t.city`（无信封）；失败返回 `{error}`。**2026-11-14（Phase 2 M2）：返回 `config.json` 里 `weather.defaultCity` 配置的默认城市（北京 101010100），不是 IP 定位**——服务只监听 loopback，没有真实客户端 IP 可定位，配置里已注明这一点 |
 | GET | WEA `/weather/forecast` | 天气预报 | query `{lang, cid}`；`timeout: 10s` | 直接读 `.forecast`（无信封）。**2026-11-14（Phase 2 M2）：真实 Open-Meteo 数据**——`daily` 接口取 7 天（weathercode/最高最低温/风速风向），WMO 码映射为中文 + 和风 cond_code（`src/weather.js`），kv 缓存 30 分钟，断网时返回缓存，再无则返回旧的 canned 兜底 |
-| GET | WEA `/city/list` | 城市搜索 | query `{lang, searchkey}`；`timeout: 10s` | 整包当 `data` 返回。**2026-11-14（Phase 2 M2）：真实 Open-Meteo geocoding**（`name=searchkey, count=8, language=zh`），返回 `[{cid: "geo:<lat>,<lon>", name, country}]`；`searchkey` 为空时返回 8 个已知城市（registry cids） |
+| GET | WEA `/city/list` | 城市搜索 | query `{lang, searchkey}`；`timeout: 10s` | 返回 `{status: 200, cities: [{cid: "geo:<lat>,<lon>", name, country}]}`（客户端读 `status`/`cities`）。**2026-11-14（Phase 2 M2）：真实 Open-Meteo geocoding**（`name=searchkey, count=8, language=zh`）；`searchkey` 为空时返回 8 个已知城市（registry cids） |
 | GET | V2 `/search/list-tn` | 搜索引擎列表 | query `{lang, platform, platformVersion, edition: "pro", maybe360, version}`（`version` 传缓存的版本号，无缓存时传 `Date.now()`；生产环境节流 10 分钟，测试 1 分钟） | `code===0` 时 `data[]` 逐项映射：`{name, uuid: seId, logo, desc, types, highlight?...}`；`meta.version` 存为本地版本号；客户端另算 `hash = MD5(JSON)` 与本地 `listHash` 比较决定是否更新 |
 | GET | V2 `/icon/title` | 取网页标题（加图标时） | query `{url}`；`_single`、`_delay: 0`、`timeout: 3s` | `code===0` 时 `data.title`。**2026-11-14（Phase 2 M3）：真实抓取**——3 秒超时跟随重定向、最多 1MB、解析 `<title>`（支持 charset 检测），失败回退到 hostname；SSRF 防护：只允许 http/https，且主机解析后必须是公网 IP（拒绝 loopback/私有/链路本地），kv 缓存 7 天 |
 | GET | V2 `/icon/get_icon_urls` | 取网站图标地址 | query `{host}` | `code===0` 时 `data[].url`。**2026-11-14（Phase 2 M3）：真实抓取**——取 `https://<host>/` 解析 `<link rel="icon">`/apple-touch-icon（相对地址解析为绝对），无则确认 `https://<host>/favicon.ico` 存在；失败回退到本地图标池；SSRF 防护与缓存同上 |
 | GET | V2 `/icon/get_logo_list` | 取网站 logo | query `{host, limit: 2}`；`_single`、`_delay: 100` | `code===0` 时 `data[].src`。同上（真实抓取，最多 `limit` 条，失败回退到池） |
 | GET | V2 `/notification/list` | 通知列表 | query `{platform, runtimePlatform, platformVersion}`；10 分钟节流 | `code===0` 时 `data.list[]`（2026-11-13 实测修正：`retrieveList` 里 `updateNotifications(t.list)`，`data` 是 `{list}` 对象不是数组；返回 `[]` 会导致 `undefined.map` 抛错）。**2026-11-14（Phase 2 M3）：返回 `notifications` 表的真实行**，每项 `{id, title, richtext, expand, time, url}`（卡片渲染 `title` + `richtext` HTML，`expand` 为真时自动展开）；默认无数据（空是诚实的），用 `backend/scripts/add-notification.mjs` 添加 |
-| POST | V2 `/collect` | 前端报错上报 | body `{type, user, stack, info, env}`（`user` 是过滤后的 JSON，只留 `mobileuid/avatar/refreshToken/secret/gender/name`；`env` 是 `.C` 客户端信息全量） | `code===0` 时 `data`。**2026-11-14（Phase 2 M3）：写入 `error_reports` 表**（type/user_json/stack/info_json/env_json/created_at）供运营查看 |
+| ~~POST~~ | ~~V2 `/collect`~~ | 前端报错上报（已移除） | ~~body `{type, user, stack, info, env}`~~ | **2026-11-16：遥测清理，客户端不再上报，后端路由已删除（返回 not implemented），不再写入 `error_reports`** |
 | GET | 任意 URL | 埋点发送（`sendLog`） | URL 是 GA 统计地址（`ga.getPageviewUrl/getEventUrl` 生成）；`_proxy` + `_proxyIgnoreRes` | 不读响应 |
 | GET | `https://suggestion.baidu.com` | 搜索建议 | query `{q}`（百度联想接口）；`_single`、`_delay: 200` | 返回数组，取 `[2]`（无则取 `[1]`）逐项拼 `{text}` |
 | GET | BARE `/v2/get_ext_version` | 取扩展版本（供其它端） | — | **扩展 JS 内无调用点**；只出现在 `serviceworker.js` 的缓存路由里（缓存 1 小时） |
@@ -319,7 +319,7 @@ serviceworker 的缓存路由（`serviceworker.js` 末尾，Workbox 路由，按
 | P1 | `GET /get_wallpaper_list`、`GET /random-wallpaper`、`GET /get_bing_wallpaper`、`GET /get_next_wallpaper` | 壁纸面板与换壁纸；首屏不依赖 |
 | P1 | `POST /user/forget_password`、`POST /user/reset_password`、`POST /get_code2`、`POST /get_register_code2`、`POST /phone/send_code`、`POST /phone/verify_code`、`GET /verify/get_token_img`、`GET /phone/area_list` | 找回/注册验证码全流程（验证码内容可固定写死，如 `123456`） |
 | P1 | `POST /user/modify_password/{uid}`、`POST /user/verify_password` | 改密码 |
-| P2 | `GET /weather/forecast`、`GET /city/locate`、`GET /city/list`（weatheroffer） | 天气挂件；无响应时挂件显示本地缓存 |
+| P2 | `GET /weather/forecast`、`GET /city/locate`、`GET /city/list`（私有后端 → Open-Meteo） | 天气挂件；无响应时挂件显示本地缓存 |
 | P2 | `GET /icon/title`、`/icon/get_icon_urls`、`/icon/get_logo_list` | 加书签/图标时按需触发 |
 | P2 | `GET /notification/list` | 通知铃铛，节流 10 分钟 |
 | P2 | `GET /upload/token`、`/upload/public_private_token` + OSS 直传 | 笔记图片/自定义壁纸上传；**2026-11-14（Phase 2 M3）：真实 HMAC 签名 token**（前缀 `uploads/<type>/`），上传端验签 + 验过期 + 验前缀，无效返回 HTTP 403；`host` 指向本服务自己的上传地址并返回 `{key, url}` |

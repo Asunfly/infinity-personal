@@ -167,7 +167,11 @@ async function getBingWallpaper() {
       const raw = kvGet("bing:today");
       if (!raw) return null;
       const o = JSON.parse(raw);
-      return o.date === today ? o : null;
+      if (o.date !== today || !o.localUrl) return null;
+      // The cache row must not outlive the file: after a manual cleanup or
+      // a disk wipe the URL would otherwise point at a missing image.
+      const file = path.join(cfg.assetDir, "bing", path.basename(new URL(o.localUrl).pathname));
+      return fs.existsSync(file) ? o : null;
     } catch (e) { return null; }
   })();
   if (cached) return { rawSrc: cached.localUrl };

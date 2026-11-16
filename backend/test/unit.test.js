@@ -17,6 +17,7 @@ const { signJwt, verifyJwt, issueTokens, uidFromRefresh, authUid } = require("..
 const db = require("../src/db");
 const { sendJson, envelope, errEnvelope, b64url, parseBody } = require("../src/http");
 const { wallpaperList, ENGINES, iconPool } = require("../src/content");
+const { siteCatalog, findSiteByHost } = require("../src/site-catalog");
 const { cfg } = require("../src/config");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("../src/captcha");
 
@@ -345,6 +346,15 @@ test("sitefetch: parseTitle, parseIconLinks, isPrivateIp", () => {
 });
 
 /* ---------------- content + config ---------------- */
+test("db: pruneBackups keeps newest 3 per type", () => {
+  const uid = "u-prune";
+  for (let i = 1; i <= 5; i++) db.addBackup(uid, "auto", String(1000 + i), "pc", ["note"], 1000 + i);
+  const removed = db.pruneBackups(uid, "auto", 3);
+  assert.deepEqual(removed.sort(), ["1001", "1002"]);
+  const rows = db.listBackups(uid, "auto");
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((r) => r.id), ["1005", "1004", "1003"]);
+});
 test("content: wallpaperList", () => {
   const list = wallpaperList();
   assert.equal(list.length, 8);
@@ -369,6 +379,25 @@ test("content: iconPool", () => {
   const pool = iconPool();
   assert.ok(pool.length > 0 && pool.length <= 60);
   for (const ic of pool) assert.ok(ic.url && ic.name);
+});
+test("site-catalog: add-panel fields are complete", () => {
+  const list = siteCatalog(cfg.base);
+  assert.ok(list.length >= 40);
+  assert.equal(new Set(list.map((s) => s.uid)).size, list.length);
+  for (const s of list) {
+    assert.ok(s.uid && s.name);
+    assert.ok(/^https?:\/\//.test(s.url));
+    assert.ok(s.src.startsWith(cfg.base + "/cdn/"));
+    assert.ok(s.description.length > 0);
+    assert.equal(s._footer, s.description);
+  }
+  assert.equal(findSiteByHost("www.lemurbrowser.com").name, "狐猴");
+  assert.equal(findSiteByHost("unknown.invalid"), null);
+});
+test("http: sendJson disables caching", () => {
+  const res = mockRes();
+  sendJson(res, 200, { ok: true });
+  assert.equal(res.headers["Cache-Control"], "no-store");
 });
 test("config: defaults", () => {
   assert.equal(cfg.verifyCode, "123456");

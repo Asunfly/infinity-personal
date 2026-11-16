@@ -78,8 +78,8 @@ echo "== weather city search (real geocoding) =="
 curl -s "$B/weather/city/list?searchkey=%E4%B8%8A%E6%B5%B7" | python3 -c "
 import json, sys
 d = json.load(sys.stdin)
-assert len(d) > 0 and d[0]['name'] == '上海' and d[0]['cid'].startswith('geo:'), d
-print('city search OK:', d[0])
+assert d.get('status') == 200 and len(d['cities']) > 0 and d['cities'][0]['name'] == '上海' and d['cities'][0]['cid'].startswith('geo:'), d
+print('city search OK:', d['cities'][0])
 "
 echo "== bing daily wallpaper (real, local file) =="
 curl -s "$B/v2/get_bing_wallpaper" | python3 -c "
@@ -136,9 +136,17 @@ print('notification row OK:', row)
 node -e "require('./src/db').db.prepare('DELETE FROM notifications WHERE id=?').run($NID)"
 echo "== contact info (honest empty values) =="
 curl -s "$B/v2/get_concat_info" | python3 -c "import json,sys; d=json.load(sys.stdin)['data']; assert d == {'email':'','qq':'','wechat':''}, d; print('contact OK:', d)"
-echo "== collect (error report stored) =="
-curl -s -X POST $B/v2/collect -H 'Content-Type: application/json' -d '{"type":"e2e","user":{"uid":"u1"},"stack":"boom","info":{"a":1},"env":{"platform":"pc"}}'
-node -e "const r=require('./src/db').db.prepare(\"SELECT type,user_json FROM error_reports WHERE type='e2e' ORDER BY id DESC LIMIT 1\").get(); if(!r) throw new Error('no error report row'); console.log('error report stored OK:', r.type, r.user_json)"
+echo "== collect removed (no telemetry storage) =="
+node -e "require('./src/db').db.prepare(\"DELETE FROM error_reports WHERE type='e2e'\").run()"
+curl -s -X POST $B/v2/collect -H 'Content-Type: application/json' -d '{"type":"e2e","user":{"uid":"u1"},"stack":"boom","info":{"a":1},"env":{"platform":"pc"}}' | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+assert d.get('code') == 404 and 'not implemented' in d.get('message',''), d
+print('collect removed OK')
+"
+node -e "const r=require('./src/db').db.prepare(\"SELECT type FROM error_reports WHERE type='e2e' ORDER BY id DESC LIMIT 1\").get(); if(r) throw new Error('error report still stored'); console.log('no error report stored OK')"
+echo "== favicon proxy (local, not favicon.infinitynewtab.com) =="
+curl -s -o /tmp/infinity-favicon.bin -w "HTTP %{http_code} bytes %{size_download}\n" "$B/favicon/github.com.png"
 echo "== icon/title real fetch (example.com) =="
 curl -s "$B/v2/icon/title?url=https%3A%2F%2Fexample.com%2F" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['data']['title'] == 'Example Domain', d; print('title OK:', d['data'])"
 echo "== icon/title SSRF guard (loopback falls back to hostname, no fetch) =="

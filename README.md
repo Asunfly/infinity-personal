@@ -52,7 +52,7 @@ cd backend && ./start.sh        # 监听 http://127.0.0.1:17841
 
 # 2. 在 Chrome 里加载还原版扩展
 #    chrome://extensions → 打开"开发者模式" → "加载已解压的扩展程序"
-#    → 选择 infinity-pro-tab/rebuild 目录
+#    → 选择 infinity-personal/rebuild 目录
 #    新开标签页就是 Infinity 新标签页。
 
 # 3. 停止服务
@@ -68,6 +68,32 @@ cd backend && ./stop.sh
 第三方登录（Google/Facebook/QQ/微信/微博）点开后是私有服务的登录页，点"模拟授权成功"即完成登录。
 扫码登录不支持（会一直等到二维码过期），请用邮箱登录。
 
+## 独立部署 / 去 Infinity 官方依赖
+
+本分支已经按“私有化独立部署”清理过一轮：
+
+- **不再依赖任何 Infinity 官方域名/CDN/API/商店页/遥测**。扩展里残留的官方链接、ICP、QQ 群、捐赠、分享、关注、移动版二维码、评分入口、错误上报、uninstall URL、manifest `update_url` 都已移除或改到私有实现。
+- **资源本地化**：favicon 改为后端 `/favicon/<host>.png` 代理；旧的 Infinity 壁纸/Bing 图片地址改为本地 `/assets/...`；缺的图标/教程/壁纸源预览已补到 `backend/assets/`。
+- **默认站点与搜索链接**：去掉了 Infinity Games/Infinitytab 和联盟/推广 ID；淘宝/京东/携程等默认站点改为干净官网；搜索 URL 去掉了 `isource=infinity` 等跟踪参数。
+- **第三方服务**：Bing 每日图、Open-Meteo、目标站 favicon/标题抓取等公共无 key 服务继续使用；需要独立申请 client id/secret 的 OAuth、邮件/短信、Unsplash 等列在 [`THIRD-PARTY.md`](THIRD-PARTY.md)。
+- **产品名保留**：按当前决定仍叫 Infinity Pro Tab，界面上的 “Infinity” 品牌文案保留；这次只去依赖/官方链接/遥测。
+
+校验：
+
+```bash
+node scripts/verify-no-infinity.mjs   # 扫描 rebuild/ clean/ backend，发现官方域名/联盟参数/遥测即失败
+```
+
+扩展侧改动全部写在 `scripts/patch.py` 的 `debrand()` 里，`rebuild/` 每次由 `original/` 重新生成；改完执行：
+
+```bash
+bash scripts/regenerate-clean.sh
+```
+
+会重新生成 `rebuild/` 和 `clean/`（beautify + rename），并做语法检查。`clean/` 是可读源码，真正加载的是 `rebuild/`。
+
+> 已有 profile 注意：默认站点只在首次安装/新 profile 生效；已有用户的 siteStore 和 `backend/data/uploads/sync/...` 历史备份里可能仍保存旧链接。干净部署建议从空 `backend/data` 开始，或清空扩展站点数据/旧同步节点后重新登录。
+
 ## 还原的办法（诚实版）
 
 这包是 webpack 编译产物，**原始变量名和注释在打包时已经丢了，无法逐字找回**。
@@ -75,6 +101,7 @@ cd backend && ./stop.sh
 
 - 全部 335 个文件原样保留，只改了 19 个文件里的**接口地址字面量**（见下表），
   不改任何逻辑；`diff -r original/wemark rebuild` 只列出这 19 个文件。
+  > 注：这 19 个文件指最初的“接口地址还原”步骤；2026-11-16 的私有化清理（去官方链接/遥测/联盟参数/默认站点）会额外改动若干文件，见上面的“独立部署 / 去 Infinity 官方依赖”一节。
 - 服务端行为按 `analysis/api-map.md` 里从代码中确认的请求/响应字段实现，
   客户端读什么字段，私有后端就返回什么字段。
 
@@ -92,9 +119,11 @@ cd backend && ./stop.sh
 | `https://infinitypro-img.infinitynewtab.com`（图片 CDN） | `http://127.0.0.1:17841/cdn/img` | 20 处 |
 | `https://infinity-permanent.infinitynewtab.com`（搜索引擎 logo 等） | `http://127.0.0.1:17841/cdn/permanent` | 31 处 |
 
-故意没改的：`inftab.com` 官网链接、`privacy.inftab.com`、`suggestion.baidu.com`（搜索建议）、
-`google.com`、`mail.google.com`、`infinity-ai.haohuola.com`（AI 聊天后端，见"未覆盖"）、
-`favicon.infinitynewtab.com`、`clients2.google.com`（扩展更新地址）。
+刻意保留的公共第三方服务：`suggestion.baidu.com`（搜索建议）、`google.com`（搜索/建议）、
+`mail.google.com`（可选 Gmail 未读提醒）；Bing 每日图、Open-Meteo 天气/城市搜索由
+`backend/` 调用。原先保留的 `inftab.com` / `privacy.inftab.com` / `favicon.infinitynewtab.com`
+/ `clients2.google.com`（manifest update_url）已在 2026-11-16 的私有化清理中移除或改到本地实现；
+OAuth、邮件/短信、Unsplash 等需要独立申请的凭据见 [`THIRD-PARTY.md`](THIRD-PARTY.md)。
 
 ### 私有后端实现范围（`backend/`，零依赖 Node，SQLite 持久化）
 
@@ -104,9 +133,11 @@ cd backend && ./stop.sh
 - P1：壁纸列表/随机/必应/下一张/点赞/收藏/壁纸库/自定义配色；找回/重置/改密；
   邮箱/手机验证码（固定 123456）、图形验证码、区号列表；绑定/解绑；注销。
 - P2：天气（定位/预报/城市搜索）、图标搜索、通知列表、上传凭证 + OSS 直传、
-  头像上传、V1 老用户恢复（`recovery-pro` / `recover_basic`，返回空数据包）、报错上报。
-- 静态资源：146 个官方 CDN 原图已下载到本地按原路径提供；动态路径（如天气图标
-  `code_N.png`）返回本地占位图；8 张本地渐变壁纸由 `scripts/gen-images.py` 生成。
+  头像上传、V1 老用户恢复（`recovery-pro` / `recover_basic`，返回空数据包）。
+  报错上报接口 `/v2/collect` 已在 2026-11-16 移除。
+- 静态资源：146 个官方 CDN 原图已下载到本地按原路径提供；缺失的天气状态图标、
+  教程图、壁纸源预览、设置动画预览等已补到 `backend/assets/cdn/...`，只有真正
+  未知的动态 CDN 路径才回退本地占位图；8 张本地壁纸由 `scripts/gen-images.py` 生成。
 - token 是真 JWT（HS256，30 天过期），`exp` 前 60 秒客户端会自动调刷新接口；
   无 token 或 token 失效时按客户端约定返回 `code 3010`（不返回 HTTP 401，
   客户端只认 `code`）。数据存在 SQLite（`backend/data/backend.db`），
@@ -130,6 +161,10 @@ cd backend && ./stop.sh
 - 原版对照：同一台机器上原版 83 个请求 `ERR_CONNECTION_RESET`，图标全部空白。
   注意：原版在能上网的机器上是正常的，这里的对照只说明本机离线环境下
   还原版 + 私有后端反而完整可用。
+- 2026-11-16 私有化清理后复验：`npm test` 全绿，`node scripts/verify-no-infinity.mjs`
+  0 命中；fresh profile 加载 `rebuild/` 后 0 console error、0 失败请求、无任何
+  Infinity 域名请求；默认站点/搜索参数干净，“我的”面板无官方卡片/ICP/二维码；
+  壁纸源与设置预览图正常加载。
 
 ## 未覆盖与已知限制
 
@@ -142,7 +177,7 @@ cd backend && ./stop.sh
 - `/verify/get_token_img` 返回的 `data` 字段名未在代码里完全展开，
   后端同时返回了 `img` / `url` / `src` / `token` / `code` 五个别名。
 - 壁纸是本地生成的 8 张渐变图，不是官方壁纸库的原图（官方图库需调列表接口，
-  后端返回的就是这 8 张）；图标、搜索引擎 logo、按钮等小图是官方 CDN 原图。
+  后端返回的就是这 8 张）；图标、搜索引擎 logo、按钮等小图是原官方 CDN 素材的本地副本。
 - 同步上传存在后端磁盘（`backend/data/uploads/`），换机器需连同
   `backend/data/` 一起拷走；删掉 `data/backend.db` 即清空全部用户与备份
   （JWT 密钥也在库里，删库后旧 token 全部失效）。

@@ -87,13 +87,13 @@
     b = (u || l || h || p) && !c,
     isMac = navigator.platform.indexOf("Mac") >= 0,
     w = !1,
-    tutorialCdnHost = isProduction ? "jiaocheng.inftab.com" : "qzeuoq1yf.hn-bkt.clouddn.com",
+    tutorialCdnHost = isProduction ? "" : "",
     iconCdnBase = "http://127.0.0.1:17841/cdn/icon/assets",
     apiBaseV2 = isProduction ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
     apiBase = isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    privacyUrl = "https://privacy.inftab.com/privacy",
+    privacyUrl = "about:blank",
     legacyApiBase = "http://127.0.0.1:17841/inf",
-    siteOrigin = isWebBuild ? location.origin : isProduction ? "https://inftab.com" : "https://test.inftab.com",
+    siteOrigin = isWebBuild ? location.origin : isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
     weatherApiBase = "http://127.0.0.1:17841/weather",
     gmailUrl = "https://mail.google.com",
     baiduSuggestUrl = "https://suggestion.baidu.com",
@@ -934,7 +934,7 @@
     getForecastWeather = async (t) => {
       try {
         return {
-          data: (await httpClient.a.get(config.A + "/weather/forecast", {
+          data: (await httpClient.a.get(config.A + "/forecast", {
             lang: config.C.lang,
             cid: t
           }, {
@@ -1836,29 +1836,16 @@
             if (!t.includes(e)) return n;
           });
         }
-        const c = await httpClient.a.post(config.y + "/collect", {
-          type: t,
-          user: s,
-          stack: r,
-          info: o,
-          env: Object.assign({}, config.C)
-        });
-        if (0 === c.code) return {
-          data: c.data
+        return {
+          error: t
         };
-        throw c;
       } catch (t) {
         return {
           error: t
         };
       }
     },
-    sendLog = async (t) => {
-      await httpClient.a.get(t, void 0, {
-        _proxy: !0,
-        _proxyIgnoreRes: !0
-      });
-    },
+    sendLog = async (t) => {},
     toJsonBlob = (t) => {
       const e = JSON.stringify(t),
         n = new TextEncoder().encode(e);
@@ -6426,18 +6413,18 @@
   var r = n(0);
   const i = .2;
   function o(t) {
-    return `https://chrome.google.com/webstore/detail/infinity-new-tab-pro/${t}/reviews?utm_source=infinity-rate`;
+    return `about:blank`;
   }
-  const s = "https://addons.mozilla.org/" + r.C.lang + "/firefox/addon/infinity-new-tab-pro-firefox/";
+  const s = "https://addons.mozilla.org/" + r.C.lang + "";
   function a(t) {
-    return "https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab-pro/" + t;
+    return "about:blank" + t;
   }
   const c = "privacy_data_uninstall_title_pro",
     u = "privacy_data_uninstall_confirm_pro",
     l = !0,
     h = () => {},
     p = () => {
-      r.C.isZh ? chrome.runtime.setUninstallURL("https://hello.wetab.link/") : chrome.runtime.setUninstallURL("https://uninstall.infinitynewtab.com/?from=" + r.c);
+      r.C.isZh ? void 0 : void 0;
     },
     f = "http://127.0.0.1:17841/cdn/icon/assets/logo-pro.png";
 }, function (t, e, n) {

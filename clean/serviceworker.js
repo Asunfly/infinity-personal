@@ -102,7 +102,7 @@
     h = c || u || a || f,
     apiBaseV2 = (navigator.platform.indexOf("Mac"), "http://127.0.0.1:17841/v2"),
     legacyApiBase = "http://127.0.0.1:17841/inf",
-    siteOrigin = isWebBuild ? location.origin : "https://inftab.com",
+    siteOrigin = isWebBuild ? location.origin : "http://127.0.0.1:17841",
     weatherApiBase = "http://127.0.0.1:17841/weather",
     gmailUrl = "https://mail.google.com",
     supportedLocales = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
@@ -4525,7 +4525,7 @@
   config.o.lang;
   const noop = () => {},
     setUninstallUrl = () => {
-      config.o.isZh ? chrome.runtime.setUninstallURL("https://hello.wetab.link/") : chrome.runtime.setUninstallURL("https://uninstall.infinitynewtab.com/?from=" + config.a);
+      config.o.isZh ? void 0 : void 0;
     };
 }, function (t, e, n) {
   t.exports = n.p + "images/todo.c7b213b.png";
@@ -8619,7 +8619,7 @@
       const {
           city: n
         } = e,
-        o = await fetch(`${config.m}/weather/forecast?lang=${config.o.lang}&cid=${n.cid}`),
+        o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${n.cid}`),
         i = await o.json();
       if (!(null == i ? void 0 : i.forecast)) return;
       const {
@@ -8645,7 +8645,7 @@
             cid: e,
             name: r
           } = n[t],
-          o = await fetch(`${config.m}/weather/forecast?lang=${config.o.lang}&cid=${e}`),
+          o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${e}`),
           i = await o.json();
         let {
           forecast: s

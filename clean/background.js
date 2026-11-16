@@ -184,13 +184,13 @@
     v = (c || f || l || h) && !u,
     b = navigator.platform.indexOf("Mac") >= 0,
     w = !1,
-    _ = s ? "jiaocheng.inftab.com" : "qzeuoq1yf.hn-bkt.clouddn.com",
+    _ = s ? "" : "",
     E = "http://127.0.0.1:17841/cdn/icon/assets",
     T = s ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
     x = s ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    O = "https://privacy.inftab.com/privacy",
+    O = "about:blank",
     I = "http://127.0.0.1:17841/inf",
-    S = a ? location.origin : s ? "https://inftab.com" : "https://test.inftab.com",
+    S = a ? location.origin : s ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
     A = "http://127.0.0.1:17841/weather",
     D = "https://mail.google.com",
     N = "https://suggestion.baidu.com",
@@ -5125,18 +5125,18 @@
   var r = n(0);
   const o = .2;
   function i(t) {
-    return `https://chrome.google.com/webstore/detail/infinity-new-tab-pro/${t}/reviews?utm_source=infinity-rate`;
+    return `about:blank`;
   }
-  const s = "https://addons.mozilla.org/" + r.C.lang + "/firefox/addon/infinity-new-tab-pro-firefox/";
+  const s = "https://addons.mozilla.org/" + r.C.lang + "";
   function a(t) {
-    return "https://microsoftedge.microsoft.com/addons/detail/infinity-new-tab-pro/" + t;
+    return "about:blank" + t;
   }
   const u = "privacy_data_uninstall_title_pro",
     c = "privacy_data_uninstall_confirm_pro",
     f = !0,
     l = () => {},
     h = () => {
-      r.C.isZh ? chrome.runtime.setUninstallURL("https://hello.wetab.link/") : chrome.runtime.setUninstallURL("https://uninstall.infinitynewtab.com/?from=" + r.c);
+      r.C.isZh ? void 0 : void 0;
     },
     p = "http://127.0.0.1:17841/cdn/icon/assets/logo-pro.png";
 },,,, function (t, e, n) {
