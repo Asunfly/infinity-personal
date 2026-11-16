@@ -42,6 +42,21 @@ const countSyncInLog = () => {
   try { return fs.readFileSync(ACCESS_LOG, "utf8").split("\n").filter((l) => l.includes("/v2/sync/")).length; }
   catch (e) { return -1; }
 };
+// Backup loop check (2026-11-16): counting sync lines alone is a false
+// positive — the auto-backup used to "call" sync while every /oss-upload
+// was rejected with 403 (the /sync/token url was a download URL, not the
+// storage key the client posts as the upload key). So verify the upload
+// actually succeeded (200) and /sync/done ran, and that no new 403 appeared.
+const countBackupOkInLog = () => {
+  try {
+    const lines = fs.readFileSync(ACCESS_LOG, "utf8").split("\n");
+    return {
+      upOk: lines.filter((l) => l.includes("POST /oss-upload -> 200")).length,
+      doneOk: lines.filter((l) => l.includes("POST /v2/sync/done -> 200")).length,
+      upFail: lines.filter((l) => l.includes("POST /oss-upload -> 403")).length,
+    };
+  } catch (e) { return { upOk: -1, doneOk: -1, upFail: -1 }; }
+};
 
 const policyFile = "/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt";
 const policySha = createHash("sha256").update(fs.readFileSync(policyFile)).digest("hex");
@@ -75,6 +90,7 @@ function launch() {
 
 fs.rmSync(profileDir, { recursive: true, force: true });
 const syncBefore = countSyncInLog();
+const backupBefore = countBackupOkInLog();
 const chrome = launch();
 let exitCode = 0;
 try {
@@ -822,7 +838,10 @@ try {
 
   // sync: check the backend access log (SW-originated requests are invisible to the page session)
   const syncAfter = countSyncInLog();
+  const backupAfter = countBackupOkInLog();
+  const backupOk = backupAfter.upOk > backupBefore.upOk && backupAfter.doneOk > backupBefore.doneOk && backupAfter.upFail === backupBefore.upFail;
   report("sync called on login (backend log)", syncAfter > syncBefore, `sync lines ${syncBefore} -> ${syncAfter}`);
+  report("backup upload succeeds (oss-upload 200 + sync/done 200, no new 403)", backupOk, `uploads ${backupBefore.upOk}->${backupAfter.upOk}, done ${backupBefore.doneOk}->${backupAfter.doneOk}, 403s ${backupBefore.upFail}->${backupAfter.upFail}`);
 
   // ================= Phase 3: popup page =================
   m = mark();

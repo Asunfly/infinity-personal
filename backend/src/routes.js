@@ -450,7 +450,12 @@ function sendBack(){
       const key = `sync/${uid}/${type}/${ts}/${k}.json`;
       // Signed token scoped to exactly this key; the upload host verifies
       // it before writing (see /oss-upload above).
-      return { url: `${B}/files/${key}?x=1`, key, token: signUploadToken(key, 3600), host: `${B}/oss-upload`, timestamp: ts };
+      // NOTE (2026-11-16): `url` MUST be the storage key itself, not a
+      // download URL. The client posts FormData{token, key: <url>, file}
+      // to `host`, so the url it sends as `key` has to start with the
+      // signed prefix (the key). A full `${B}/files/...` URL does not,
+      // and /oss-upload rejected every backup upload with 403.
+      return { url: key, key, token: signUploadToken(key, 3600), host: `${B}/oss-upload`, timestamp: ts };
     });
     if (!data.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
     return sendJson(res, 200, envelope(data), req.headers.origin);
