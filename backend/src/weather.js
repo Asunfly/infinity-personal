@@ -73,18 +73,39 @@ function defaultCity() {
 
 /* Last-resort canned forecast (the old shape) — only used when the network
  * is down AND there is no cached forecast. Keeps the widget alive. */
+/* One day of the client's forecast contract. The extension renders
+ * `forecast.items[]` with camelCase fields (time/conditionCode/tmpMax/
+ * tmpMin/windScale) and maps conditionCode to the local weather icons;
+ * legacy HeWeather-style fields are kept for older callers/tests. */
+function forecastItem(date, conditionCode, tmpMax, tmpMin, windScale, text) {
+  return {
+    time: date,
+    date,
+    conditionCode: String(conditionCode),
+    tmpMax: Number(tmpMax),
+    tmpMin: Number(tmpMin),
+    windScale: windScale || "",
+    humidity: "",
+    pressure: "",
+    cond_txt_d: text || "",
+    cond_txt_n: text || "",
+    tmp_max: String(tmpMax),
+    tmp_min: String(tmpMin),
+    cond_code_d: String(conditionCode),
+    cond_code_n: String(conditionCode),
+    wind_dir: "",
+    wind_sc: windScale || "",
+  };
+}
+
 function cannedForecast() {
   const days = [];
   const conds = ["晴", "多云", "晴", "多云", "小雨", "晴", "多云"];
   for (let i = 0; i < 7; i++) {
     const d = new Date(Date.now() + i * 86400000);
-    days.push({
-      date: d.toISOString().slice(0, 10), cond_txt_d: conds[i], cond_txt_n: "晴",
-      tmp_max: String(28 - i), tmp_min: String(18 - i),
-      cond_code_d: "100", cond_code_n: "100", wind_dir: "北风", wind_sc: "2级",
-    });
+    days.push(forecastItem(d.toISOString().slice(0, 10), "100", 28 - i, 18 - i, "2级", conds[i]));
   }
-  return { forecast: days };
+  return { forecast: { items: days } };
 }
 
 async function fetchJson(url) {
@@ -107,7 +128,9 @@ function cacheSet(key, data) {
 
 async function getForecast(cid) {
   const city = resolveCity(cid) || defaultCity();
-  const key = `weather:forecast:${city.cid}`;
+  // v2: old cache entries held a bare array; the client and service worker
+  // both expect forecast.items[], so use a fresh key.
+  const key = `weather:forecast:v2:${city.cid}`;
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
       `&daily=weathercode,temperature_2m_max,temperature_2m_min,windspeed_10m_max,winddirection_10m_dominant` +
@@ -115,19 +138,20 @@ async function getForecast(cid) {
     const j = await fetchJson(url);
     const d = j.daily;
     if (!d || !Array.isArray(d.time)) throw new Error("open-meteo: no daily data");
-    const forecast = d.time.map((date, i) => {
+    const items = d.time.map((date, i) => {
       const c = wmoToCond(d.weathercode[i]);
-      return {
+      const item = forecastItem(
         date,
-        cond_txt_d: c.txt, cond_txt_n: c.txt,
-        tmp_max: String(Math.round(d.temperature_2m_max[i])),
-        tmp_min: String(Math.round(d.temperature_2m_min[i])),
-        cond_code_d: c.code, cond_code_n: c.code,
-        wind_dir: windDir(d.winddirection_10m_dominant[i]),
-        wind_sc: beaufort(d.windspeed_10m_max[i]),
-      };
+        c.code,
+        Math.round(d.temperature_2m_max[i]),
+        Math.round(d.temperature_2m_min[i]),
+        beaufort(d.windspeed_10m_max[i]),
+        c.txt,
+      );
+      item.wind_dir = windDir(d.winddirection_10m_dominant[i]);
+      return item;
     });
-    const out = { forecast };
+    const out = { forecast: { items } };
     cacheSet(key, out);
     return out;
   } catch (e) {

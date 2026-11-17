@@ -165,6 +165,9 @@ OAuth、邮件/短信、Unsplash 等需要独立申请的凭据见 [`THIRD-PARTY
   0 命中；fresh profile 加载 `rebuild/` 后 0 console error、0 失败请求、无任何
   Infinity 域名请求；默认站点/搜索参数干净，“我的”面板无官方卡片/ICP/二维码；
   壁纸源与设置预览图正常加载。
+- 2026-11-17 天气契约复验：fresh profile 添加“上海”后 `/weather/forecast` 返回
+  `forecast.items`，面板正常显示当前天气、7 天 items 和本地天气图标；城市搜索、
+  city/locate 的 `city` 字段也已修复。
 
 ## 未覆盖与已知限制
 
@@ -178,6 +181,8 @@ OAuth、邮件/短信、Unsplash 等需要独立申请的凭据见 [`THIRD-PARTY
   后端同时返回了 `img` / `url` / `src` / `token` / `code` 五个别名。
 - 壁纸是本地生成的 8 张渐变图，不是官方壁纸库的原图（官方图库需调列表接口，
   后端返回的就是这 8 张）；图标、搜索引擎 logo、按钮等小图是原官方 CDN 素材的本地副本。
+- 天气使用 Open-Meteo 的 daily 数据，暂不含湿度/气压，天气详情里这两项显示“暂无数据”；
+  如需完整展示，后续可改用 hourly 数据聚合。
 - 同步上传存在后端磁盘（`backend/data/uploads/`），换机器需连同
   `backend/data/` 一起拷走；删掉 `data/backend.db` 即清空全部用户与备份
   （JWT 密钥也在库里，删库后旧 token 全部失效）。

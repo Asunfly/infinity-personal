@@ -278,9 +278,12 @@ test("weather: wmoToCond mapping", () => {
   assert.equal(resolveCity("nope"), null);
   assert.equal(defaultCity().cid, "101010100");
   const canned = cannedForecast();
-  assert.equal(canned.forecast.length, 7);
-  for (const d of canned.forecast) {
-    assert.ok(d.date && d.cond_txt_d && d.tmp_max && d.tmp_min && d.cond_code_d && d.wind_dir && d.wind_sc);
+  const items = canned.forecast.items;
+  assert.equal(items.length, 7);
+  for (const d of items) {
+    assert.ok(d.time && d.conditionCode && d.windScale);
+    assert.ok(Number.isFinite(d.tmpMax) && Number.isFinite(d.tmpMin));
+    assert.ok(d.cond_txt_d && d.tmp_max && d.tmp_min && d.cond_code_d && d.wind_sc);
   }
 });
 

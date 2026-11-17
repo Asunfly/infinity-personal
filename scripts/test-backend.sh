@@ -66,19 +66,27 @@ echo; echo "== weather forecast (real Open-Meteo, 7 days, today first) =="
 curl -s "$B/weather/forecast?lang=zh-CN&cid=101010100" | python3 -c "
 import json, sys, datetime
 d = json.load(sys.stdin)
-f = d['forecast']
+f = d['forecast']['items']
 assert len(f) == 7, f
-assert f[0]['date'] == datetime.date.today().isoformat(), f[0]
+assert f[0]['time'] == datetime.date.today().isoformat(), f[0]
 for day in f:
-    for k in ('date','cond_txt_d','cond_txt_n','tmp_max','tmp_min','cond_code_d','cond_code_n','wind_dir','wind_sc'):
+    for k in ('time','conditionCode','tmpMax','tmpMin','windScale','cond_txt_d','cond_code_d','wind_dir'):
         assert k in day and day[k] != '', (k, day)
+    assert isinstance(day['tmpMax'], (int, float)) and isinstance(day['tmpMin'], (int, float)), day
 print('forecast shape OK, today:', f[0])
+"
+echo "== weather city locate =="
+curl -s "$B/weather/city/locate?lang=zh-CN" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)['city']
+assert d.get('cid') and d.get('city') and d.get('name') == d.get('city') and d.get('country'), d
+print('city locate OK:', d)
 "
 echo "== weather city search (real geocoding) =="
 curl -s "$B/weather/city/list?searchkey=%E4%B8%8A%E6%B5%B7" | python3 -c "
 import json, sys
 d = json.load(sys.stdin)
-assert d.get('status') == 200 and len(d['cities']) > 0 and d['cities'][0]['name'] == '上海' and d['cities'][0]['cid'].startswith('geo:'), d
+assert d.get('status') == 200 and len(d['cities']) > 0 and d['cities'][0]['city'] == '上海' and d['cities'][0]['name'] == '上海' and d['cities'][0]['cid'].startswith('geo:'), d
 print('city search OK:', d['cities'][0])
 "
 echo "== bing daily wallpaper (real, local file) =="

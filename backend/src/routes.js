@@ -807,7 +807,7 @@ function sendBack(){
     // The configured default city (see config.json): loopback has no real
     // client IP, so this is not IP geolocation and does not pretend to be.
     const c = defaultCity();
-    return sendJson(res, 200, { city: { cid: c.cid, name: c.name, country: c.country } }, req.headers.origin);
+    return sendJson(res, 200, { city: { cid: c.cid, city: c.name, name: c.name, country: c.country } }, req.headers.origin);
   }
   if (method === "GET" && p === "/weather/forecast") {
     // No envelope: the client reads .forecast directly.
@@ -816,9 +816,12 @@ function sendBack(){
   }
   if (method === "GET" && p === "/weather/city/list") {
     const cities = await searchCities(q.get("searchkey") || "");
-    // The extension reads data.status === 200 and data.cities; keep the
-    // public envelope shape it expects instead of a bare array.
-    return sendJson(res, 200, { status: 200, cities }, req.headers.origin);
+    // The extension reads data.status === 200, data.cities, and each item's
+    // `city` (display name) / cid / country; keep `name` for compatibility.
+    return sendJson(res, 200, {
+      status: 200,
+      cities: cities.map((c) => Object.assign({ city: c.name }, c)),
+    }, req.headers.origin);
   }
 
   /* ---- not implemented --------------------------------------------- */
