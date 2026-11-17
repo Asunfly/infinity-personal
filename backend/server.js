@@ -15,6 +15,33 @@ const { cfg } = require("./src/config");
 const { sendJson, readBody, parseBody } = require("./src/http");
 const { handle } = require("./src/routes");
 
+/* ---- deployment guard ------------------------------------------------
+ * PUBLIC_BASE_URL is baked into the extension zip and into absolute
+ * upload/download URLs returned by the API. When the service is reachable
+ * from other machines, a loopback default silently produces a broken client,
+ * so refuse to start and tell the operator what to set.
+ */
+const explicitBase = process.env.PUBLIC_BASE_URL;
+const loopbackHost = ["127.0.0.1", "localhost", "::1"].includes(cfg.host);
+if (explicitBase && !/^https?:\/\/[^/\s]+/i.test(explicitBase)) {
+  console.error(`FATAL: PUBLIC_BASE_URL must be an absolute http(s) URL, got ${JSON.stringify(explicitBase)}`);
+  process.exit(1);
+}
+if (!explicitBase && !loopbackHost) {
+  console.error(
+    `FATAL: PUBLIC_BASE_URL is required when HOST=${cfg.host}.\n` +
+    "  Set it to the address clients use, for example:\n" +
+    "    PUBLIC_BASE_URL=http://192.168.20.183:17841\n" +
+    "    PUBLIC_BASE_URL=https://tab.example.com\n" +
+    "  Local development on 127.0.0.1 may omit it."
+  );
+  process.exit(1);
+}
+if (explicitBase && loopbackHost === false &&
+    /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(explicitBase)) {
+  console.warn(`WARNING: PUBLIC_BASE_URL=${explicitBase} is loopback while HOST=${cfg.host}; remote clients cannot reach it.`);
+}
+
 function log(line) {
   const s = `[${new Date().toISOString()}] ${line}\n`;
   process.stdout.write(s);
@@ -47,6 +74,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(cfg.port, cfg.host, () => {
-  console.log(`infinity private backend listening on ${cfg.base}`);
+  console.log(`infinity private backend listening on ${cfg.host}:${cfg.port}`);
+  console.log(`public base URL: ${cfg.base}`);
   console.log(`data dir: ${cfg.dataDir}`);
 });

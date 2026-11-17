@@ -11,16 +11,36 @@ Web 端是**同源相对地址**构建，换域名不需要重新构建。
 ```bash
 cd infinity-personal
 
-# PUBLIC_BASE_URL 必须是客户端浏览器里能访问到的地址：
-#   同一台机器：http://127.0.0.1:17841
+# 1. 准备环境变量（必填）
+cp .env.example .env
+# 编辑 .env，PUBLIC_BASE_URL 必须是客户端浏览器里能访问到的地址：
 #   局域网：    http://192.168.1.50:17841
 #   公网 HTTPS：https://tab.example.com
-export PUBLIC_BASE_URL=http://192.168.1.50:17841
+#   同一台机器：http://127.0.0.1:17841
 
+# 2. 启动
 docker compose up -d --build
 docker compose logs -f          # 看启动日志
 curl -s http://127.0.0.1:17841/health
 ```
+
+`PUBLIC_BASE_URL` 是必填项，有两道校验：
+
+- `docker-compose.yml` 使用 `${PUBLIC_BASE_URL:?...}`，没填时 compose 直接报错；
+- 后端在 `HOST` 不是 `127.0.0.1/localhost/::1` 时，如果环境变量未设置也会拒绝启动，
+  避免静默生成一个连接 `127.0.0.1` 的扩展包。
+
+只在 127.0.0.1 本地开发时可以不设置，默认使用 `http://127.0.0.1:17841`。
+
+使用 Docker Hub 等预构建镜像（服务器上没有源码）：
+
+```bash
+# 先按上面准备 .env
+docker compose -f docker-compose.registry.yml up -d
+```
+
+`docker-compose.registry.yml` 只引用 `image:`，不包含 `build:`；把里面的
+`YOUR_DOCKERHUB_USER/infinity-personal:1.0.0` 换成你推送的镜像 tag 即可。
 
 - 数据落在 `./data/`（`backend.db`、`uploads/`、`access.log`、favicon 缓存）；
   备份整个目录即可。
@@ -42,18 +62,16 @@ rsync -av backend web rebuild user@your-server:/opt/infinity/
 ssh user@your-server
 cd /opt/infinity/backend
 
-# 2. 配置：对外地址写客户端实际访问的地址
-node -e '
-const fs=require("fs");const p="config.json";const c=JSON.parse(fs.readFileSync(p));
-c.publicBaseUrl="http://192.168.1.50:17841";
-c.host="0.0.0.0";
-c.port=17841;
-fs.writeFileSync(p,JSON.stringify(c,null,2));
-'
+# 2. 对外地址通过环境变量传入（监听非 loopback 时必填）
+export PUBLIC_BASE_URL=http://192.168.1.50:17841
 
-# 3. 启动
-node server.js
+# 3. 启动（监听所有网卡）
+HOST=0.0.0.0 PORT=17841 node server.js
 ```
+
+`config.json` 里的 `publicBaseUrl` 只作为 127.0.0.1 本地开发的兜底；一旦
+`HOST` 不是 `127.0.0.1/localhost/::1`，后端会要求显式设置
+`PUBLIC_BASE_URL` 环境变量，否则拒绝启动。
 
 公网 HTTPS 建议让 Node 只监听 `127.0.0.1`，由 Caddy/nginx 反代并签证书：
 

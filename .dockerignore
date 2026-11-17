@@ -13,3 +13,4 @@ verify-*.png
 *.log
 .DS_Store
 __pycache__
+.env

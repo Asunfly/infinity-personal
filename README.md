@@ -31,6 +31,8 @@ infinity-pro-tab/
 │   └── assets/             本地图片资源
 ├── Dockerfile              Docker 镜像（backend + web + rebuild）
 ├── docker-compose.yml      一条命令起服务，数据挂载到 ./data
+├── docker-compose.registry.yml  使用 Docker Hub 预构建镜像的示例
+├── .env.example            PUBLIC_BASE_URL 必填示例
 ├── analysis/               DEV-GUIDE.md、PHASE2-PLAN.md、api-map.md 等
 ├── scripts/
 │   ├── patch.py            扩展地址替换 / 去官方依赖脚本（可重复跑）
@@ -142,14 +144,26 @@ npm run test:extension     # 或 BASE_URL=http://192.168.20.183:17841 node ../sc
 仓库根目录已带 `Dockerfile` 和 `docker-compose.yml`，镜像里包含 backend + web + rebuild：
 
 ```bash
-# PUBLIC_BASE_URL 填客户端浏览器实际访问的地址（局域网 IP 或 https 域名）
-export PUBLIC_BASE_URL=http://192.168.1.50:17841
+cp .env.example .env
+# 编辑 .env：PUBLIC_BASE_URL 填客户端浏览器实际访问的地址
+#   局域网直连：http://192.168.20.183:17841
+#   反代 HTTPS：https://tab.example.com
 docker compose up -d --build
 docker compose logs -f
 curl -s http://127.0.0.1:17841/health
 ```
 
-数据在 `./data/`（SQLite、上传备份、日志），升级用 `git pull && docker compose up -d --build`。
+`PUBLIC_BASE_URL` 是必填项：compose 在未设置时会直接拒绝启动；后端在
+`HOST` 不是 loopback 时也会拒绝启动，避免静默生成连接 `127.0.0.1` 的扩展包。
+
+使用 Docker Hub 预构建镜像（服务器上没有源码）时：
+
+```bash
+docker compose -f docker-compose.registry.yml up -d
+```
+
+数据在 `./data/`（SQLite、上传备份、日志、扩展 zip 缓存），升级用
+`git pull && docker compose up -d --build`。
 完整步骤（端口、反代、systemd、备份）见 [`backend/DEPLOY.md`](backend/DEPLOY.md)。
 
 ## 独立部署 / 去 Infinity 官方依赖

@@ -16,3 +16,6 @@ backend/server.pid
 
 # Docker compose volume
 /data/
+
+# local compose env (deployment-specific)
+.env
