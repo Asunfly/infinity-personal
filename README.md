@@ -69,6 +69,57 @@ cd backend && ./stop.sh
 第三方登录（Google/Facebook/QQ/微信/微博）点开后是私有服务的登录页，点"模拟授权成功"即完成登录。
 扫码登录不支持（会一直等到二维码过期），请用邮箱登录。
 
+## 部署必填项：PUBLIC_BASE_URL
+
+`PUBLIC_BASE_URL` 是**客户端浏览器实际访问的地址**（局域网 IP 或 HTTPS 域名）。
+它会被写进下载的扩展包，也会用于后端返回的同步上传/备份下载/头像/壁纸等绝对 URL。
+
+必须设置的情况：
+
+- Docker 部署（`HOST=0.0.0.0`）；
+- 直接跑 Node 但监听非 loopback 地址；
+- 通过反向代理对外提供服务。
+
+不需要设置的情况：
+
+- 只在本机 `127.0.0.1` 开发（默认 `http://127.0.0.1:17841`）。
+
+示例：
+
+```bash
+# 局域网直连
+PUBLIC_BASE_URL=http://192.168.20.183:17841
+
+# 反代 HTTPS（生产推荐）
+PUBLIC_BASE_URL=https://tab.example.com
+
+# 本机开发，可省略
+PUBLIC_BASE_URL=http://127.0.0.1:17841
+```
+
+Docker 推荐用 `.env`：
+
+```bash
+cp .env.example .env
+# 编辑 .env 里的 PUBLIC_BASE_URL
+docker compose up -d --build
+```
+
+校验行为：
+
+- `docker-compose.yml` / `docker-compose.registry.yml` 未设置时直接拒绝启动；
+- 后端在 `HOST` 不是 `127.0.0.1/localhost/::1` 且环境变量缺失或不是合法
+  `http(s)://` 地址时，打印 FATAL 并退出；
+- 本地 `HOST=127.0.0.1` 开发保持默认值，不受影响。
+
+注意事项：
+
+- 必须带协议，端口不是 80/443 时要带上，末尾不要加 `/`；
+- 反代场景填**外部地址**（如 `https://tab.example.com`），不要填容器内部的
+  `127.0.0.1:17841`；
+- 地址改变后重启容器即可；下一次下载扩展会自动生成新 zip，不需要重新构建镜像；
+- 地址错误会导致扩展/客户端去连 `127.0.0.1`，表现为图标空白、同步上传或备份下载失败。
+
 ## Web 端（2026-11-17 新增）
 
 Web 端就是同一套新标签页 UI 的浏览器版，和扩展共用同一个后端、同一份 7-key 备份数据
