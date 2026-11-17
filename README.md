@@ -15,33 +15,30 @@
 ```
 infinity-pro-tab/
 ├── original/wemark/        原包解包，一刀未动（对照基准）
+├── original/web/           官方 Web 版原始构建（inftab.com，2026-11-17 快照）
 ├── rebuild/                还原版扩展本体（仅改了接口地址；压缩形态）
 ├── clean/                  干净版源码：rebuild 全量排版后，可读、可改、可运行（改代码在这里）
+├── web/                    Web 端（由 scripts/patch-web.py 从 original/web 生成，同源相对地址）
 ├── backend/               私有后端服务（零依赖 Node，Node >= 24）
-│   ├── server.js           入口；路由在 src/routes.js（主扩展）与 src/routes-chat.js（AI 聊天）
-│   ├── config.json         配置：端口、对外地址、JWT 有效期、LLM 接入（环境变量可覆盖）
-│   ├── src/                config / http / db(SQLite) / auth(JWT) / content / routes
-│   ├── DEPLOY.md           部署到自己服务器的步骤（systemd + Caddy HTTPS）
+│   ├── server.js           入口；路由在 src/routes.js
+│   ├── config.json         配置：端口、对外地址、JWT 有效期（环境变量可覆盖）
+│   ├── src/                config / http / db(SQLite) / auth / routes / ratelimit
+│   ├── DEPLOY.md           部署到服务器（Docker / systemd + Caddy HTTPS）
 │   ├── start.sh / stop.sh  启动 / 停止
-│   ├── server.pid          运行中服务的 pid
-│   ├── data/               backend.db（SQLite：用户、备份、壁纸库等）、uploads/、access.log
-│   └── assets/             本地图片：146 个从官方 CDN 下载的原图 + 8 张本地壁纸
-├── analysis/
-│   ├── DEV-GUIDE.md        继续开发指南：源码状态、配置模块字典、重命名边界、重写路线
-│   ├── rea-report.md       REA 静态分析报告（入口、chunk 分工、模块依赖）
-│   ├── rea-analysis.json   REA 原始结果（113 MB）
-│   └── api-map.md          全部约 70 个服务端接口的映射（请求/响应字段、登录态、启动时序）
+│   ├── data/               backend.db（SQLite）、uploads/、access.log
+│   └── assets/             本地图片资源
+├── Dockerfile              Docker 镜像（backend + web + rebuild）
+├── docker-compose.yml      一条命令起服务，数据挂载到 ./data
+├── analysis/               DEV-GUIDE.md、PHASE2-PLAN.md、api-map.md 等
 ├── scripts/
-│   ├── patch.py            地址替换脚本（可重复跑，有校验；同时删 AI 聊天、重命名 5.js 配置变量）
-│   ├── beautify.mjs        rebuild → clean：Babel 全量排版（44 个 JS 文件）
-│   ├── regenerate-clean.sh 一键全量重新生成 clean/（patch → 排版 → 全部重命名脚本，逐字节可复现）
-│   ├── rename-*.mjs        按作用域重命名脚本（配置/接口层/账号页核心/store/主应用/弹窗与 Worker），共约 1,900 处
-│   ├── download-assets.py  CDN 图片下载脚本
-│   ├── gen-images.py       本地壁纸/占位图/验证码图生成脚本
-│   ├── test-backend.sh        后端到端测试（注册→登录→同步上传→下载）
-│   └── verify-ext.mjs      无头 Chromium 加载验证脚本
-├── verify-rebuild.png      还原版新标签页截图（2026-11-13 实测）
-└── verify-original.png     原版新标签页截图（同一机器，真实后端不可达）
+│   ├── patch.py            扩展地址替换 / 去官方依赖脚本（可重复跑）
+│   ├── patch-web.py        Web 端生成脚本（同源相对地址 + 去官方依赖 + 账密注册页）
+│   ├── test-backend.sh     后端到端测试
+│   ├── test-multiuser.mjs  多用户隔离 / refresh token 安全测试
+│   ├── test-web.mjs        Web 端端到端测试（注册→自动登录→首次备份）
+│   └── verify-*.mjs        扩展 / 无 Infinity 残留 / 回归验证
+├── verify-rebuild.png      还原版新标签页截图
+└── verify-original.png     原版新标签页截图（真实后端不可达）
 ```
 
 ## 怎么用
@@ -63,10 +60,61 @@ cd backend && ./stop.sh
 `python3 scripts/patch.py --base-url https://你的域名` 重新指向，
 再在 `chrome://extensions` 里点扩展的"重新加载"。部署步骤见 `backend/DEPLOY.md`。
 
-登录说明：注册/登录页里邮箱验证码固定为 **123456**（图形验证码图上也是 123456）。
-注册任意邮箱即可，密码按客户端原样 MD5 后存在 SQLite（`backend/data/backend.db`）里。
+登录说明（扩展）：注册/登录页里邮箱验证码固定为 **123456**（图形验证码图上也是 123456）。
+注册任意邮箱即可；密码在客户端按原样 MD5 后传给服务端，服务端再用 scrypt 加盐哈希落库。
 第三方登录（Google/Facebook/QQ/微信/微博）点开后是私有服务的登录页，点"模拟授权成功"即完成登录。
 扫码登录不支持（会一直等到二维码过期），请用邮箱登录。
+
+## Web 端（2026-11-17 新增）
+
+Web 端就是同一套新标签页 UI 的浏览器版，和扩展共用同一个后端、同一份 7-key 备份数据
+（site / setting / wallpaper / searcher / todo / note / weather）。
+
+```bash
+# 后端跑起来后，浏览器直接打开：
+http://127.0.0.1:17841/
+
+# 账号+密码注册（不需要邮箱验证码）：
+http://127.0.0.1:17841/user-register/index.html
+```
+
+- 注册页从登录弹窗的“现在注册”进入；注册成功会写好与 App 相同的本地会话
+  （localforage/IndexedDB 的 `store-user`），自动登录并立即上传首次备份。
+- 登录弹窗仍是**账号（邮箱/手机号）+ 密码**；按当前决定暂时没有邮件、短信和第三方登录，
+  登录弹窗里的第三方登录区块已移除。
+- 已有扩展备份的账号在 Web 端登录后会自动拉取并合并远端备份；Web 端的数据改动也会
+  自动备份回同一账号。
+- 构建：`web/` 由 `scripts/patch-web.py` 从 `original/web/`（官方 Web 版快照）生成，
+  接口/CDN 全部改成**同源相对地址**（`/v2`、`/cdn/...`），所以同一份构建可以跑在
+  127.0.0.1、局域网 IP 或 https 域名下，换地址不用重新构建。
+- 去官方依赖与扩展同一策略：ICP、联盟披露、官方推广卡片、QQ/微信/移动端二维码、
+  第三方登录、Infinity Games/Infinitytab 默认图标、GA 上报、AI 聊天入口都已移除。
+- Web 端共用 `rebuild/` 里的图片、图标和 `_locales` 语言包（文件名是内容哈希，两端一致）。
+
+Web 端测试（后端需已启动）：
+
+```bash
+cd backend && npm run test:web     # 或 node scripts/test-web.mjs
+```
+
+它会用独立 Chrome for Testing profile 打开 Web 端、注册新账号、检查自动登录和首次备份
+（7 个 key、文件非空、`/oss-upload` 全 200、`/v2/sync/done` 200），并断言 0 console 异常、
+0 失败请求。不会影响你日常使用的 Chrome。
+
+## Docker 部署（本地 Ubuntu）
+
+仓库根目录已带 `Dockerfile` 和 `docker-compose.yml`，镜像里包含 backend + web + rebuild：
+
+```bash
+# PUBLIC_BASE_URL 填客户端浏览器实际访问的地址（局域网 IP 或 https 域名）
+export PUBLIC_BASE_URL=http://192.168.1.50:17841
+docker compose up -d --build
+docker compose logs -f
+curl -s http://127.0.0.1:17841/health
+```
+
+数据在 `./data/`（SQLite、上传备份、日志），升级用 `git pull && docker compose up -d --build`。
+完整步骤（端口、反代、systemd、备份）见 [`backend/DEPLOY.md`](backend/DEPLOY.md)。
 
 ## 独立部署 / 去 Infinity 官方依赖
 
@@ -100,7 +148,10 @@ bash scripts/regenerate-clean.sh
 - Refresh token 改为**不透明随机串、落库只存 SHA-256、一次性轮换**；旧式 `rt_<uid>_...` 已失效。
 - `/v2/user/login_uid`（QQ/微信旧路径）必须携带 `/v2/mock-oauth-token` 签发的短期 `mockToken`，不能再用任意 uid 直接登录；mock OAuth 页面也已修正为读取响应 `data`。
 - `/files/sync/...` 备份文件必须带 `/v2/sync/download_url` 签发的 `sig`（HMAC，绑定完整 key，1 小时有效）；无签名返回 403。上传的公开图片仍按原路径提供。
-- 仍是私有 demo 级、待成熟的部分：客户端传 MD5 密码、验证码固定 `123456`、OAuth 为本地 mock、无登录/发码限流、SQLite 单机；这些是下一阶段后端成熟化的重点。
+- 密码落库改为 **scrypt 加盐哈希**（客户端仍按扩展原行为先传 MD5，服务端收到后再哈希）；旧库里的老密码在成功登录时自动升级为 scrypt，不需要用户改密。
+- 登录、注册、发码接口加了基础限流（登录 60 次/分钟/IP、注册 30 次/分钟/IP、发码 30 次/分钟/IP）。
+- `/v2/user/register` 同时支持两种注册：扩展端带固定验证码 `123456`，Web 端**账号+密码、不带验证码**（`scripts/test-web.mjs` 覆盖）。
+- 仍是私有服务级、待继续成熟的部分：邮箱/短信验证码仍固定 `123456`、OAuth 为本地 mock、SQLite 单机；这些不影响多用户隔离和账密登录。
 
 ## 还原的办法（诚实版）
 

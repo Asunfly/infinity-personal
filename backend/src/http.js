@@ -93,23 +93,34 @@ const MIME = {
   ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp",
   ".gif": "image/gif", ".ico": "image/x-icon", ".txt": "text/plain",
+  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf",
+  ".map": "application/json", ".wasm": "application/wasm",
 };
-function serveFile(res, filePath, fallbackPath) {
+function serveFile(res, filePath, fallbackPath, opts) {
+  const o = opts || {};
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     const ext = path.extname(filePath).toLowerCase();
     res.writeHead(200, {
       "Content-Type": MIME[ext] || "application/octet-stream",
       "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": o.cacheControl || "public, max-age=3600",
     });
+    if (o.head) { res.end(); return true; }
     fs.createReadStream(filePath).pipe(res);
     return true;
   }
-  if (fallbackPath) return serveFile(res, fallbackPath, null);
+  if (fallbackPath) return serveFile(res, fallbackPath, null, o);
   return false;
+}
+/** Join `rel` under `base`, rejecting anything that escapes `base`. */
+function safeJoin(base, rel) {
+  const root = path.resolve(base);
+  const p = path.resolve(root, String(rel).replace(/^\/+/, ""));
+  if (p !== root && !p.startsWith(root + path.sep)) return null;
+  return p;
 }
 
 module.exports = {
   sendJson, envelope, errEnvelope, b64url,
-  readBody, parseBody, parseMultipart, safeKey, serveFile,
+  readBody, parseBody, parseMultipart, safeKey, serveFile, safeJoin, MIME,
 };

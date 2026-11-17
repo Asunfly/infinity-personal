@@ -13,7 +13,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "inf-unit-"));
 process.env.DATA_DIR = TMP; // must be set before requiring the backend modules
 process.env.JWT_SECRET = ""; // force the generated-secret path (kv-backed)
 
-const { signJwt, verifyJwt, issueTokens, rotateRefreshToken, signFileToken, verifyFileToken, authUid } = require("../src/auth");
+const { signJwt, verifyJwt, issueTokens, rotateRefreshToken, signFileToken, verifyFileToken, authUid, hashPassword, verifyPassword } = require("../src/auth");
 const db = require("../src/db");
 const { sendJson, envelope, errEnvelope, b64url, parseBody } = require("../src/http");
 const { wallpaperList, ENGINES, iconPool } = require("../src/content");
@@ -71,6 +71,21 @@ test("auth: authUid from Authorization and i-token", () => {
   assert.equal(authUid(mockReq({})), null);
   assert.equal(authUid(mockReq({ authorization: "Bearer nope" })), null);
   assert.equal(authUid(mockReq({ authorization: "Basic abc" })), null);
+});
+test("auth: passwords are stored as scrypt, never as the client digest", () => {
+  const stored = hashPassword("2c9341ca4cf3d87b9e4eb905d6a3ec45");
+  assert.match(stored, /^scrypt\$\d+\$\d+\$\d+\$[0-9a-f]+\$[0-9a-f]+$/);
+  assert.equal(stored.includes("2c9341ca4cf3d87b9e4eb905d6a3ec45"), false);
+  assert.equal(verifyPassword(stored, "2c9341ca4cf3d87b9e4eb905d6a3ec45").ok, true);
+  assert.equal(verifyPassword(stored, "wrong").ok, false);
+  assert.equal(verifyPassword("", "anything").ok, false); // OAuth-only user: no password
+});
+test("auth: legacy plaintext/MD5 rows verify and request a rehash", () => {
+  const legacy = "2c9341ca4cf3d87b9e4eb905d6a3ec45";
+  const v = verifyPassword(legacy, legacy);
+  assert.equal(v.ok, true);
+  assert.match(v.rehash, /^scrypt\$/);
+  assert.equal(verifyPassword(legacy, "different").ok, false);
 });
 
 /* ---------------- db: users ---------------- */

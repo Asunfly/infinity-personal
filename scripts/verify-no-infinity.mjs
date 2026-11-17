@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SCAN = ["rebuild", "clean", "backend"];
+const SCAN = ["rebuild", "clean", "backend", "web"];
 const EXT = new Set([".js", ".html", ".json", ".css", ".mjs"]);
 const EXCLUDE_DIRS = new Set(["node_modules", "data", "original", "analysis", "scripts", ".git"]);
 

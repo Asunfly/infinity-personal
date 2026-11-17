@@ -1,0 +1,1 @@
+self.webpackChunk([2],{386:function(r,e,n){"use strict";n.r(e),n.d(e,"createWorkBox",(function(){return o}));n(4);var t=n(0);let i=null;const o=async()=>{if(i)return i;if(!1){const{Workbox:r}=await n.e(3).then(n.bind(null,387));return i=new r("/serviceworker.js?v=1787193695967"),i.register(),i}return null}}});

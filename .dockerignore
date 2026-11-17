@@ -1,0 +1,15 @@
+# Docker build inputs: only what the runtime needs.
+.git
+.gitignore
+.dockerignore
+original
+clean
+analysis
+scripts
+backend/data
+backend/node_modules
+backend/server.pid
+verify-*.png
+*.log
+.DS_Store
+__pycache__

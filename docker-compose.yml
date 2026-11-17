@@ -1,0 +1,26 @@
+services:
+  infinity-personal:
+    build: .
+    image: infinity-personal:local
+    container_name: infinity-personal
+    restart: unless-stopped
+    ports:
+      # host:container — keep the container port at 17841
+      - "${INFINITY_PORT:-17841}:17841"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "17841"
+      DATA_DIR: "/data"
+      # MUST be the address clients type in their browser (LAN IP or https
+      # domain). It is baked into upload/download URLs returned by the API.
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://127.0.0.1:17841}"
+      # Optional: pin the JWT signing key. If unset, one is generated once and
+      # stored in the SQLite kv table.
+      # JWT_SECRET: "${JWT_SECRET}"
+      # Optional: fixed e-mail/SMS code used by the extension's registration
+      # and password-reset pages (the web edition registers with account +
+      # password and does not ask for a code).
+      # VERIFY_CODE: "123456"
+    volumes:
+      # contains backend.db, uploads/, access.log, favicon cache
+      - "./data:/data"

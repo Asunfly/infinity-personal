@@ -1,8 +1,8 @@
 # 第三方服务与去 Infinity 依赖说明
 
-本项目（`rebuild/` 扩展 + `backend/` 私有后端）的运行时不再依赖任何 Infinity 官方域名、CDN、接口、商店页或遥测。下面列出仍然存在的第三方服务、当前实现状态，以及需要自行申请凭据的部分。
+本项目（`rebuild/` 扩展 + `web/` Web 端 + `backend/` 私有后端）的运行时不再依赖任何 Infinity 官方域名、CDN、接口、商店页或遥测。下面列出仍然存在的第三方服务、当前实现状态，以及需要自行申请凭据的部分。
 
-> 部署包只需要 `rebuild/` 和 `backend/`。`original/`、`analysis/`、`scripts/patch.py`、`scripts/download-assets.py` 里仍会出现原始 Infinity 主机/URL，仅用于对照、构建期替换和资源溯源，不参与运行时，也不需要随部署分发。
+> 部署包需要 `rebuild/`、`web/` 和 `backend/`（Web 端复用 `rebuild/` 里的图片/图标/语言包）。`original/`、`analysis/`、`scripts/patch.py`、`scripts/patch-web.py`、`scripts/download-assets.py` 里仍会出现原始 Infinity 主机/URL，仅用于对照、构建期替换和资源溯源，不参与运行时，也不需要随部署分发。
 
 ## 1. 公共、无 key 的第三方服务（可继续依赖）
 
@@ -18,6 +18,17 @@
 | Gmail Atom feed `mail.google.com/mail/feed/atom` | `clean/serviceworker.js` | 可选的 Gmail 未读提醒 | 无 key，依赖用户自己的 Google 登录态；可关闭 |
 | Chrome/Edge/AMO 扩展下载（`downloadCrx`） | `clean/31.js` | 从第三方商店下载用户指定的扩展 | 无凭据；属于第三方商店功能，默认保留 |
 | `clients2.google.com` 更新服务 | 仅 `downloadCrx` 等第三方扩展更新路径 | 第三方扩展更新 | manifest 的 `update_url` 已删除；本项目自身不做商店自动更新 |
+
+### Web 端本地依赖（运行时不分发外部请求）
+
+| 文件 | 来源 | 用途 | 备注 |
+|---|---|---|---|
+| `web/vendor/vue.min.js` | 官方 Web 构建快照 | 自定义配色器的运行时 | 本地加载，不从 CDN 拉取 |
+| `web/vendor/color-picker.min.js` | 官方 Web 构建快照 | 自定义配色器 | 同上 |
+| `web/vendor/color-thief.min.js` | 官方 Web 构建快照 | 壁纸取色 | 同上 |
+| `web/vendor/spec.js` | 官方 Web 构建快照 | Web 端启动/语言检测 | 已去掉跳转 `m.inftab.com` 的移动端重定向 |
+
+这些库和 Web 端自身的 JS 一样，属于官方 Web 快照的一部分（`original/web/`，版本 11.0.43），构建时一并复制到 `web/`，运行时只从本站加载。
 
 ## 2. 需要自行申请凭据的服务（当前未接入）
 
@@ -67,8 +78,9 @@ Chrome Web Store / Microsoft Edge Add-ons / Firefox AMO 发布需要对应开发
 - 默认站点/搜索：Infinity Games、Infinitytab、京东 promo、淘宝/天猫/唯品会/携程/当当/华为/小米/微软/Booking/eBay/AliExpress/Amazon/Walmart/TripAdvisor/Spotify/Sovrn/Viglink/Duomai 等联盟/推广链接已换成干净官网；`isource=infinity`、`iname=*`、`src=infinitynewtab`、`utm_source=infinity`、`euid=infinity`、`tn=75144485_dg`、`pid=sogou-site-*`、`ls=sm2054017`、`ac=6891140047` 等跟踪参数已清理。
 - 33 个语言文件里 `*_browser_guide*` 的 `https://inftab.com` 已替换为部署基地址。
 - manifest `update_url` 已删除。
+- **Web 端**：同一套去依赖策略——ICP 备案、eBay/联盟披露、侧栏评价/捐赠/分享/关注/关于卡片、QQ/微信/移动版二维码、第三方登录按钮、官方商店评分链接、GA `sendLog`、AI 聊天入口、Infinity Games/Infinitytab 默认图标、联盟/跟踪参数全部移除；API/CDN 改为同源相对地址；官方邮箱验证码注册页替换为账号+密码注册页。
 
-验证：`node scripts/verify-no-infinity.mjs` 会扫描 `rebuild/`、`clean/`、`backend/src`，发现任何官方域名/商店详情页/跟踪参数/遥测端点即失败。
+验证：`node scripts/verify-no-infinity.mjs` 会扫描 `rebuild/`、`clean/`、`backend/`、`web/`，发现任何官方域名/商店详情页/跟踪参数/遥测端点即失败。
 
 ## 4. 运维注意事项
 

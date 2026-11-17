@@ -1,48 +1,69 @@
 # 部署私有后端到自己的服务器
 
-本地跑通之后，可以把 `backend/` 部署到一台你自己的服务器上，让扩展连你的域名，
-而不是 `127.0.0.1`。扩展本身不需要改代码，重新跑一遍 `patch.py` 指向新地址即可。
+本地跑通之后，可以把整套服务（后端 + Web 端）部署到一台自己的服务器
+（本地 Ubuntu、VPS、NAS 都行）。扩展需要重跑一次 `patch.py` 指向新地址；
+Web 端是**同源相对地址**构建，换域名不需要重新构建。
 
-## 准备
+## 方式一：Docker（推荐，尤其适合本地 Ubuntu）
 
-- 一台服务器（VPS、家里的 NAS/小主机都行），装好 Node.js >= 24
-  （后端零依赖，只用 Node 内置模块，其中 SQLite 需要 Node 24 才能免 flag 使用）
-- 一个指向这台服务器的域名（例如 `tab.example.com`），用于 HTTPS
-- 服务器上 443 端口可用
-
-## 步骤
+仓库根目录已带 `Dockerfile` 与 `docker-compose.yml`：
 
 ```bash
-# 1. 把 backend/ 拷到服务器上
-scp -r backend/ user@your-server:/opt/infinity-backend/
-ssh user@your-server
+cd infinity-personal
 
-# 2. 改配置：对外地址写你的域名
-cd /opt/infinity-backend
-python3 - <<'EOF'
-import json
-c = json.load(open("config.json"))
-c["publicBaseUrl"] = "https://tab.example.com"
-c["host"] = "127.0.0.1"   # 只监听本机，由反代接管 443
-c["port"] = 17841
-json.dump(c, open("config.json", "w"), indent=2)
-EOF
+# PUBLIC_BASE_URL 必须是客户端浏览器里能访问到的地址：
+#   同一台机器：http://127.0.0.1:17841
+#   局域网：    http://192.168.1.50:17841
+#   公网 HTTPS：https://tab.example.com
+export PUBLIC_BASE_URL=http://192.168.1.50:17841
 
-# 3. 用 Caddy 反代并自动签 HTTPS 证书（推荐；没有 Caddy 可用 nginx 同理）
-#    Caddyfile:
-#    tab.example.com {
-#        reverse_proxy 127.0.0.1:17841
-#    }
-#    caddy run / caddy start
-
-# 4. 做成系统服务，开机自启（systemd，文件见下方）
-sudo cp infinity-backend.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now infinity-backend
-curl -s https://tab.example.com/health
+docker compose up -d --build
+docker compose logs -f          # 看启动日志
+curl -s http://127.0.0.1:17841/health
 ```
 
-`infinity-backend.service`（放在 `/etc/systemd/system/`）：
+- 数据落在 `./data/`（`backend.db`、`uploads/`、`access.log`、favicon 缓存）；
+  备份整个目录即可。
+- 容器端口固定 17841，宿主机端口可用 `INFINITY_PORT` 改：
+  `INFINITY_PORT=8080 docker compose up -d`。改了宿主机端口后
+  `PUBLIC_BASE_URL` 也要带上新端口。
+- 升级：`git pull && docker compose up -d --build`。数据不会丢。
+- 只在本机用也可以不开端口映射，用 `curl` 或反代访问。
+
+## 方式二：直接跑 Node（无 Docker）
+
+- 服务器装 Node.js >= 24（`node:sqlite` 需要 Node 24）
+- 把 `backend/`、`web/`、`rebuild/` 一起拷到服务器（Web 端的图片/语言包
+  复用 `rebuild/`，三者缺一不可）
+
+```bash
+# 1. 拷贝（在项目根目录执行）
+rsync -av backend web rebuild user@your-server:/opt/infinity/
+ssh user@your-server
+cd /opt/infinity/backend
+
+# 2. 配置：对外地址写客户端实际访问的地址
+node -e '
+const fs=require("fs");const p="config.json";const c=JSON.parse(fs.readFileSync(p));
+c.publicBaseUrl="http://192.168.1.50:17841";
+c.host="0.0.0.0";
+c.port=17841;
+fs.writeFileSync(p,JSON.stringify(c,null,2));
+'
+
+# 3. 启动
+node server.js
+```
+
+公网 HTTPS 建议让 Node 只监听 `127.0.0.1`，由 Caddy/nginx 反代并签证书：
+
+```
+tab.example.com {
+    reverse_proxy 127.0.0.1:17841
+}
+```
+
+systemd 示例：
 
 ```ini
 [Unit]
@@ -52,32 +73,41 @@ After=network.target
 [Service]
 Type=simple
 User=your-user
-WorkingDirectory=/opt/infinity-backend
+WorkingDirectory=/opt/infinity/backend
 ExecStart=/usr/bin/node server.js
 Restart=on-failure
 RestartSec=5
-# 敏感配置也可以放环境变量里，而不是写进 config.json：
+Environment=PUBLIC_BASE_URL=https://tab.example.com
+# 可选：固定 JWT 签名密钥（不设则自动生成并存入 SQLite）
 # Environment=JWT_SECRET=<随机长串>
 
 [Install]
 WantedBy=multi-user.target
 ```
 
+## 访问地址
+
+- Web 端：`http://<服务器地址>:17841/`
+- 注册（账号+密码）：`http://<服务器地址>:17841/user-register/index.html`
+  也可以从 Web 端侧栏的“现在注册”进入；注册后自动登录并立即做首次备份。
+- 健康检查：`GET /health`；服务信息：`GET /api`
+
 ## 让扩展连上它
 
+Web 端不用改；扩展的接口地址是构建时写死的，需要重新指向：
+
 ```bash
-# 在本机项目里重新指向：
-python3 scripts/patch.py --base-url https://tab.example.com
-# 然后在 chrome://extensions 里点扩展的"重新加载"（或重新加载已解压的扩展程序）
+python3 scripts/patch.py --base-url http://192.168.1.50:17841
+# 或 https://tab.example.com
+# 然后在 chrome://extensions 里点扩展的“重新加载”
 ```
 
-`patch.py` 每次都会先从 `original/` 重新复制一份再改地址，所以换地址随时可以重跑，
-不用担心改乱。
+`patch.py` 每次都会先从 `original/` 重新复制一份再改地址，换地址随时可以重跑。
 
 ## 数据与备份
 
-- 全部数据都在 `backend/data/`：`backend.db`（SQLite：用户、备份记录、壁纸库等）
-  与 `uploads/`（同步上来的备份文件、头像、投稿壁纸）。
+- 全部数据都在数据目录：`backend.db`（SQLite：用户、备份记录、壁纸库、点赞、
+  收藏、配色、refresh token 等）与 `uploads/`（同步备份文件、头像、投稿壁纸）。
 - 备份就是拷走整个 `data/` 目录；删掉 `backend.db` 即清空全部用户与备份记录
   （JWT 密钥也存在库里，删库后旧 token 全部失效，用户需要重新登录）。
 - 从旧版 `mock-server/data/db.json` 升级：第一次启动时后端会自动把 `db.json`
@@ -85,13 +115,13 @@ python3 scripts/patch.py --base-url https://tab.example.com
 
 ## 安全提醒（请读）
 
-这个后端是按"自己一个人用"写的，没有做多租户隔离与限流：
-
-- **不要直接把它暴露在公网裸奔。** 推荐做法：只监听 `127.0.0.1`，前面挂
-  Caddy/nginx 反代；或者在防火墙上只放行你自己的 IP。
-- 注册接口是开放的，任何人拿到地址都能注册账号；公网部署时请结合防火墙
-  IP 白名单使用。
-- 密码是客户端先 MD5 再传（扩展原有行为，改不了），服务端按收到的 MD5
-  原样存取；不要拿常用密码注册，本地自己用即可。
+- **不要把它裸奔在公网。** 推荐：只监听 `127.0.0.1` + Caddy/nginx 反代，
+  或在防火墙上只放行你自己的 IP。当前是多用户隔离实现，但仍是单机私有服务。
+- 注册接口是开放的（Web 端账号+密码、扩展端固定验证码 `123456`）；
+  公网部署请结合反向代理 Basic Auth、Cloudflare Access 或防火墙白名单。
+- 密码：客户端仍先 MD5 再传（扩展原行为），服务端在收到后再做 **scrypt**
+  加盐哈希落库；数据库泄露不会直接暴露客户端摘要。旧库里的老记录会在
+  成功登录时自动升级为 scrypt。
+- 登录、注册、发码接口有基础限流（每分钟 30–60 次/IP）。
 - JWT 密钥默认存在 SQLite 里；部署后建议用环境变量 `JWT_SECRET` 固定一个
   随机长串，换密钥会使所有已登录 token 失效。

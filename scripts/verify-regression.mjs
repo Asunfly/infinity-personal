@@ -30,14 +30,15 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 
 const CHROME = process.env.CHROME || "/opt/meta-chromium/chrome";
 const [extDir, profileDir, portStr] = process.argv.slice(2);
 const port = parseInt(portStr, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJson(url) { const r = await fetch(url); return r.json(); }
-const ACCESS_LOG = new URL("../backend/data/access.log", import.meta.url).pathname;
-const BACKEND_DB = new URL("../backend/data/backend.db", import.meta.url).pathname;
+const ACCESS_LOG = fileURLToPath(new URL("../backend/data/access.log", import.meta.url));
+const BACKEND_DB = fileURLToPath(new URL("../backend/data/backend.db", import.meta.url));
 const countSyncInLog = () => {
   try { return fs.readFileSync(ACCESS_LOG, "utf8").split("\n").filter((l) => l.includes("/v2/sync/")).length; }
   catch (e) { return -1; }
@@ -59,7 +60,9 @@ const countBackupOkInLog = () => {
 };
 
 const policyFile = "/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt";
-const policySha = createHash("sha256").update(fs.readFileSync(policyFile)).digest("hex");
+const policySha = fs.existsSync(policyFile)
+  ? createHash("sha256").update(fs.readFileSync(policyFile)).digest("hex")
+  : null;
 const EMAIL = `reg${Date.now()}@example.com`;
 const PASSWORD = "Test1234";
 const results = [];
@@ -75,8 +78,10 @@ function launch() {
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
     `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}`,
     `--window-size=${WIN_W},900`, `--load-extension=${extDir}`,
-    `--hatch-webgl-allowed-domains-file=${policyFile}`,
-    `--hatch-webgl-allowed-domains-sha256=${policySha}`,
+    ...(policySha ? [
+      `--hatch-webgl-allowed-domains-file=${policyFile}`,
+      `--hatch-webgl-allowed-domains-sha256=${policySha}`,
+    ] : []),
     "--ignore-certificate-errors",
   ];
   const env = { ...process.env };

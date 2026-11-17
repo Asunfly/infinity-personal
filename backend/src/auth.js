@@ -64,6 +64,44 @@ function verifyUploadToken(token) {
   } catch (e) { return null; }
 }
 
+/* ---- password storage -------------------------------------------------
+ * The clients send MD5(password) as the password value (the extension has
+ * always done that; the web registration page matches it). We store a
+ * scrypt hash of that value, so a database leak does not expose the
+ * client-side digest directly. Legacy rows written before this change hold
+ * the raw client value; a successful login transparently upgrades them.
+ */
+const SCRYPT_N = 16384, SCRYPT_R = 8, SCRYPT_P = 1, SCRYPT_KEYLEN = 32;
+function hashPassword(value) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(String(value), salt, SCRYPT_KEYLEN,
+    { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P }).toString("hex");
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${hash}`;
+}
+function verifyPassword(stored, provided) {
+  try {
+    if (!stored) return { ok: false, rehash: null };
+    if (String(stored).startsWith("scrypt$")) {
+      const parts = String(stored).split("$");
+      if (parts.length !== 6) return { ok: false, rehash: null };
+      const [, n, r, p, salt, hash] = parts;
+      const expected = Buffer.from(hash, "hex");
+      const actual = crypto.scryptSync(String(provided), salt, expected.length,
+        { N: Number(n), r: Number(r), p: Number(p) });
+      if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+        return { ok: false, rehash: null };
+      }
+      return { ok: true, rehash: null };
+    }
+    const a = Buffer.from(String(stored));
+    const b = Buffer.from(String(provided));
+    const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+    return ok ? { ok: true, rehash: hashPassword(provided) } : { ok: false, rehash: null };
+  } catch (e) {
+    return { ok: false, rehash: null };
+  }
+}
+
 /* Signed read tokens for private /files/sync/... backups. The client fetches
  * these URLs without an Authorization header (img/download paths), so the
  * URL itself must carry an HMAC bound to the exact object key. */
@@ -75,4 +113,4 @@ function verifyFileToken(key, token) {
   return !!v && v.prefix === `files/${key}`;
 }
 
-module.exports = { signJwt, verifyJwt, issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken };
+module.exports = { signJwt, verifyJwt, issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken, hashPassword, verifyPassword };

@@ -8,8 +8,9 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 
-const BACKEND_DB = new URL("../backend/data/backend.db", import.meta.url).pathname;
+const BACKEND_DB = fileURLToPath(new URL("../backend/data/backend.db", import.meta.url));
 
 const CHROME = process.env.CHROME || "/opt/meta-chromium/chrome";
 const [extDir, profileDir, portStr] = process.argv.slice(2);
@@ -18,7 +19,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function getJson(url) { const r = await fetch(url); return r.json(); }
 
 const policyFile = "/var/lib/hatch-browser/rootfs-base/usr/share/hatch/chromium/webgl-allowed-domains.txt";
-const policySha = createHash("sha256").update(fs.readFileSync(policyFile)).digest("hex");
+const policySha = fs.existsSync(policyFile)
+  ? createHash("sha256").update(fs.readFileSync(policyFile)).digest("hex")
+  : null;
 const EMAIL = `uitest${Date.now()}@example.com`;
 
 function launch() {
@@ -27,8 +30,10 @@ function launch() {
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
     `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}`,
     "--window-size=1440,900", `--load-extension=${extDir}`,
-    `--hatch-webgl-allowed-domains-file=${policyFile}`,
-    `--hatch-webgl-allowed-domains-sha256=${policySha}`,
+    ...(policySha ? [
+      `--hatch-webgl-allowed-domains-file=${policyFile}`,
+      `--hatch-webgl-allowed-domains-sha256=${policySha}`,
+    ] : []),
     "--ignore-certificate-errors",
   ];
   const env = { ...process.env };

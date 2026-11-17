@@ -1,0 +1,1 @@
+(window.webpackJsonp=window.webpackJsonp||[]).push([[34],{785:function(n,i,t){"use strict";t.r(i),t.d(i,"checkOldLocalData",(function(){return o}));t(9);const o=async()=>["infinity-settings","infinity-searchs","infinity-todos","infinity-notes","infinity-icons"].some(n=>!!localStorage.getItem(n))}}]);
