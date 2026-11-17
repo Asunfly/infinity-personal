@@ -21,7 +21,7 @@ const {
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
   listNotifications, addNotification,
 } = require("./db");
-const { issueTokens, uidFromRefresh, authUid, signUploadToken, verifyUploadToken } = require("./auth");
+const { issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken } = require("./auth");
 const { wallpaperList, ENGINES } = require("./content");
 const { siteCatalog, findSiteByHost } = require("./site-catalog");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
@@ -214,7 +214,14 @@ async function handle(req, res, url, body, raw) {
     return sendJson(res, 404, { code: 404, message: "cdn asset not found" }, req.headers.origin);
   }
   if (method === "GET" && p.startsWith("/files/")) {
-    const buf = readUpload(decodeURIComponent(p.slice("/files/".length)));
+    const rel = decodeURIComponent(p.slice("/files/".length));
+    // Sync backups are private personal data: require the HMAC `sig` query
+    // minted by /v2/sync/download_url for this exact key. Uploaded images
+    // (avatars / note images) remain public for now.
+    if (rel.startsWith("sync/") && !verifyFileToken(rel, q.get("sig") || "")) {
+      return sendJson(res, 403, { code: 403, message: "file signature required" }, req.headers.origin);
+    }
+    const buf = readUpload(rel);
     if (buf) {
       res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
       return res.end(buf);
@@ -248,7 +255,8 @@ async function handle(req, res, url, body, raw) {
 document.getElementById("ok").onclick = function(){ sendBack(); };
 function sendBack(){
   fetch("/v2/mock-oauth-token?channel=${channel}").then(r=>r.json()).then(d=>{
-    const msg = {key:"login", channel:${JSON.stringify(channel)}, user:d.user, token:d.token, refreshToken:d.refreshToken, uid:d.user.uid, secret:d.user.secret, email:d.user.email};
+    const p = d.data || d;
+    const msg = {key:"login", channel:${JSON.stringify(channel)}, user:p.user, token:p.token, refreshToken:p.refreshToken, uid:p.user && p.user.uid, secret:p.user && p.user.secret, email:p.user && p.user.email, mockToken:p.mockToken};
     if (window.opener) window.opener.postMessage(msg, "*");
     window.parent.postMessage(msg, "*");
     document.body.innerHTML = "<h2>已回传登录信息，可以关闭此页</h2>";
@@ -267,7 +275,10 @@ function sendBack(){
       saveUser(u);
     }
     const { token, refreshToken } = issueTokens(u.uid);
-    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+    // Short-lived proof that this login came from our own mock provider page.
+    // /v2/user/login_uid (legacy QQ/WeChat path) requires this token.
+    const mockToken = signUploadToken(`mock-oauth/${email}`, 300);
+    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken, mockToken }), req.headers.origin);
   }
   if (method === "GET" && p === "/oauth/qr") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -309,8 +320,15 @@ function sendBack(){
     return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/login_uid") {
-    const email = body.email || `mock-${body.uid || body.openid || Date.now()}@mock.local`;
-    let u = findUserByEmail(email) || (body.uid && findUserByUid(body.uid));
+    // Legacy QQ/WeChat login path. It must present the short-lived mock
+    // token minted by /v2/mock-oauth-token for the same email; never trust a
+    // raw uid from the request.
+    const email = body.email || "";
+    const vt = verifyUploadToken(body.mockToken);
+    if (!email || !vt || vt.prefix !== `mock-oauth/${email}`) {
+      return sendJson(res, 200, errEnvelope(4004, "third-party login requires a valid provider token"), req.headers.origin);
+    }
+    let u = findUserByEmail(email);
     if (!u) {
       u = createUser({ email, name: body.name || body.nickname || email.split("@")[0] });
     }
@@ -341,7 +359,7 @@ function sendBack(){
     return sendJson(res, 200, envelope({ hash }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/refresh_token") {
-    const rtUid = uidFromRefresh(body.refresh_token);
+    const rtUid = rotateRefreshToken(body.refresh_token);
     if (!rtUid || !findUserByUid(rtUid)) {
       return sendJson(res, 200, errEnvelope(3010, "refresh token invalid"), req.headers.origin);
     }
@@ -367,6 +385,7 @@ function sendBack(){
   if (method === "POST" && modPw) {
     if (me.password !== body.originPassword) return sendJson(res, 200, errEnvelope(4000, "原密码错误"), req.headers.origin);
     me.password = body.newPassword; saveUser(me);
+    revokeRefreshTokens(me.uid);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/forget_password") {
@@ -381,6 +400,7 @@ function sendBack(){
     const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
     if (!u) return sendJson(res, 200, errEnvelope(4003, "账号不存在"), req.headers.origin);
     u.password = password; saveUser(u);
+    revokeRefreshTokens(u.uid);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && (p === "/v2/get_code2" || p === "/v2/get_register_code2")) {
@@ -579,10 +599,13 @@ function sendBack(){
       rec = findBackup(uid, type, id);
     }
     if (!rec) return sendJson(res, 200, errEnvelope(4004, "backup not found"), req.headers.origin);
-    const data = (rec.keys || []).map((k) => ({
-      url: `${B}/files/sync/${uid}/${type}/${rec.ts}/${k}.json?x=1`,
-      fileKey: k,
-    }));
+    const data = (rec.keys || []).map((k) => {
+      const key = `sync/${uid}/${type}/${rec.ts}/${k}.json`;
+      return {
+        url: `${B}/files/${key}?x=1&sig=${signFileToken(key, 3600)}`,
+        fileKey: k,
+      };
+    });
     return sendJson(res, 200, envelope(data), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/recover_basic") {

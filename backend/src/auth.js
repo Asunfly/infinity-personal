@@ -3,7 +3,7 @@
 const crypto = require("crypto");
 const { b64url } = require("./http");
 const { cfg } = require("./config");
-const { getJwtSecret } = require("./db");
+const { getJwtSecret, createRefreshToken, rotateRefreshToken, revokeRefreshTokens } = require("./db");
 
 function signJwt(uid, ttlSec) {
   const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -27,12 +27,10 @@ function verifyJwt(token) {
 }
 function issueTokens(uid) {
   const token = signJwt(uid, cfg.jwtExpiresDays * 24 * 3600);
-  const refreshToken = `rt_${uid}_${crypto.randomBytes(12).toString("hex")}`;
+  // Opaque, hashed-at-rest refresh token. Rotation happens in
+  // /v2/refresh_token; a used/revoked token can never be replayed.
+  const refreshToken = createRefreshToken(uid, cfg.jwtExpiresDays * 24 * 3600);
   return { token, refreshToken };
-}
-function uidFromRefresh(rt) {
-  const m = /^rt_([^_]+)_/.exec(rt || "");
-  return m ? m[1] : null;
 }
 /** Returns the uid from Authorization/i-token Bearer, or null. */
 function authUid(req) {
@@ -66,4 +64,15 @@ function verifyUploadToken(token) {
   } catch (e) { return null; }
 }
 
-module.exports = { signJwt, verifyJwt, issueTokens, uidFromRefresh, authUid, signUploadToken, verifyUploadToken };
+/* Signed read tokens for private /files/sync/... backups. The client fetches
+ * these URLs without an Authorization header (img/download paths), so the
+ * URL itself must carry an HMAC bound to the exact object key. */
+function signFileToken(key, ttlSec) {
+  return signUploadToken(`files/${key}`, ttlSec);
+}
+function verifyFileToken(key, token) {
+  const v = verifyUploadToken(token);
+  return !!v && v.prefix === `files/${key}`;
+}
+
+module.exports = { signJwt, verifyJwt, issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken };

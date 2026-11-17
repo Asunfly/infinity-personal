@@ -23,7 +23,7 @@
 
 ### 2.1 第三方登录 / OAuth
 
-当前实现：客户端只打开 `${apiBaseV2}/login/<provider>`，后端返回**本地 mock 登录页**，点“模拟授权成功”即可登录。没有真实 provider URL、client id、secret 或 scope；mock 页没有 `state`/PKCE，**只适合本机/内网**。生产环境请替换为真实 OAuth 流程，并按需限制 mock 路由只允许 loopback。
+当前实现：客户端只打开 `${apiBaseV2}/login/<provider>`，后端返回**本地 mock 登录页**；该页从 `/v2/mock-oauth-token` 拿到短期 `mockToken` 并回传，旧版 QQ/微信 `login_uid` 必须验证该 token，不能再用任意 uid 直接登录。mock 页没有 `state`/PKCE，**只适合本机/内网**。生产环境请替换为真实 OAuth 流程，并下线 `/v2/mock-oauth-token` 与 mock 登录页。
 
 | Provider | 需要申请/配置 | 建议 scope | 备注 |
 |---|---|---|---|

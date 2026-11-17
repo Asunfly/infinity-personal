@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+/**
+ * Multi-user isolation test for the private backend.
+ * Requires the backend to be running on 127.0.0.1:17841.
+ *
+ * Covers:
+ *  - two independent accounts (register/login)
+ *  - sync backups are per-user (list/download cannot cross users)
+ *  - signed backup file URLs (unsigned access is 403)
+ *  - wallpaper libraries are per-user
+ *  - refresh tokens rotate and cannot be forged/reused
+ *  - user profiles are per-user
+ *
+ * Run: node scripts/test-multiuser.mjs
+ */
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+
+const BASE = process.env.BASE || "http://127.0.0.1:17841";
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const ts = Date.now();
+const A = `multi-a-${ts}@example.com`;
+const B = `multi-b-${ts}@example.com`;
+const PW = crypto.createHash("md5").update("test1234").digest("hex");
+
+async function json(pathname, options = {}) {
+  const r = await fetch(BASE + pathname, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  return r.json();
+}
+async function register(email) {
+  const d = await json("/v2/user/register", {
+    method: "POST",
+    body: JSON.stringify({ email, password: PW, repeatPassword: PW, code: "123456" }),
+  });
+  assert.equal(d.code, 0, JSON.stringify(d));
+  return d.data;
+}
+async function authGet(pathname, token) {
+  return json(pathname, { headers: { Authorization: `Bearer ${token}` } });
+}
+async function authPost(pathname, token, body = {}) {
+  return json(pathname, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+}
+async function makeBackup(user, key, payload) {
+  const tok = await authGet(`/v2/sync/token?type=auto&keys=${key}`, user.token);
+  assert.equal(tok.code, 0, JSON.stringify(tok));
+  const item = tok.data[0];
+  assert.equal(item.key, key, "sync/token must return the short fileKey as key");
+  const fd = new FormData();
+  fd.append("token", item.token);
+  fd.append("key", item.url);
+  fd.append("file", new Blob([JSON.stringify(payload)], { type: "application/json" }), `${key}.json`);
+  const up = await fetch(item.host, { method: "POST", body: fd });
+  assert.equal(up.status, 200, `upload ${key} HTTP ${up.status}`);
+  const done = await authPost("/v2/sync/done", user.token, {
+    type: "auto", websocketkeys: [key], keys: [key], record_time: item.timestamp,
+  });
+  assert.equal(done.code, 0, JSON.stringify(done));
+  return item.timestamp;
+}
+
+const created = [];
+try {
+  // 1) two independent users
+  const ua = await register(A); created.push(ua);
+  const ub = await register(B); created.push(ub);
+  assert.notEqual(ua.user.uid, ub.user.uid);
+  console.log("OK users", ua.user.uid, ub.user.uid);
+
+  // 2) profiles are per-user (get_user_profile intentionally exposes only
+  // name/gender/avatar; registration uses the email local-part as name)
+  const pa = await authGet("/v2/user/get_user_profile", ua.token);
+  const pb = await authGet("/v2/user/get_user_profile", ub.token);
+  assert.equal(pa.data.name, A.split("@")[0]);
+  assert.equal(pb.data.name, B.split("@")[0]);
+  console.log("OK profiles isolated");
+
+  // 3) A uploads a backup; B cannot see or download it
+  const recA = await makeBackup(ua, "note", { list: [{ title: "A only" }] });
+  const listA = await authGet("/v2/sync/list", ua.token);
+  const listB = await authGet("/v2/sync/list", ub.token);
+  assert.equal(listA.meta.auto.length, 1);
+  assert.equal(listB.meta.auto.length, 0);
+  const dlB = await authGet(`/v2/sync/download_url?id=${recA}&type=auto&keys=all`, ub.token);
+  assert.equal(dlB.code, 4004, JSON.stringify(dlB));
+  console.log("OK backup list/download isolated");
+
+  // 4) signed file URL works, unsigned does not
+  const dlA = await authGet(`/v2/sync/download_url?id=${recA}&type=auto&keys=all`, ua.token);
+  assert.equal(dlA.code, 0);
+  const signedUrl = dlA.data[0].url;
+  assert.match(signedUrl, /[?&]sig=/);
+  const signed = await fetch(signedUrl);
+  assert.equal(signed.status, 200);
+  const unsigned = await fetch(signedUrl.split("&sig=")[0]);
+  assert.equal(unsigned.status, 403);
+  console.log("OK signed backup URL (200) / unsigned (403)");
+
+  // 5) wallpaper libraries are per-user
+  const libId = `lib-multi-${ts}`;
+  const mk = await authPost("/v2/create_wallpaper_library", ua.token, {
+    libraryId: libId, libraryName: "A library", wallpapers: [{ url: `${BASE}/assets/wallpapers/wallpaper-1.jpg`, _id: "wp-a" }],
+  });
+  assert.equal(mk.code, 0);
+  const libsB = await authGet("/v2/get_user_wallpaper_library", ub.token);
+  assert.ok(!libsB.data.some((l) => l.libraryId === libId));
+  const itemsB = await authGet(`/v2/get_user_wallpaper_library_items?libraryId=${libId}`, ub.token);
+  assert.deepEqual(itemsB.data, []);
+  await authPost("/v2/remove_wallpaper_library", ub.token, { libraryId: libId });
+  const libsA = await authGet("/v2/get_user_wallpaper_library", ua.token);
+  assert.ok(libsA.data.some((l) => l.libraryId === libId));
+  console.log("OK wallpaper libraries isolated");
+
+  // 6) refresh rotation: works once, reuse/forged rejected
+  const r1 = await json("/v2/refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: ua.refreshToken }) });
+  assert.equal(r1.code, 0, JSON.stringify(r1));
+  const r2 = await json("/v2/refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: ua.refreshToken }) });
+  assert.equal(r2.code, 3010);
+  const forged = await json("/v2/refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: `rt_${ub.user.uid}_deadbeef` }) });
+  assert.equal(forged.code, 3010);
+  console.log("OK refresh rotation / forged token rejected");
+
+  // 7) cross-user delete attempt must not delete A
+  await authPost(`/v2/user/delete/${ua.user.uid}`, ub.token);
+  const stillA = await authGet("/v2/user/get_user_profile", ua.token);
+  assert.equal(stillA.code, 0);
+  console.log("OK cross-user delete rejected");
+
+  console.log("MULTIUSER OK");
+} finally {
+  for (const u of created) {
+    try { await authPost(`/v2/user/delete/${u.user.uid}`, u.token); } catch (e) {}
+    try { fs.rmSync(path.join(ROOT, "backend", "data", "uploads", "sync", u.user.uid), { recursive: true, force: true }); } catch (e) {}
+  }
+}

@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS likes(uid TEXT, wallpaperId TEXT, PRIMARY KEY(uid, wa
 CREATE TABLE IF NOT EXISTS collections(uid TEXT, wallpaperId TEXT, PRIMARY KEY(uid, wallpaperId));
 CREATE TABLE IF NOT EXISTS colors(uid TEXT, id TEXT, data_json TEXT, PRIMARY KEY(uid, id));
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS refresh_tokens(
+  token_hash TEXT PRIMARY KEY, uid TEXT, expires_at INTEGER,
+  revoked INTEGER DEFAULT 0, created_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_refresh_uid ON refresh_tokens(uid);
 CREATE TABLE IF NOT EXISTS captchas(token TEXT PRIMARY KEY, code TEXT, created_at INTEGER, used INTEGER);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, content TEXT, url TEXT, time INTEGER, expand INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS error_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, user_json TEXT, stack TEXT, info_json TEXT, env_json TEXT, created_at INTEGER);
@@ -112,9 +117,37 @@ function saveUser(u) {
 }
 function deleteUser(uid) {
   db.prepare("DELETE FROM users WHERE uid = ?").run(uid);
-  for (const t of ["backups", "libraries", "likes", "collections", "colors"]) {
+  for (const t of ["backups", "libraries", "likes", "collections", "colors", "refresh_tokens"]) {
     db.prepare(`DELETE FROM ${t} WHERE uid = ?`).run(uid);
   }
+}
+
+/* ---------------- refresh tokens (opaque, hashed at rest) ---------------- */
+function hashRefreshToken(token) {
+  return crypto.createHash("sha256").update(String(token || "")).digest("hex");
+}
+function createRefreshToken(uid, ttlSec) {
+  const token = "rt_" + crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+  db.prepare("INSERT INTO refresh_tokens(token_hash, uid, expires_at, revoked, created_at) VALUES(?, ?, ?, 0, ?)")
+    .run(hashRefreshToken(token), uid, now + ttlSec * 1000, now);
+  return token;
+}
+/** Validate and revoke/rotate one refresh token; returns uid or null. */
+function rotateRefreshToken(token) {
+  const h = hashRefreshToken(token);
+  const row = db.prepare("SELECT uid, expires_at, revoked FROM refresh_tokens WHERE token_hash = ?").get(h);
+  if (!row || row.revoked || row.expires_at < Date.now()) return null;
+  db.prepare("UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?").run(h);
+  return row.uid;
+}
+function revokeRefreshTokens(uid) {
+  db.prepare("UPDATE refresh_tokens SET revoked = 1 WHERE uid = ?").run(uid);
+}
+function pruneRefreshTokens() {
+  const now = Date.now();
+  db.prepare("DELETE FROM refresh_tokens WHERE expires_at < ? OR (revoked = 1 AND created_at < ?)")
+    .run(now, now - 7 * 24 * 3600 * 1000);
 }
 
 /* ---------------- backups ---------------- */
@@ -271,11 +304,13 @@ function migrateLegacy() {
   }
 }
 migrateLegacy();
+try { pruneRefreshTokens(); } catch (e) { /* table may be brand new; best effort */ }
 
 module.exports = {
   db, kvGet, kvSet, getJwtSecret,
   publicUser, newUid, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser,
+  createRefreshToken, rotateRefreshToken, revokeRefreshTokens, pruneRefreshTokens,
   addBackup, listBackups, findBackup, pruneBackups,
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,

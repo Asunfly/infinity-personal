@@ -13,7 +13,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "inf-unit-"));
 process.env.DATA_DIR = TMP; // must be set before requiring the backend modules
 process.env.JWT_SECRET = ""; // force the generated-secret path (kv-backed)
 
-const { signJwt, verifyJwt, issueTokens, uidFromRefresh, authUid } = require("../src/auth");
+const { signJwt, verifyJwt, issueTokens, rotateRefreshToken, signFileToken, verifyFileToken, authUid } = require("../src/auth");
 const db = require("../src/db");
 const { sendJson, envelope, errEnvelope, b64url, parseBody } = require("../src/http");
 const { wallpaperList, ENGINES, iconPool } = require("../src/content");
@@ -51,16 +51,18 @@ test("auth: expired token rejected", () => {
 test("auth: malformed tokens rejected", () => {
   for (const bad of ["", "abc", "a.b", "a.b.c.d", null, undefined]) assert.equal(verifyJwt(bad), null);
 });
-test("auth: issueTokens shape", () => {
+test("auth: issueTokens shape and refresh rotation", () => {
   const { token, refreshToken } = issueTokens("uABC");
   assert.equal(verifyJwt(token).uid, "uABC");
-  assert.match(refreshToken, /^rt_uABC_[0-9a-f]{24}$/);
+  assert.match(refreshToken, /^rt_[0-9a-f]{64}$/);
+  assert.equal(rotateRefreshToken(refreshToken), "uABC");
+  assert.equal(rotateRefreshToken(refreshToken), null); // one-time use
+  assert.equal(rotateRefreshToken("rt_uABC_0123456789abcdef01234567"), null); // forged pattern
 });
-test("auth: uidFromRefresh", () => {
-  assert.equal(uidFromRefresh("rt_uABC_0123456789abcdef01234567"), "uABC");
-  assert.equal(uidFromRefresh("garbage"), null);
-  assert.equal(uidFromRefresh(""), null);
-  assert.equal(uidFromRefresh(null), null);
+test("auth: file tokens are bound to the exact key", () => {
+  const t = signFileToken("sync/uABC/auto/123/note.json", 60);
+  assert.equal(verifyFileToken("sync/uABC/auto/123/note.json", t), true);
+  assert.equal(verifyFileToken("sync/other/auto/123/note.json", t), false);
 });
 test("auth: authUid from Authorization and i-token", () => {
   const { token } = issueTokens("u9");

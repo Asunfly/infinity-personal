@@ -94,6 +94,14 @@ bash scripts/regenerate-clean.sh
 
 > 已有 profile 注意：默认站点只在首次安装/新 profile 生效；已有用户的 siteStore 和 `backend/data/uploads/sync/...` 历史备份里可能仍保存旧链接。干净部署建议从空 `backend/data` 开始，或清空扩展站点数据/旧同步节点后重新登录。
 
+## 后端多用户与安全（2026-11-17 起）
+
+- 账号、备份、壁纸库/点赞/收藏/配色均按 `uid` 隔离；`scripts/test-multiuser.mjs` 覆盖双用户互相看不到/下不到备份、跨用户删除被拒、壁纸库隔离、refresh token 伪造/重放被拒。
+- Refresh token 改为**不透明随机串、落库只存 SHA-256、一次性轮换**；旧式 `rt_<uid>_...` 已失效。
+- `/v2/user/login_uid`（QQ/微信旧路径）必须携带 `/v2/mock-oauth-token` 签发的短期 `mockToken`，不能再用任意 uid 直接登录；mock OAuth 页面也已修正为读取响应 `data`。
+- `/files/sync/...` 备份文件必须带 `/v2/sync/download_url` 签发的 `sig`（HMAC，绑定完整 key，1 小时有效）；无签名返回 403。上传的公开图片仍按原路径提供。
+- 仍是私有 demo 级、待成熟的部分：客户端传 MD5 密码、验证码固定 `123456`、OAuth 为本地 mock、无登录/发码限流、SQLite 单机；这些是下一阶段后端成熟化的重点。
+
 ## 还原的办法（诚实版）
 
 这包是 webpack 编译产物，**原始变量名和注释在打包时已经丢了，无法逐字找回**。
