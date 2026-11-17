@@ -24,7 +24,6 @@ import { DatabaseSync } from "node:sqlite";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const BASE = (process.env.BASE_URL || "http://127.0.0.1:17841").replace(/\/+$/, "");
-const LOG = path.join(ROOT, "backend", "data", "access.log");
 const DB = path.join(ROOT, "backend", "data", "backend.db");
 const UPLOADS = path.join(ROOT, "backend", "data", "uploads");
 const PROFILE = "/tmp/infinity-web-test-profile";
@@ -194,31 +193,60 @@ async function main() {
     }, 10000, "store-user session");
     report("register: session stored", true, session.userInfo.uid);
 
-    // 4. initial auto backup (backend ledger + files)
+    // 4. initial auto backup, verified through the public API so the same
+    //    test works against a remote (Docker/LAN) deployment.
+    const authHeaders = { Authorization: `Bearer ${session.token}` };
+    const api = async (p) => {
+      const r = await fetch(`${BASE}${p}`, { headers: authHeaders });
+      return r.json();
+    };
     const backup = await waitFor(async () => {
       try {
-        const db = new DatabaseSync(DB, { readOnly: true });
-        const row = db.prepare("SELECT record_id, keys_json, ts FROM backups WHERE uid = ? AND type = 'auto' ORDER BY ts DESC LIMIT 1").get(session.userInfo.uid);
-        db.close();
-        if (!row) return null;
-        return { id: row.record_id, keys: JSON.parse(row.keys_json || "[]"), ts: row.ts };
+        const list = await api("/v2/sync/list");
+        if (!list || list.code !== 0) return null;
+        const auto = (list.meta && list.meta.auto) || [];
+        if (!auto.length) return null;
+        const rec = auto[0];
+        const dl = await api(`/v2/sync/download_url?id=${encodeURIComponent(rec._id)}&type=auto`);
+        if (!dl || dl.code !== 0 || !Array.isArray(dl.data) || !dl.data.length) return null;
+        return { id: rec._id, files: dl.data };
       } catch (e) { return null; }
-    }, 25000, "auto backup record");
-    report("sync: backup record created", true, `id=${backup.id} keys=${backup.keys.length}`);
-    const missingKeys = SYNC_KEYS.filter((k) => !backup.keys.includes(k));
+    }, 25000, "backup + download URLs");
+    report("sync: backup record created", true, `id=${backup.id} files=${backup.files.length}`);
+    const fileKeys = backup.files.map((f) => f.fileKey).filter(Boolean);
+    const missingKeys = SYNC_KEYS.filter((k) => !fileKeys.includes(k));
     report("sync: all seven keys present", missingKeys.length === 0, missingKeys.join(",") || "ok");
-    let emptyFiles = [];
-    for (const k of backup.keys) {
-      const f = path.join(UPLOADS, "sync", session.userInfo.uid, "auto", String(backup.id), `${k}.json`);
+    const badFiles = [];
+    for (const f of backup.files) {
       try {
-        const st = fs.statSync(f);
-        if (!st.size) emptyFiles.push(k);
-      } catch (e) { emptyFiles.push(k + "(missing)"); }
+        const r = await fetch(f.url);
+        const text = await r.text();
+        if (!r.ok || !text.trim()) { badFiles.push((f.fileKey || "?") + "(empty)"); continue; }
+        JSON.parse(text);
+      } catch (e) { badFiles.push((f.fileKey || "?") + "(fetch/json)"); }
     }
-    report("sync: uploaded files non-empty", emptyFiles.length === 0, emptyFiles.join(",") || "ok");
-    const logText = fs.existsSync(LOG) ? fs.readFileSync(LOG, "utf8") : "";
-    report("sync: /oss-upload 200s", (logText.match(/POST \/oss-upload -> 200/g) || []).length >= 7);
-    report("sync: /v2/sync/done 200", logText.includes("POST /v2/sync/done -> 200"));
+    report("sync: uploaded files retrievable and non-empty", badFiles.length === 0, badFiles.join(",") || "ok");
+
+    // Local-only diagnostics (when BASE points at this checkout).
+    const IS_LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BASE);
+    if (IS_LOCAL) {
+      try {
+        const dbl = new DatabaseSync(DB, { readOnly: true });
+        const row = dbl.prepare("SELECT record_id, keys_json FROM backups WHERE uid = ? AND type = 'auto' ORDER BY ts DESC LIMIT 1").get(session.userInfo.uid);
+        dbl.close();
+        const keys = row ? JSON.parse(row.keys_json || "[]") : [];
+        let localBad = 0;
+        if (row) {
+          for (const k of keys) {
+            const f = path.join(UPLOADS, "sync", session.userInfo.uid, "auto", String(row.record_id), `${k}.json`);
+            try { if (!fs.statSync(f).size) localBad++; } catch (e) { localBad++; }
+          }
+        }
+        report("local: backup ledger/files", !!row && localBad === 0, row ? `keys=${keys.length}, bad=${localBad}` : "no row");
+      } catch (e) {
+        report("local: backup ledger/files", false, e.message);
+      }
+    }
 
     const regExceptions = events.slice(markReg).filter((e) => e.method === "Runtime.exceptionThrown");
     report("register: no console exception", regExceptions.length === 0, String(regExceptions.length));
