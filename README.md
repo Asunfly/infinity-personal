@@ -23,6 +23,8 @@ infinity-pro-tab/
 │   ├── server.js           入口；路由在 src/routes.js
 │   ├── config.json         配置：端口、对外地址、JWT 有效期（环境变量可覆盖）
 │   ├── src/                config / http / db(SQLite) / auth / routes / ratelimit
+│   ├── src/extension-package.js  按 PUBLIC_BASE_URL 生成扩展 zip 并缓存
+│   ├── src/zip.js          零依赖 ZIP 写入器
 │   ├── DEPLOY.md           部署到服务器（Docker / systemd + Caddy HTTPS）
 │   ├── start.sh / stop.sh  启动 / 停止
 │   ├── data/               backend.db（SQLite）、uploads/、access.log
@@ -100,6 +102,40 @@ cd backend && npm run test:web     # 或 node scripts/test-web.mjs
 它会用独立 Chrome for Testing profile 打开 Web 端、注册新账号、检查自动登录和首次备份
 （7 个 key、文件非空、`/oss-upload` 全 200、`/v2/sync/done` 200），并断言 0 console 异常、
 0 失败请求。不会影响你日常使用的 Chrome。
+
+## 下载浏览器扩展（由后端按当前地址生成）
+
+Web 页面左下角有“下载浏览器扩展”入口，也可以直接访问：
+
+```text
+GET /extension/download   下载 zip
+GET /extension/info       查看版本、将连接的后端地址、缓存大小
+```
+
+生成逻辑在 `backend/src/extension-package.js`：
+
+- 以仓库里的 `rebuild/` 为基础（已去官方依赖），只把后端地址替换成
+  `PUBLIC_BASE_URL`，并附一份 `README.txt` 安装说明；
+- 生成结果缓存在 `data/extension-cache/`，缓存键 =
+  `PUBLIC_BASE_URL + rebuild 内容哈希 + 扩展版本`；
+- URL、扩展源码或版本没变时直接返回缓存，**不是每次下载都重建**；
+  换域名/换版本/`git pull` 后第一次下载会自动重建；
+- 同一个后端进程同时提供 Web、API、备份文件和扩展下载，不需要额外容器或构建服务。
+
+安装步骤（zip 里的 README 也有）：
+
+1. 解压到一个固定目录；
+2. 打开 `chrome://extensions`（Edge 为 `edge://extensions`）；
+3. 开启“开发者模式”；
+4. “加载已解压的扩展程序” → 选择解压后的文件夹。
+
+下载的扩展会固定连接下载时服务器上的 `PUBLIC_BASE_URL`；换了后端地址需要重新下载。
+验证：
+
+```bash
+cd backend
+npm run test:extension     # 或 BASE_URL=http://192.168.20.183:17841 node ../scripts/test-extension-download.mjs
+```
 
 ## Docker 部署（本地 Ubuntu）
 

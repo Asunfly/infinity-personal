@@ -90,7 +90,25 @@ WantedBy=multi-user.target
 - Web 端：`http://<服务器地址>:17841/`
 - 注册（账号+密码）：`http://<服务器地址>:17841/user-register/index.html`
   也可以从 Web 端侧栏的“现在注册”进入；注册后自动登录并立即做首次备份。
+- 扩展下载：`http://<服务器地址>:17841/extension/download`（Web 左下角也有入口）
 - 健康检查：`GET /health`；服务信息：`GET /api`
+
+## 下载浏览器扩展
+
+扩展 zip 由**同一个后端进程**生成，不需要额外容器或构建服务：
+
+- `GET /extension/info`：版本、将连接的后端地址、缓存信息；
+- `GET /extension/download`：返回 zip；
+- 以镜像里的 `rebuild/` 为基础，把开发地址替换成 `PUBLIC_BASE_URL`，附 `README.txt`；
+- 缓存目录：`<DATA_DIR>/extension-cache/`，默认在 `./data/extension-cache`；
+- 缓存键 = `PUBLIC_BASE_URL + rebuild 内容哈希 + 扩展版本`。地址/源码/版本不变时
+  直接返回缓存；第一次下载或输入变化时构建一次，之后都是静态文件；
+- 下载的扩展固定连接 `PUBLIC_BASE_URL`，换地址后需要重新下载。
+
+安装：解压 → `chrome://extensions` → 开发者模式 → 加载已解压的扩展程序。
+
+注意：容器镜像里必须包含 `rebuild/`、`web/` 和 `backend/`（本仓库的 Dockerfile 已经包含）。
+运行中的容器不读取宿主机源码；`git pull` 只影响下一次 `docker compose up -d --build`。
 
 ## 让扩展连上它
 

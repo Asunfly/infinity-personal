@@ -23,6 +23,7 @@ const {
 } = require("./db");
 const { issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken, hashPassword, verifyPassword } = require("./auth");
 const { rateLimit } = require("./ratelimit");
+const { ensurePackage, extensionInfo } = require("./extension-package");
 const { wallpaperList, ENGINES } = require("./content");
 const { siteCatalog, findSiteByHost } = require("./site-catalog");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
@@ -136,7 +137,7 @@ const WEB_PREFIXES = [
   "/user-register/", "/user-setting/", "/find-password/",
   "/reset-password/", "/modify-password/",
 ];
-const WEB_ROOT_FILES = new Set(["/serviceworker.js", "/BUILD-INFO.json", "/manifest.json"]);
+const WEB_ROOT_FILES = new Set(["/serviceworker.js", "/BUILD-INFO.json", "/manifest.json", "/private-web.js"]);
 const WEB_CHUNK_RE = /^\/(?:\d+\.[0-9a-f]{12,}|level\.[0-9a-f]{12,})\.js$/;
 function isWebRequest(p) {
   if (p === "/" || p === "/index.html") return true;
@@ -178,6 +179,36 @@ async function handle(req, res, url, body, raw) {
   }
   if (method === "GET" && p === "/health") {
     return sendJson(res, 200, { ok: true, uptime: process.uptime() }, req.headers.origin);
+  }
+  /* Browser-extension package for this deployment (same process, cached). */
+  if ((method === "GET" || method === "HEAD") && p === "/extension/info") {
+    try {
+      return sendJson(res, 200, envelope(extensionInfo()), req.headers.origin);
+    } catch (e) {
+      return sendJson(res, 500, errEnvelope(5000, String(e.message || e)), req.headers.origin);
+    }
+  }
+  if ((method === "GET" || method === "HEAD") && p === "/extension/download") {
+    if (tooMany(req, res, "extension", 30, 60 * 1000)) return;
+    try {
+      const pkg = await ensurePackage();
+      const size = fs.statSync(pkg.file).size;
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${pkg.filename}"`,
+        "Content-Length": size,
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": req.headers.origin || "*",
+        "X-Extension-Base": cfg.base,
+        "X-Extension-Version": pkg.info.version,
+      });
+      if (method === "HEAD") return res.end();
+      fs.createReadStream(pkg.file).pipe(res);
+      return;
+    } catch (e) {
+      console.error("[extension] package error:", e);
+      return sendJson(res, 500, errEnvelope(5000, `extension package failed: ${e.message || e}`), req.headers.origin);
+    }
   }
   /* Web edition: /, /user-register/, chunks, vendor/, images/, locales. */
   if ((method === "GET" || method === "HEAD") && isWebRequest(p)) {

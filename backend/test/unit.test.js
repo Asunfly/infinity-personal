@@ -20,6 +20,7 @@ const { wallpaperList, ENGINES, iconPool } = require("../src/content");
 const { siteCatalog, findSiteByHost } = require("../src/site-catalog");
 const { cfg } = require("../src/config");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("../src/captcha");
+const { createZip, crc32 } = require("../src/zip");
 
 after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
 
@@ -177,6 +178,20 @@ test("db: deleteUser cascades", () => {
   assert.equal(db.findUserByUid(u.uid), null);
   assert.equal(db.listBackups(u.uid, "full").length, 0);
   assert.equal(db.listLiked(u.uid).length, 0);
+});
+
+/* ---------------- zip writer ---------------- */
+test("zip: crc32 and a minimal deflated archive", () => {
+  assert.equal(crc32(Buffer.from("hello")), 0x3610a686);
+  const zip = createZip([
+    { name: "manifest.json", data: JSON.stringify({ version: "1.2.3" }) },
+    { name: "dir/file.txt", data: "hello" },
+  ]);
+  assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  assert.equal(zip.readUInt32LE(zip.length - 22), 0x06054b50);
+  assert.equal(zip.readUInt16LE(zip.length - 22 + 8), 2); // entries
+  assert.ok(zip.includes(Buffer.from("manifest.json")));
+  assert.ok(zip.includes(Buffer.from("dir/file.txt")));
 });
 
 /* ---------------- http helpers ---------------- */
