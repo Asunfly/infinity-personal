@@ -152,6 +152,8 @@ async function main() {
     report("home: title", home.title.includes("Infinity"), home.title);
     report("home: newtab-main rendered", home.tags.includes("newtab-main"));
     report("home: search rendered", home.tags.includes("newtab-search"));
+    const dlEntry = await evalJs(`(() => { const a=document.getElementById('infinity-download-ext'); return a ? {href:a.getAttribute('href')} : null; })()`);
+    report("home: extension download entry", !!(dlEntry && dlEntry.href === "/extension/download"), dlEntry ? dlEntry.href : "missing");
     const homeExceptions = events.slice(markHome).filter((e) => e.method === "Runtime.exceptionThrown").length;
     report("home: no console exception", homeExceptions === 0, String(homeExceptions));
     report("home: no failed request", failed.length === 0, String(failed.length));
