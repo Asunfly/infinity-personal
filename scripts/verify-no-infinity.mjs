@@ -8,11 +8,12 @@
  * backend/src + backend/*.json. Excludes original/, analysis/, scripts/,
  * backend/data (user data), docs and this script.
  *
- * One audited exception: backend/src/wallpaper-upstream.js is the only
- * runtime module allowed to name the official wallpaper catalog/image hosts.
- * It is the deliberate "small opening" for the two Infinity wallpaper
- * libraries; the client never contacts those hosts and every image is
- * proxied through /wallpaper/img/<hash>. All other files must stay clean.
+ * Audited exceptions:
+ * - backend/src/wallpaper-upstream.js may name the official wallpaper
+ *   catalog/image hosts (the deliberate opening for the two wallpaper libraries).
+ * - backend/src/legacy-icon-upstream.js may name the official icon CDNs for
+ *   the one-time import migration cache; clients only call /legacy-icon.
+ * The client never contacts those official hosts; all other files stay clean.
  *
  * Run: node scripts/verify-no-infinity.mjs
  */
@@ -27,6 +28,7 @@ const EXCLUDE_DIRS = new Set(["node_modules", "data", "original", "analysis", "s
 // Only the upstream module and its unit test may name the official hosts.
 const UPSTREAM_ALLOW = new Set([
   "backend/src/wallpaper-upstream.js",
+  "backend/src/legacy-icon-upstream.js",
   "backend/test/unit.test.js",
 ]);
 

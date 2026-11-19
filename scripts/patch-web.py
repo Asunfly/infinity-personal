@@ -43,7 +43,18 @@ REBUILD = os.path.join(PROJECT, "rebuild")
 BACKEND_ASSETS = os.path.join(PROJECT, "backend", "assets")
 LEGACY_NORMALIZER = os.path.join(PROJECT, "scripts", "legacy-url-normalizer.js")
 
-VERSION = "0.0.1"
+def _read_project_version():
+    try:
+        with open(os.path.join(PROJECT, "VERSION"), "r", encoding="utf-8") as f:
+            v = f.read().strip()
+    except OSError:
+        v = "0.0.1"
+    if not re.match(r"^\d+\.\d+\.\d+$", v):
+        raise SystemExit(f"invalid VERSION: {v!r} (want x.y.z)")
+    return v
+
+
+VERSION = _read_project_version()
 BUILD_ID = "1787193695967"
 
 
@@ -565,6 +576,50 @@ def main():
         raise SystemExit(f"ERROR: expected 1 level chunk, found {level_files}")
     level = level_files[0]
     text = _read(level)
+
+    # Fetched cloud icons are selected by clicking the tile. Upstream only
+    # listens to the cropper's on-change event, so clicking a fetched icon
+    # leaves bgType/imgType at their defaults and Add silently emits a color
+    # icon. Remote icons need no crop; local uploads keep the cropper.
+    cloud_old = (
+        'class="img-item-box cloud-img-box '
+        '${"image"===this.value.bgType&&"cloud"===this.imgType&&this.imgIndex===e?"active":""}"\n'
+        '          >'
+    )
+    cloud_new = (
+        'class="img-item-box cloud-img-box '
+        '${"image"===this.value.bgType&&"cloud"===this.imgType&&this.imgIndex===e?"active":""}"\n'
+        '            @click="${()=>this.chooseCloudImg(e)}"\n'
+        '          >'
+    )
+    n_cloud = text.count(cloud_old)
+    if n_cloud:
+        text = text.replace(cloud_old, cloud_new)
+    edit_old = ('this._editImg=()=>{this.cropper.init(this.preViewImgUrl,this.bgColor),'
+                'this.cropper.show()}')
+    edit_new = ('this._editImg=()=>{if(!this.canDelete)return;'
+                'this.cropper.init(this.preViewImgUrl,this.bgColor),this.cropper.show()}')
+    n_edit = text.count(edit_old)
+    if n_edit:
+        text = text.replace(edit_old, edit_new)
+    handle_re = re.compile(
+        r'(this\.handleValue=async\(\)=>\{try\{await this\.saveImage\(\)\})'
+        r'catch\(t\)\{return!!this\.localImagePreViewUrl&&\(t&&t\.message\?'
+        r'([A-Za-z_$][\w$]*)\.message\.error\(t\.message\):'
+        r'\2\.message\.error\(t\|\|"upload error"\),!1\)\}(return!0\})')
+    text, n_handle = handle_re.subn(
+        lambda m: ('%scatch(t){t&&t.message?%s.message.error(t.message):'
+                   '%s.message.error(t||"upload error");return!1}%s'
+                   % (m.group(1), m.group(2), m.group(2), m.group(3))), text)
+    submit_re = re.compile(
+        r'\}catch\(t\)\{if\(this\.subSpin=!1,!this\.localImagePreViewUrl\)return;'
+        r'return void\(t&&t\.message\?([A-Za-z_$][\w$]*)\.message\.error\(t\.message\):'
+        r'\1\.message\.error\(t\|\|"upload error"\)\)\}')
+    text, n_submit = submit_re.subn(
+        lambda m: ('}catch(t){this.subSpin=!1;return void(t&&t.message?%s.message.error(t.message):'
+                   '%s.message.error(t||"upload error"))}' % (m.group(1), m.group(1))), text)
+    print(f"  add icon: cloud select {n_cloud}, cropper guard {n_edit}, "
+          f"handle errors {n_handle}, submit errors {n_submit}")
 
     # The user-share tab has local curated content, not community submissions.
     old_tab = 'text:Object(J.i18n)("share_by_user")'

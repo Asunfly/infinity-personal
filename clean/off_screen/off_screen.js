@@ -124,7 +124,7 @@
     p = !1,
     v = "pro",
     d = "chrome",
-    h = "0.0.1",
+    h = "0.0.2",
     y = "1783058950124",
     g = s || f || l || a || p,
     m = (s || f || l || p) && !a,
@@ -767,7 +767,7 @@
           } = t;
           if ("ext_send" === n) {
             const n = t;
-            return this.execSendTypeCb(n).catch(t => {
+            return this.execSendTypeCb(n).catch((t) => {
               if (console.warn("onMessage", n, t), n.needResponse && n.responseId) {
                 const e = {
                   type: "ext_response",
@@ -785,7 +785,7 @@
               e(null);
             }), !0;
           }
-          if ("ext_response" === n) return this.execResponseTypeCb(t).catch(n => {
+          if ("ext_response" === n) return this.execResponseTypeCb(t).catch((n) => {
             console.warn("onMessage", t, n);
           }).finally(() => {
             e(null);
@@ -800,7 +800,7 @@
         o = setTimeout(() => {
           this.responseListeners.delete(r), e(new Error("response timeout"));
         }, t.responseTimeout || this.responseTimeout);
-      return this.responseListeners.set(r, t => {
+      return this.responseListeners.set(r, (t) => {
         const {
           responseData: i,
           responseSuccess: c
@@ -3457,22 +3457,22 @@
   "use strict";
 
   e.r(n);
-  var r = e(34);
-  r.b.listen({
-    action: r.a.BG_PLAY_AUDIO,
+  var messageBus = e(34);
+  messageBus.b.listen({
+    action: messageBus.a.BG_PLAY_AUDIO,
     from: "background",
     to: "offscreen"
-  }, t => new Audio(t.audioUrl).play()), r.b.listen({
-    action: r.a.BG_GET_LOCAL_STORAGE,
+  }, (message) => new Audio(message.audioUrl).play()), messageBus.b.listen({
+    action: messageBus.a.BG_GET_LOCAL_STORAGE,
     from: "background",
     to: "offscreen"
-  }, t => localStorage.getItem(t.key)), r.b.listen({
-    action: r.a.BG_SET_LOCAL_STORAGE,
+  }, (message) => localStorage.getItem(message.key)), messageBus.b.listen({
+    action: messageBus.a.BG_SET_LOCAL_STORAGE,
     from: "background",
     to: "offscreen"
-  }, t => (localStorage.setItem(t.key, t.valueStr), null)), r.b.listen({
-    action: r.a.BG_REMOVE_LOCAL_STORAGE,
+  }, (message) => (localStorage.setItem(message.key, message.valueStr), null)), messageBus.b.listen({
+    action: messageBus.a.BG_REMOVE_LOCAL_STORAGE,
     from: "background",
     to: "offscreen"
-  }, t => (localStorage.removeItem(t.key), null));
+  }, (message) => (localStorage.removeItem(message.key), null));
 }]);

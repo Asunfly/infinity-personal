@@ -2,13 +2,13 @@
   "use strict";
 
   n.d(e, "t", function () {
-    return i;
+    return isNoWindow;
   }), n.d(e, "j", function () {
     return o;
   }), n.d(e, "q", function () {
-    return s;
+    return isProduction;
   }), n.d(e, "s", function () {
-    return a;
+    return isWebBuild;
   }), n.d(e, "h", function () {
     return c;
   }), n.d(e, "i", function () {
@@ -20,49 +20,49 @@
   }), n.d(e, "r", function () {
     return p;
   }), n.d(e, "e", function () {
-    return f;
+    return edition;
   }), n.d(e, "c", function () {
-    return d;
+    return browserName;
   }), n.d(e, "z", function () {
-    return g;
+    return extensionVersion;
   }), n.d(e, "d", function () {
-    return m;
+    return buildId;
   }), n.d(e, "l", function () {
     return y;
   }), n.d(e, "m", function () {
     return b;
   }), n.d(e, "o", function () {
-    return v;
+    return isMac;
   }), n.d(e, "p", function () {
     return w;
   }), n.d(e, "v", function () {
-    return x;
+    return tutorialCdnHost;
   }), n.d(e, "a", function () {
-    return _;
+    return iconCdnBase;
   }), n.d(e, "y", function () {
-    return T;
+    return apiBaseV2;
   }), n.d(e, "w", function () {
-    return E;
+    return apiBase;
   }), n.d(e, "u", function () {
-    return O;
+    return privacyUrl;
   }), n.d(e, "x", function () {
-    return S;
+    return legacyApiBase;
   }), n.d(e, "B", function () {
-    return I;
+    return siteOrigin;
   }), n.d(e, "A", function () {
-    return A;
+    return weatherApiBase;
   }), n.d(e, "f", function () {
-    return k;
+    return gmailUrl;
   }), n.d(e, "b", function () {
-    return C;
+    return baiduSuggestUrl;
   }), n.d(e, "g", function () {
-    return D;
+    return googleUrl;
   }), n.d(e, "G", function () {
-    return N;
+    return hasAbpExtension;
   }), n.d(e, "F", function () {
-    return P;
+    return formatLocale;
   }), n.d(e, "C", function () {
-    return R;
+    return environment;
   }), n.d(e, "D", function () {
     return B;
   }), n.d(e, "E", function () {
@@ -70,77 +70,77 @@
   });
   var r;
   n(19), n(64);
-  const i = "object" != typeof window,
+  const isNoWindow = "object" != typeof window,
     o = !1,
-    s = !0,
-    a = !1,
+    isProduction = !0,
+    isWebBuild = !1,
     c = !1,
     u = !0,
     l = !1,
     h = !1,
     p = !1,
-    f = "pro",
-    d = "chrome",
-    g = "0.0.1",
-    m = "1783058950124",
+    edition = "pro",
+    browserName = "chrome",
+    extensionVersion = "0.0.2",
+    buildId = "1783058950124",
     y = u || l || h || c || p,
     b = (u || l || h || p) && !c,
-    v = navigator.platform.indexOf("Mac") >= 0,
+    isMac = navigator.platform.indexOf("Mac") >= 0,
     w = !1,
-    x = s ? "" : "",
-    _ = "http://127.0.0.1:17841/cdn/icon/assets",
-    T = s ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
-    E = s ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    O = "about:blank",
-    S = "http://127.0.0.1:17841/inf",
-    I = a ? location.origin : s ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    A = "http://127.0.0.1:17841/weather",
-    k = "https://mail.google.com",
-    C = "https://suggestion.baidu.com",
-    D = "https://google.com",
-    j = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
-    N = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
-  function P(t = "", e = "_") {
+    tutorialCdnHost = isProduction ? "" : "",
+    iconCdnBase = "http://127.0.0.1:17841/cdn/icon/assets",
+    apiBaseV2 = isProduction ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
+    apiBase = isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
+    privacyUrl = "about:blank",
+    legacyApiBase = "http://127.0.0.1:17841/inf",
+    siteOrigin = isWebBuild ? location.origin : isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
+    weatherApiBase = "http://127.0.0.1:17841/weather",
+    gmailUrl = "https://mail.google.com",
+    baiduSuggestUrl = "https://suggestion.baidu.com",
+    googleUrl = "https://google.com",
+    supportedLocales = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
+    hasAbpExtension = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
+  function formatLocale(t = "", e = "_") {
     const n = t.split(e);
     return 2 === n.length ? (n[0] = n[0].toLowerCase(), n[1] = n[1].toUpperCase(), n.join(e)) : t;
   }
-  function L(t) {
-    const e = P(t.replace("_", "-"), "-");
-    return j.includes(e) ? e : "zh" === t || 0 === e.indexOf("zh-") ? "zh-CN" : "en-US";
+  function resolveLocale(t) {
+    const e = formatLocale(t.replace("_", "-"), "-");
+    return supportedLocales.includes(e) ? e : "zh" === t || 0 === e.indexOf("zh-") ? "zh-CN" : "en-US";
   }
-  const R = {
+  const environment = {
     get lang() {
-      return a ? function () {
-        if (!i) {
+      return isWebBuild ? function () {
+        if (!isNoWindow) {
           const t = localStorage.getItem("langCode");
           if (null !== localStorage.getItem("setLangCode") && null !== t) return t;
         }
-        return L(navigator.language || "en-us");
-      }() : L(chrome.i18n.getUILanguage());
+        return resolveLocale(navigator.language || "en-us");
+      }() : resolveLocale(chrome.i18n.getUILanguage());
     },
     get extVersion() {
-      return a ? "web" : chrome.runtime.getManifest().version;
+      return isWebBuild ? "web" : chrome.runtime.getManifest().version;
     },
     get extId() {
-      return a ? "web" : chrome.runtime.id;
+      return isWebBuild ? "web" : chrome.runtime.id;
     },
     get platform() {
-      return a ? "web" : "chrome";
+      return isWebBuild ? "web" : "chrome";
     },
     get supportCookie() {
       return !p && "safari" !== this.runtimePlatform;
     },
     get runtimePlatform() {
-      return N ? "360" : M().broswer;
+      return hasAbpExtension ? "360" : detectBrowser().broswer;
     },
     get platformVersion() {
-      return M().version;
+      return detectBrowser().version;
     },
     get isZh() {
-      return "zh-CN" === R.lang;
+      return "zh-CN" === environment.lang;
     },
     get isEn() {
-      return /^(en|en-GB|en-US)$/.test(R.lang);
+      return /^(en|en-GB|en-US)$/.test(environment.lang);
     },
     get isWindows() {
       return /windows|win32/i.test(navigator.userAgent);
@@ -149,11 +149,11 @@
       return -1 !== navigator.platform.toLowerCase().indexOf("mac");
     },
     get vendor() {
-      let t = d;
-      return "web" === d && (t = M().broswer), t.charAt(0).toUpperCase() + t.slice(1);
+      let t = browserName;
+      return "web" === browserName && (t = detectBrowser().broswer), t.charAt(0).toUpperCase() + t.slice(1);
     }
   };
-  function M() {
+  function detectBrowser() {
     const t = {},
       e = navigator.userAgent.toLowerCase();
     let n;
@@ -186,36 +186,36 @@
   "use strict";
 
   n.d(e, "b", function () {
-    return w;
+    return cancelSingleRequest;
   }), n.d(e, "a", function () {
-    return x;
+    return request;
   });
   n(19), n(7);
-  var r = n(5),
-    i = n.n(r),
-    o = n(107),
-    s = n.n(o),
-    a = n(0),
-    c = n(50),
-    u = n(13);
-  const l = s.a.create({
+  var promiseReexport = n(5),
+    promiseNs = n.n(promiseReexport),
+    axiosModule = n(107),
+    axiosNs = n.n(axiosModule),
+    config = n(0),
+    runtimeContext = n(50),
+    storageModule = n(13);
+  const refreshAxiosClient = axiosNs.a.create({
     timeout: 3e4
   });
-  let h = !1;
-  const p = [],
-    f = () => new i.a(async (t, e) => {
-      if (p.push({
+  let isRefreshingToken = !1;
+  const pendingRefreshWaiters = [],
+    refreshAccessToken = () => new promiseNs.a(async (t, e) => {
+      if (pendingRefreshWaiters.push({
         resolve: t,
         reject: e
-      }), !h) {
-        h = !0;
+      }), !isRefreshingToken) {
+        isRefreshingToken = !0;
         try {
           let t;
-          if (c.a) {
-            const e = a.l && window.updateFromThirtyFiveStatus,
+          if (runtimeContext.a) {
+            const e = config.l && window.updateFromThirtyFiveStatus,
               {
                 data: n
-              } = await u.l.read(e ? "localstorage" : null);
+              } = await storageModule.l.read(e ? "localstorage" : null);
             t = n;
           } else {
             t = (await Promise.all([n.e(0), n.e(1), n.e(2), n.e(6)]).then(n.bind(null, 429))).userStore;
@@ -223,17 +223,17 @@
           const {
             refreshToken: e
           } = t;
-          if (!e) return t.setOutdated(), h = !1, void p.forEach(t => {
+          if (!e) return t.setOutdated(), isRefreshingToken = !1, void pendingRefreshWaiters.forEach((t) => {
             t.reject(new Error("no refreshtoken"));
           });
           const {
             status: r,
             data: i
-          } = await l.post(a.y + "/refresh_token", {
+          } = await refreshAxiosClient.post(config.y + "/refresh_token", {
             refresh_token: e
           }, {
             headers: {
-              "i-lang": a.C.lang
+              "i-lang": config.C.lang
             }
           });
           if (200 === r && 0 === i.code) {
@@ -241,40 +241,40 @@
               token: e,
               refreshToken: n
             } = i.data;
-            t.setToken(i.data), t.setRefreshToken(n), h = !1, p.forEach(t => {
+            t.setToken(i.data), t.setRefreshToken(n), isRefreshingToken = !1, pendingRefreshWaiters.forEach((t) => {
               t.resolve(e);
             });
           } else {
             if (200 !== r || 3010 !== i.code && 3012 !== i.code) throw new Error(null == i ? void 0 : i.message);
-            t.setOutdated(), h = !1, p.forEach(t => {
+            t.setOutdated(), isRefreshingToken = !1, pendingRefreshWaiters.forEach((t) => {
               t.reject(i.message);
             });
           }
         } catch (t) {
-          h = !1, p.forEach(e => {
+          isRefreshingToken = !1, pendingRefreshWaiters.forEach((e) => {
             e.reject(t);
           });
         }
       }
     });
-  var d = n(24);
-  const g = ["params", "data", "_auth"],
-    m = async t => {
+  var utilsModule = n(24);
+  const proxyExcludedKeys = ["params", "data", "_auth"],
+    proxyFetchViaSlave = async (t) => {
       const {
           slave: e
         } = await n.e(9).then(n.bind(null, 161)),
         r = ((t, e = {}) => {
-          const n = Object.keys(e).map(t => `${t}=${encodeURIComponent(e[t])}`);
+          const n = Object.keys(e).map((t) => `${t}=${encodeURIComponent(e[t])}`);
           return n.length ? t.includes("?") ? t + n.join("&") : t + "?" + n.join("&") : t;
         })(t.url, t.params),
         {
           request: i,
           option: o
-        } = (t => {
+        } = ((t) => {
           const e = {},
             n = {};
-          return t.data && !e.body && (e.body = JSON.stringify(t.data)), Object.keys(t).forEach(r => {
-            g.includes(r) || (r.startsWith("_") ? n[r] = t[r] : e[r] = t[r]);
+          return t.data && !e.body && (e.body = JSON.stringify(t.data)), Object.keys(t).forEach((r) => {
+            proxyExcludedKeys.includes(r) || (r.startsWith("_") ? n[r] = t[r] : e[r] = t[r]);
           }), {
             request: e,
             option: n
@@ -286,37 +286,37 @@
         option: o
       });
     },
-    y = s.a.CancelToken,
-    b = s.a.create({
+    axiosCancelToken = axiosNs.a.CancelToken,
+    axiosClient = axiosNs.a.create({
       timeout: 6e4
     });
-  b.interceptors.response.use(null, t => (t.message = i18n("network_error"), i.a.reject(t)));
-  const v = Object.create(null),
-    w = t => {
-      v[t] && v[t]();
+  axiosClient.interceptors.response.use(null, (t) => (t.message = i18n("network_error"), promiseNs.a.reject(t)));
+  const singleRequestCancels = Object.create(null),
+    cancelSingleRequest = (t) => {
+      singleRequestCancels[t] && singleRequestCancels[t]();
     },
-    x = async t => {
+    request = async (t) => {
       if (t._single) {
-        const e = (t => {
+        const e = ((t) => {
           let e;
           return e = !0 === t._single ? t.method + "-" + t.url.split("?")[0] : t._single, e;
         })(t);
-        v[e] && v[e](), t.cancelToken = new y(t => {
-          v[e] = t;
+        singleRequestCancels[e] && singleRequestCancels[e](), t.cancelToken = new axiosCancelToken((t) => {
+          singleRequestCancels[e] = t;
         });
       }
       var e;
-      t._delay && (await (e = t._delay, new i.a(t => {
+      t._delay && (await (e = t._delay, new promiseNs.a((t) => {
         setTimeout(t, e);
       })));
       const r = {};
       if (t._auth) {
         let e = null;
-        if (c.a) {
-          const t = a.l && window.updateFromThirtyFiveStatus,
+        if (runtimeContext.a) {
+          const t = config.l && window.updateFromThirtyFiveStatus,
             {
               data: n
-            } = await u.l.read(t ? "localstorage" : null);
+            } = await storageModule.l.read(t ? "localstorage" : null);
           e = n;
         } else {
           const {
@@ -326,38 +326,38 @@
         }
         if (!e || !e.token) throw new Error("error token");
         {
-          const n = d.a.parseJwt(e.token),
-            i = await d.a.getTimestamp();
+          const n = utilsModule.a.parseJwt(e.token),
+            i = await utilsModule.a.getTimestamp();
           if (t._Authorization) r.Authorization = t._Authorization, r["i-token"] = t._Authorization;else if (Math.floor(i / 1e3) > n.exp - 60) {
-            const t = await f();
+            const t = await refreshAccessToken();
             r.Authorization = "Bearer " + t, r["i-token"] = "Bearer " + t;
           } else r.Authorization = "Bearer " + e.token, r["i-token"] = "Bearer " + e.token;
         }
       }
       let o;
-      if (t.url.includes(a.y) && (r["i-lang"] = a.C.lang, r["i-edition"] = a.e, r["i-version"] = a.C.extVersion), t.headers = Object.assign(Object.assign({}, r), t.headers), o = t._proxy ? await m(t) : await b(t), t._responseAll) return o;
+      if (t.url.includes(config.y) && (r["i-lang"] = config.C.lang, r["i-edition"] = config.e, r["i-version"] = config.C.extVersion), t.headers = Object.assign(Object.assign({}, r), t.headers), o = t._proxy ? await proxyFetchViaSlave(t) : await axiosClient(t), t._responseAll) return o;
       let {
         data: s
       } = o;
       if (!t._Authorization && 3010 === (null == s ? void 0 : s.code)) {
-        const e = await f();
-        t._Authorization = "Bearer " + e, delete t.headers.Authorization, delete t.headers["i-token"], s = await x(t);
+        const e = await refreshAccessToken();
+        t._Authorization = "Bearer " + e, delete t.headers.Authorization, delete t.headers["i-token"], s = await request(t);
       }
       return s;
     };
-  ["get", "delete"].forEach(t => {
-    x[t] = (e, n, r = {}) => x(Object.assign({
+  ["get", "delete"].forEach((t) => {
+    request[t] = (e, n, r = {}) => request(Object.assign({
       url: e,
       params: n,
       method: t
     }, r));
-  }), ["post", "patch", "put"].forEach(t => {
-    x[t] = (e, n, r = {}) => x(Object.assign({
+  }), ["post", "patch", "put"].forEach((t) => {
+    request[t] = (e, n, r = {}) => request(Object.assign({
       url: e,
       data: n,
       method: t
     }, r));
-  }), x.jsonp = (t, e, n = {}) => x(Object.assign({
+  }), request.jsonp = (t, e, n = {}) => request(Object.assign({
     url: t,
     params: e
   }, n));
@@ -445,50 +445,50 @@
   "use strict";
 
   n.d(e, "a", function () {
-    return f;
+    return Store;
   }), n.d(e, "d", function () {
-    return d;
+    return noteStore;
   }), n.d(e, "g", function () {
-    return g;
+    return searchStore;
   }), n.d(e, "h", function () {
-    return m;
+    return settingStore;
   }), n.d(e, "i", function () {
-    return y;
+    return siteStore;
   }), n.d(e, "j", function () {
-    return b;
+    return syncStore;
   }), n.d(e, "k", function () {
-    return v;
+    return todoStore;
   }), n.d(e, "l", function () {
-    return w;
+    return userStore;
   }), n.d(e, "n", function () {
-    return x;
+    return wallpaperStore;
   }), n.d(e, "o", function () {
-    return _;
+    return weatherStore;
   }), n.d(e, "m", function () {
-    return T;
+    return wallpaperAutoDataStore;
   }), n.d(e, "b", function () {
-    return E;
+    return bookmarkStore;
   }), n.d(e, "c", function () {
-    return O;
+    return gmailStore;
   }), n.d(e, "f", function () {
-    return S;
+    return privacyStore;
   }), n.d(e, "e", function () {
-    return I;
+    return notificationStore;
   });
-  var r,
-    i = n(5),
-    o = n.n(i),
-    s = (n(7), n(0)),
-    a = n(50),
-    c = n(23),
-    u = n.n(c),
+  var storeKeys,
+    promiseReexport = n(5),
+    promiseNs = n.n(promiseReexport),
+    config = (n(7), n(0)),
+    runtimeContext = n(50),
+    idbModule = n(23),
+    idbLib = n.n(idbModule),
     l = n(166);
-  async function h(t, e, n, r = !1) {
+  async function writeStorage(t, e, n, r = !1) {
     try {
-      if ("idb" === n) await u.a.setItem(t, e);else if ("localstorage" === n) {
+      if ("idb" === n) await idbLib.a.setItem(t, e);else if ("localstorage" === n) {
         let n = e;
-        r || (n = JSON.stringify(e)), s.l && a.a ? await Object(l.d)(t, n) : localStorage.setItem(t, n);
-      } else "storage.local" === n && (await new o.a((n, r) => chrome.storage.local.set({
+        r || (n = JSON.stringify(e)), config.l && runtimeContext.a ? await Object(l.d)(t, n) : localStorage.setItem(t, n);
+      } else "storage.local" === n && (await new promiseNs.a((n, r) => chrome.storage.local.set({
         [t]: e
       }, () => {
         const t = chrome.runtime.lastError;
@@ -503,9 +503,9 @@
       };
     }
   }
-  async function p(t, e) {
+  async function removeStorage(t, e) {
     try {
-      return "idb" === e ? await u.a.removeItem(t) : "localstorage" === e ? s.l && a.a ? await Object(l.c)(t) : localStorage.removeItem(t) : "storage.local" === e && (await new o.a((e, n) => chrome.storage.local.remove(t, () => {
+      return "idb" === e ? await idbLib.a.removeItem(t) : "localstorage" === e ? config.l && runtimeContext.a ? await Object(l.c)(t) : localStorage.removeItem(t) : "storage.local" === e && (await new promiseNs.a((e, n) => chrome.storage.local.remove(t, () => {
         const t = chrome.runtime.lastError;
         t && n(t), e(null);
       }))), {
@@ -519,8 +519,8 @@
   }
   !function (t) {
     t.storeNote = "store-notes", t.storeSearch = "store-search", t.storeSetting = "store-setting", t.storeSite = "store-site", t.storeSync = "store-sync", t.storeTodo = "store-todo", t.storeUser = "store-user", t.storeWallpaper = "store-wallpaper", t.storeWeather = "store-weather", t.storeBookmarks = "store-bookmarks", t.storeGmail = "store-gmail", t.storePrivacy = "store-privacy", t.storeWallpaperAutoData = "store-wallpaper-auto-data", t.storeNotification = "store-notification";
-  }(r || (r = {}));
-  class f {
+  }(storeKeys || (storeKeys = {}));
+  class Store {
     constructor(t, e, n) {
       this.options = {
         ensureStringValue: !1,
@@ -533,29 +533,29 @@
     static async deleteAllForLogout() {
       const t = Array.from(this.instanceKeyMapper.values());
       let e;
-      return (await o.a.all(t.map(async t => await t.deleteForLogout()))).some(t => !!t.error && (e = t.error, !0)) ? {
+      return (await promiseNs.a.all(t.map(async (t) => await t.deleteForLogout()))).some((t) => !!t.error && (e = t.error, !0)) ? {
         error: e
       } : {
         data: !0
       };
     }
     setInstanceMapper() {
-      f.instanceKeyMapper.set(this.key, this);
+      Store.instanceKeyMapper.set(this.key, this);
     }
     async create(t) {
-      return await h(this.key, t, this.type);
+      return await writeStorage(this.key, t, this.type);
     }
     async read(t) {
       return await async function (t, e, n = !1) {
         try {
           if ("idb" === e) {
             return {
-              data: await u.a.getItem(t)
+              data: await idbLib.a.getItem(t)
             };
           }
           if ("localstorage" === e) {
             let e;
-            return e = s.l && a.a ? await Object(l.a)(t) : localStorage.getItem(t), !n && e ? "undefined" === e ? {
+            return e = config.l && runtimeContext.a ? await Object(l.a)(t) : localStorage.getItem(t), !n && e ? "undefined" === e ? {
               data: void 0
             } : {
               data: JSON.parse(e)
@@ -565,7 +565,7 @@
           }
           if ("storage.local" === e) {
             return {
-              data: await new o.a((e, n) => chrome.storage.local.get(t, r => {
+              data: await new promiseNs.a((e, n) => chrome.storage.local.get(t, (r) => {
                 const i = chrome.runtime.lastError;
                 i && n(i), e(null == r ? void 0 : r[t]);
               }))
@@ -597,7 +597,7 @@
       };
     }
     async delete(t) {
-      return await p(this.key, t || this.type);
+      return await removeStorage(this.key, t || this.type);
     }
     async deleteWithRetain(...t) {
       if (0 === t.length) return {
@@ -614,7 +614,7 @@
       };
       if (e && "object" == typeof e) {
         const n = {};
-        return t.forEach(t => {
+        return t.forEach((t) => {
           n[t] = e[t];
         }), await this.create(n);
       }
@@ -630,53 +630,53 @@
       } : await this.delete();
     }
   }
-  f.instanceKeyMapper = new Map();
-  const d = new f(r.storeNote, "idb"),
-    g = new class extends f {
+  Store.instanceKeyMapper = new Map();
+  const noteStore = new Store(storeKeys.storeNote, "idb"),
+    searchStore = new class extends Store {
       async create(t) {
         return "localstorage" !== this.type && setTimeout(() => {
-          h(this.key, t, "localstorage");
+          writeStorage(this.key, t, "localstorage");
         }, 0), super.create(t);
       }
       async delete() {
         return "localstorage" !== this.type && requestAnimationFrame(() => {
-          p(this.key, "localstorage");
+          removeStorage(this.key, "localstorage");
         }), super.delete();
       }
       async deleteForLogout() {
         return await super.deleteWithRetain("ignoreSuggest");
       }
-    }(r.storeSearch, s.i ? "localstorage" : "idb"),
-    m = new class extends f {
+    }(storeKeys.storeSearch, config.i ? "localstorage" : "idb"),
+    settingStore = new class extends Store {
       async create(t) {
         return "localstorage" !== this.type && setTimeout(() => {
-          h(this.key, t, "localstorage");
+          writeStorage(this.key, t, "localstorage");
         }, 0), super.create(t);
       }
       async delete() {
         return "localstorage" !== this.type && requestAnimationFrame(() => {
-          p(this.key, "localstorage");
+          removeStorage(this.key, "localstorage");
         }), super.delete();
       }
       async deleteForLogout() {
         return await super.deleteWithRetain("permission");
       }
-    }(r.storeSetting, s.i ? "localstorage" : "idb"),
-    y = new class extends f {
+    }(storeKeys.storeSetting, config.i ? "localstorage" : "idb"),
+    siteStore = new class extends Store {
       async create(t) {
         return "localstorage" !== this.type && setTimeout(() => {
-          h(this.key, t, "localstorage");
+          writeStorage(this.key, t, "localstorage");
         }, 0), super.create(t);
       }
       async delete() {
         return "localstorage" !== this.type && requestAnimationFrame(() => {
-          p(this.key, "localstorage");
+          removeStorage(this.key, "localstorage");
         }), super.delete();
       }
-    }(r.storeSite, s.i ? "localstorage" : "idb"),
-    b = new class extends f {
+    }(storeKeys.storeSite, config.i ? "localstorage" : "idb"),
+    syncStore = new class extends Store {
       constructor() {
-        super(...arguments), this.userStore = null, this.sendTabsSync = t => {
+        super(...arguments), this.userStore = null, this.sendTabsSync = (t) => {
           console.warn("SyncStorageManager ~ sync: need inject sendTabsSync", t);
         };
       }
@@ -710,22 +710,22 @@
         });
         return this.sendTabsSync(this.key), s;
       }
-    }(r.storeSync, "idb"),
-    v = new f(r.storeTodo, "idb"),
-    w = new f(r.storeUser, s.i ? "localstorage" : "idb"),
-    x = new f(r.storeWallpaper, "idb"),
-    _ = new f(r.storeWeather, "idb"),
-    T = new f(r.storeWallpaperAutoData, "idb"),
-    E = new f(r.storeBookmarks, "localstorage", {
+    }(storeKeys.storeSync, "idb"),
+    todoStore = new Store(storeKeys.storeTodo, "idb"),
+    userStore = new Store(storeKeys.storeUser, config.i ? "localstorage" : "idb"),
+    wallpaperStore = new Store(storeKeys.storeWallpaper, "idb"),
+    weatherStore = new Store(storeKeys.storeWeather, "idb"),
+    wallpaperAutoDataStore = new Store(storeKeys.storeWallpaperAutoData, "idb"),
+    bookmarkStore = new Store(storeKeys.storeBookmarks, "localstorage", {
       keepWithLogout: !0
     }),
-    O = new f(r.storeGmail, "localstorage", {
+    gmailStore = new Store(storeKeys.storeGmail, "localstorage", {
       keepWithLogout: !0
     }),
-    S = new f(r.storePrivacy, "localstorage", {
+    privacyStore = new Store(storeKeys.storePrivacy, "localstorage", {
       keepWithLogout: !0
     }),
-    I = new f(r.storeNotification, "idb");
+    notificationStore = new Store(storeKeys.storeNotification, "idb");
 }, function (t, e, n) {
   (function (e) {
     var n = function (t) {
@@ -786,139 +786,139 @@
   "use strict";
 
   n.d(e, "h", function () {
-    return r;
+    return weatherApi;
   }), n.d(e, "c", function () {
-    return i;
+    return searchApi;
   }), n.d(e, "g", function () {
-    return S;
+    return wallpaperApiModule;
   }), n.d(e, "a", function () {
-    return o;
+    return iconApi;
   }), n.d(e, "f", function () {
-    return s;
+    return userApi;
   }), n.d(e, "d", function () {
-    return c;
+    return syncApi;
   }), n.d(e, "e", function () {
-    return kt;
+    return uploadFileModule;
   }), n.d(e, "b", function () {
-    return a;
+    return diagnosticsApi;
   });
-  var r = {};
-  n.r(r), n.d(r, "getLocalCity", function () {
-    return h;
-  }), n.d(r, "getForecastWeather", function () {
-    return p;
-  }), n.d(r, "getCityList", function () {
-    return f;
+  var weatherApi = {};
+  n.r(weatherApi), n.d(weatherApi, "getLocalCity", function () {
+    return getLocalCity;
+  }), n.d(weatherApi, "getForecastWeather", function () {
+    return getForecastWeather;
+  }), n.d(weatherApi, "getCityList", function () {
+    return getCityList;
   });
-  var i = {};
-  n.r(i), n.d(i, "getSearchSuggest", function () {
-    return v;
-  }), n.d(i, "getEnginesList", function () {
-    return w;
+  var searchApi = {};
+  n.r(searchApi), n.d(searchApi, "getSearchSuggest", function () {
+    return getSearchSuggest;
+  }), n.d(searchApi, "getEnginesList", function () {
+    return getEnginesList;
   });
-  var o = {};
-  n.r(o), n.d(o, "getIcon", function () {
-    return C;
-  }), n.d(o, "getUrlInfoWithPermission", function () {
-    return N;
-  }), n.d(o, "getUrlIcon", function () {
-    return M;
-  }), n.d(o, "getFetchiconUrls", function () {
-    return B;
-  }), n.d(o, "getLogoList", function () {
-    return U;
+  var iconApi = {};
+  n.r(iconApi), n.d(iconApi, "getIcon", function () {
+    return getIcon;
+  }), n.d(iconApi, "getUrlInfoWithPermission", function () {
+    return getUrlInfoWithPermission;
+  }), n.d(iconApi, "getUrlIcon", function () {
+    return getUrlIcon;
+  }), n.d(iconApi, "getFetchiconUrls", function () {
+    return getFetchiconUrls;
+  }), n.d(iconApi, "getLogoList", function () {
+    return getLogoList;
   });
-  var s = {};
-  n.r(s), n.d(s, "register", function () {
-    return W;
-  }), n.d(s, "login", function () {
-    return z;
-  }), n.d(s, "updateProfile", function () {
-    return q;
-  }), n.d(s, "getUserProfile", function () {
-    return V;
-  }), n.d(s, "uploadAvatar", function () {
-    return $;
-  }), n.d(s, "modifyPassword", function () {
-    return H;
-  }), n.d(s, "forgetPassword", function () {
-    return Y;
-  }), n.d(s, "resetPassword", function () {
-    return G;
-  }), n.d(s, "getEmailCode", function () {
-    return X;
-  }), n.d(s, "getRegisterCode", function () {
-    return K;
-  }), n.d(s, "inspceCode", function () {
-    return Q;
-  }), n.d(s, "checkTokenIsExpired", function () {
-    return J;
-  }), n.d(s, "deleteAccount", function () {
-    return Z;
-  }), n.d(s, "loginWithUid", function () {
-    return tt;
-  }), n.d(s, "v1BasicLogin", function () {
-    return et;
-  }), n.d(s, "getMobileUid", function () {
-    return nt;
-  }), n.d(s, "getMobileloginUrl", function () {
-    return rt;
-  }), n.d(s, "checkMobileloginUrl", function () {
-    return it;
-  }), n.d(s, "sendPhoneCode", function () {
-    return ot;
-  }), n.d(s, "sendEmailCode", function () {
-    return st;
-  }), n.d(s, "bindEmail", function () {
-    return at;
-  }), n.d(s, "bindPhoneNumber", function () {
-    return ct;
-  }), n.d(s, "unbindEmail", function () {
-    return ut;
-  }), n.d(s, "unbindPhoneNumber", function () {
-    return lt;
-  }), n.d(s, "verifyPhoneVCode", function () {
-    return ht;
-  }), n.d(s, "ThirdLoginType", function () {
-    return pt;
-  }), n.d(s, "bindThird", function () {
-    return ft;
-  }), n.d(s, "unbindThird", function () {
-    return dt;
-  }), n.d(s, "getAreaCodeList", function () {
-    return gt;
-  }), n.d(s, "verifyPassword", function () {
-    return mt;
-  }), n.d(s, "geVerifyTokenImg", function () {
-    return yt;
+  var userApi = {};
+  n.r(userApi), n.d(userApi, "register", function () {
+    return register;
+  }), n.d(userApi, "login", function () {
+    return login;
+  }), n.d(userApi, "updateProfile", function () {
+    return updateProfile;
+  }), n.d(userApi, "getUserProfile", function () {
+    return getUserProfile;
+  }), n.d(userApi, "uploadAvatar", function () {
+    return uploadAvatar;
+  }), n.d(userApi, "modifyPassword", function () {
+    return modifyPassword;
+  }), n.d(userApi, "forgetPassword", function () {
+    return forgetPassword;
+  }), n.d(userApi, "resetPassword", function () {
+    return resetPassword;
+  }), n.d(userApi, "getEmailCode", function () {
+    return getEmailCode;
+  }), n.d(userApi, "getRegisterCode", function () {
+    return getRegisterCode;
+  }), n.d(userApi, "inspceCode", function () {
+    return inspceCode;
+  }), n.d(userApi, "checkTokenIsExpired", function () {
+    return checkTokenIsExpired;
+  }), n.d(userApi, "deleteAccount", function () {
+    return deleteAccount;
+  }), n.d(userApi, "loginWithUid", function () {
+    return loginWithUid;
+  }), n.d(userApi, "v1BasicLogin", function () {
+    return v1BasicLogin;
+  }), n.d(userApi, "getMobileUid", function () {
+    return getMobileUid;
+  }), n.d(userApi, "getMobileloginUrl", function () {
+    return getMobileloginUrl;
+  }), n.d(userApi, "checkMobileloginUrl", function () {
+    return checkMobileloginUrl;
+  }), n.d(userApi, "sendPhoneCode", function () {
+    return sendPhoneCode;
+  }), n.d(userApi, "sendEmailCode", function () {
+    return sendEmailCode;
+  }), n.d(userApi, "bindEmail", function () {
+    return bindEmail;
+  }), n.d(userApi, "bindPhoneNumber", function () {
+    return bindPhoneNumber;
+  }), n.d(userApi, "unbindEmail", function () {
+    return unbindEmail;
+  }), n.d(userApi, "unbindPhoneNumber", function () {
+    return unbindPhoneNumber;
+  }), n.d(userApi, "verifyPhoneVCode", function () {
+    return verifyPhoneVCode;
+  }), n.d(userApi, "ThirdLoginType", function () {
+    return ThirdLoginType;
+  }), n.d(userApi, "bindThird", function () {
+    return bindThird;
+  }), n.d(userApi, "unbindThird", function () {
+    return unbindThird;
+  }), n.d(userApi, "getAreaCodeList", function () {
+    return getAreaCodeList;
+  }), n.d(userApi, "verifyPassword", function () {
+    return verifyPassword;
+  }), n.d(userApi, "geVerifyTokenImg", function () {
+    return geVerifyTokenImg;
   });
-  var a = {};
-  n.r(a), n.d(a, "getRepairConcat", function () {
-    return bt;
-  }), n.d(a, "postErrorCollect", function () {
-    return vt;
-  }), n.d(a, "sendLog", function () {
-    return wt;
+  var diagnosticsApi = {};
+  n.r(diagnosticsApi), n.d(diagnosticsApi, "getRepairConcat", function () {
+    return getRepairConcat;
+  }), n.d(diagnosticsApi, "postErrorCollect", function () {
+    return postErrorCollect;
+  }), n.d(diagnosticsApi, "sendLog", function () {
+    return sendLog;
   });
-  var c = {};
-  n.r(c), n.d(c, "getSyncList", function () {
-    return Et;
-  }), n.d(c, "getSyncDetail", function () {
-    return Ot;
-  }), n.d(c, "autoBackup", function () {
-    return St;
-  }), n.d(c, "manualBackup", function () {
-    return It;
-  }), n.d(c, "getV2DataFromV1", function () {
-    return At;
+  var syncApi = {};
+  n.r(syncApi), n.d(syncApi, "getSyncList", function () {
+    return getSyncList;
+  }), n.d(syncApi, "getSyncDetail", function () {
+    return getSyncDetail;
+  }), n.d(syncApi, "autoBackup", function () {
+    return autoBackup;
+  }), n.d(syncApi, "manualBackup", function () {
+    return manualBackup;
+  }), n.d(syncApi, "getV2DataFromV1", function () {
+    return getV2DataFromV1;
   });
   n(7);
-  var u = n(0),
-    l = n(3);
-  const h = async () => {
+  var config = n(0),
+    httpClient = n(3);
+  const getLocalCity = async () => {
       try {
-        const t = await l.a.get(u.A + "/city/locate", {
-          lang: u.C.lang
+        const t = await httpClient.a.get(config.A + "/city/locate", {
+          lang: config.C.lang
         }, {
           timeout: 1e4
         });
@@ -931,11 +931,11 @@
         };
       }
     },
-    p = async t => {
+    getForecastWeather = async (t) => {
       try {
         return {
-          data: (await l.a.get(u.A + "/forecast", {
-            lang: u.C.lang,
+          data: (await httpClient.a.get(config.A + "/forecast", {
+            lang: config.C.lang,
             cid: t
           }, {
             timeout: 1e4
@@ -947,11 +947,11 @@
         };
       }
     },
-    f = async t => {
+    getCityList = async (t) => {
       try {
         return {
-          data: await l.a.get(u.A + "/city/list", {
-            lang: u.C.lang,
+          data: await httpClient.a.get(config.A + "/city/list", {
+            lang: config.C.lang,
             searchkey: t
           }, {
             timeout: 1e4
@@ -964,41 +964,41 @@
       }
     };
   n(19);
-  var d = n(24),
-    g = n(82),
-    m = n.n(g),
-    y = n(306),
-    b = n.n(y);
-  const v = async t => u.C.isZh ? u.h || u.s ? _(t) : E(t) : u.h || u.s ? T(t) : O(t),
-    w = async t => {
-      let e = u.q ? 6e5 : 6e4;
+  var utilsModule = n(24),
+    md5Module = n(82),
+    getMd5 = n.n(md5Module),
+    jsonpAdapterModule = n(306),
+    jsonpAdapterNs = n.n(jsonpAdapterModule);
+  const getSearchSuggest = async (t) => config.C.isZh ? config.h || config.s ? getBaiduSuggestJsonp(t) : getBaiduSuggestGet(t) : config.h || config.s ? getGoogleSuggestJsonp(t) : getGoogleSuggestGet(t),
+    getEnginesList = async (t) => {
+      let e = config.q ? 6e5 : 6e4;
       t || (e = 0);
       try {
-        if (!d.a.requestFirefoxThrottle("/search/list-tn", e, !0)) return {
+        if (!utilsModule.a.requestFirefoxThrottle("/search/list-tn", e, !0)) return {
           error: "request throttle error"
         };
-        const n = await l.a.get(u.y + "/search/list-tn", {
-          lang: u.C.lang,
-          platform: u.C.platform,
-          platformVersion: u.C.platformVersion,
-          edition: u.e,
-          maybe360: u.G,
+        const n = await httpClient.a.get(config.y + "/search/list-tn", {
+          lang: config.C.lang,
+          platform: config.C.platform,
+          platformVersion: config.C.platformVersion,
+          edition: config.e,
+          maybe360: config.G,
           version: t || "" + Date.now()
         });
         if (0 === n.code) {
-          const t = n.data.map(t => {
+          const t = n.data.map((t) => {
             const e = {};
             return e.name = t.name, e.uuid = t.seId, e.logo = t.logo, e.desc = t.desc, e.types = t.types, e.hide = t.hide, e.searchParams = t.searchParams, e;
           });
-          return d.a.requestFirefoxThrottle("/search/list-tn", !0, !0), {
+          return utilsModule.a.requestFirefoxThrottle("/search/list-tn", !0, !0), {
             data: {
               list: t,
-              hash: m()(JSON.stringify(t)),
+              hash: getMd5()(JSON.stringify(t)),
               meta: n.meta
             }
           };
         }
-        if (2005 === n.code) return d.a.requestFirefoxThrottle("/search/list-tn", !0, !0), {
+        if (2005 === n.code) return utilsModule.a.requestFirefoxThrottle("/search/list-tn", !0, !0), {
           error: n
         };
         throw n;
@@ -1008,18 +1008,18 @@
         };
       }
     },
-    x = d.a.getLastReqValue(l.a.jsonp),
-    _ = async t => {
+    jsonpGet = utilsModule.a.getLastReqValue(httpClient.a.jsonp),
+    getBaiduSuggestJsonp = async (t) => {
       var e;
       try {
-        const n = await x(u.b + "/su?ie=utf-8&p=3", {
+        const n = await jsonpGet(config.b + "/su?ie=utf-8&p=3", {
           wd: t
         }, {
-          adapter: b.a,
+          adapter: jsonpAdapterNs.a,
           callbackParamName: "cb"
         });
         return {
-          data: (null === (e = null == n ? void 0 : n.s) || void 0 === e ? void 0 : e.map(t => ({
+          data: (null === (e = null == n ? void 0 : n.s) || void 0 === e ? void 0 : e.map((t) => ({
             text: t
           }))) || []
         };
@@ -1029,17 +1029,17 @@
         };
       }
     },
-    T = async t => {
+    getGoogleSuggestJsonp = async (t) => {
       var e;
       try {
-        const n = await x(u.g + "/complete/search?client=chrome", {
+        const n = await jsonpGet(config.g + "/complete/search?client=chrome", {
           q: t
         }, {
-          adapter: b.a,
+          adapter: jsonpAdapterNs.a,
           callbackParamName: "jsonp"
         });
         return {
-          data: (null == n ? void 0 : n.length) && (null === (e = n[1]) || void 0 === e ? void 0 : e.length) ? n[1].map(t => ({
+          data: (null == n ? void 0 : n.length) && (null === (e = n[1]) || void 0 === e ? void 0 : e.length) ? n[1].map((t) => ({
             text: t
           })) : []
         };
@@ -1049,9 +1049,9 @@
         };
       }
     },
-    E = async t => {
+    getBaiduSuggestGet = async (t) => {
       try {
-        const e = await l.a.get(u.b + "/su?p=3&ie=UTF-8&cb=", {
+        const e = await httpClient.a.get(config.b + "/su?p=3&ie=UTF-8&cb=", {
             wd: t
           }, {
             _single: !0,
@@ -1060,7 +1060,7 @@
           n = /s:(\[[\w\W]*\])/.exec(e),
           r = JSON.parse(n[1]);
         return {
-          data: r.map(t => ({
+          data: r.map((t) => ({
             text: t
           }))
         };
@@ -1070,9 +1070,9 @@
         };
       }
     },
-    O = async t => {
+    getGoogleSuggestGet = async (t) => {
       try {
-        const e = await l.a.get(u.g + "/complete/search?client=chrome", {
+        const e = await httpClient.a.get(config.g + "/complete/search?client=chrome", {
           q: t
         }, {
           _single: !0,
@@ -1089,30 +1089,30 @@
         };
       }
     };
-  var S = n(165),
-    I = n(5),
-    A = n.n(I);
+  var wallpaperApiModule = n(165),
+    promiseModule = n(5),
+    promiseNs = n.n(promiseModule);
   n(64);
-  const k = u.C.lang,
-    C = async ({
+  const currentLang = config.C.lang,
+    getIcon = async ({
       page: t = 0,
       type: e,
       keyword: n,
       source: r
     } = {}) => {
       try {
-        const i = await l.a.get(u.w + "/get-icons", {
-          lang: k,
+        const i = await httpClient.a.get(config.w + "/get-icons", {
+          lang: currentLang,
           page: t,
           type: e,
           source: r,
           keyword: n,
-          version: u.l ? u.z : ""
+          version: config.l ? config.z : ""
         }, {
           _single: !0,
           _delay: 200
         });
-        if (i.success) return i.icons.forEach(t => {
+        if (i.success) return i.icons.forEach((t) => {
           if ("infinity" === t.source) switch ("infinity://wallpaper" === t.url && (t.name = "wallpaper_library"), t.url) {
             case "infinity://wallpaper":
             case "infinity://weather":
@@ -1124,7 +1124,7 @@
               t.name = i18n(t.name), t.description = i18n(t.description);
               break;
             case "infinity://extension":
-              t.name = i18n(t.name), t.description = i18n(t.description, u.C.vendor);
+              t.name = i18n(t.name), t.description = i18n(t.description, config.C.vendor);
           }
           t._footer = t.description || i18n("no_description");
         }), {
@@ -1137,9 +1137,9 @@
         };
       }
     },
-    D = async t => {
+    getUrlTitle = async (t) => {
       try {
-        const e = await l.a.get(u.y + "/icon/title", {
+        const e = await httpClient.a.get(config.y + "/icon/title", {
           url: t
         }, {
           _single: !0,
@@ -1158,14 +1158,14 @@
         };
       }
     },
-    j = /<title[^>]*>\s*(.*)\s*<\/title>/,
-    N = t => window.__INFINITY__.hasAllUrlPermission ? new A.a(async e => {
+    titleRegex = /<title[^>]*>\s*(.*)\s*<\/title>/,
+    getUrlInfoWithPermission = (t) => window.__INFINITY__.hasAllUrlPermission ? new promiseNs.a(async (e) => {
       let n = 0;
-      D(t).then(t => {
+      getUrlTitle(t).then((t) => {
         n += 1, t.error && 2 !== n || e(t);
-      }), (async t => {
+      }), (async (t) => {
         try {
-          const e = await l.a.get(t, {}, {
+          const e = await httpClient.a.get(t, {}, {
               _single: "getUrlInfoFromFE",
               timeout: 3e3,
               responseType: "text",
@@ -1176,7 +1176,7 @@
             const t = n.indexOf("<title");
             if (t > 0) {
               const e = n.slice(t, t + 200),
-                r = j.exec(e),
+                r = titleRegex.exec(e),
                 i = null == r ? void 0 : r[1];
               if (i) return {
                 data: {
@@ -1193,28 +1193,28 @@
             error: t
           };
         }
-      })(t).then(t => {
+      })(t).then((t) => {
         n += 1, t.error && 2 !== n || e(t);
       });
-    }) : new A.a(async e => {
-      e(await D(t));
+    }) : new promiseNs.a(async (e) => {
+      e(await getUrlTitle(t));
     }),
-    P = (t, e) => {
+    orderByReference = (t, e) => {
       if (0 === e.length) return e;
       const n = new Map(),
         r = [];
       return t.forEach((t, e) => {
         n.set(t, e);
-      }), e.forEach(t => {
+      }), e.forEach((t) => {
         const e = n.get(t);
         r[e] = t;
-      }), r.filter(t => !!t);
+      }), r.filter((t) => !!t);
     },
-    L = t => new A.a(e => {
+    rankIconUrlsBySize = (t) => new promiseNs.a((e) => {
       const n = () => {
-          const e = P(t, o),
-            n = P(t, s),
-            r = P(t, a);
+          const e = orderByReference(t, o),
+            n = orderByReference(t, s),
+            r = orderByReference(t, a);
           return e.concat(n, r);
         },
         r = t.length;
@@ -1222,7 +1222,7 @@
       const o = [],
         s = [],
         a = [];
-      t.forEach(t => {
+      t.forEach((t) => {
         const c = new Image();
         c.onload = function () {
           i += 1;
@@ -1240,14 +1240,14 @@
         e(n());
       }, 3e3);
     }),
-    R = /\.(ico|png|jpg|jpeg|svg|webp)$/,
-    M = async t => {
+    iconFileRegex = /\.(ico|png|jpg|jpeg|svg|webp)$/,
+    getUrlIcon = async (t) => {
       var e;
       try {
         if (t.startsWith("infinity://")) return {
           data: []
         };
-        const n = await l.a.get(t, {}, {
+        const n = await httpClient.a.get(t, {}, {
             _single: "getUrlIcon",
             _delay: 100,
             timeout: 3e3,
@@ -1262,7 +1262,7 @@
             return e.replace(/<link [^>]*href=['"]([^'"]+)[^>]*/gi, (t, e) => {
               n.push(e);
             }), n.reduce((e, n) => {
-              if (n && R.test(n)) {
+              if (n && iconFileRegex.test(n)) {
                 const r = new URL(n, t);
                 e.push(r.href);
               }
@@ -1275,7 +1275,7 @@
               return e.replace(/<img [^>]*src=['"]([^'"]+)[^>]*/gi, (t, e) => {
                 n.push(e);
               }), n.reduce((e, n) => {
-                if (n && R.test(n)) {
+                if (n && iconFileRegex.test(n)) {
                   const r = new URL(n, t);
                   e.push(r.href);
                 }
@@ -1285,7 +1285,7 @@
             o = o.concat(t);
           }
           o.length > 4 && (o.length = 4);
-          let s = await L(o);
+          let s = await rankIconUrlsBySize(o);
           return s = Array.from(new Set(s)), s.length > 2 && (s.length = 2), {
             data: s
           };
@@ -1299,18 +1299,18 @@
         };
       }
     },
-    B = async t => {
+    getFetchiconUrls = async (t) => {
       try {
         const {
             host: e
           } = new URL(t),
-          n = await l.a.get(u.y + "/icon/get_icon_urls", {
+          n = await httpClient.a.get(config.y + "/icon/get_icon_urls", {
             host: e
           });
         return 0 !== n.code ? {
           error: n
         } : {
-          data: n.data.map(t => t.url)
+          data: n.data.map((t) => t.url)
         };
       } catch (t) {
         return {
@@ -1318,7 +1318,7 @@
         };
       }
     },
-    U = async t => {
+    getLogoList = async (t) => {
       try {
         const {
           host: e
@@ -1326,7 +1326,7 @@
         if (!e.includes(".")) return {
           data: []
         };
-        const n = await l.a.get(u.y + "/icon/get_logo_list", {
+        const n = await httpClient.a.get(config.y + "/icon/get_logo_list", {
           host: e,
           limit: 2
         }, {
@@ -1336,7 +1336,7 @@
         return 0 !== n.code ? {
           error: n
         } : {
-          data: n.data.map(t => t.src)
+          data: n.data.map((t) => t.src)
         };
       } catch (t) {
         return {
@@ -1345,8 +1345,8 @@
       }
     };
   n(248);
-  var F = n(13);
-  const W = async ({
+  var storageModule = n(13);
+  const register = async ({
       email: t,
       password: e,
       repeatPassword: n,
@@ -1354,17 +1354,17 @@
     }) => {
       const i = {
         email: t.trim(),
-        password: m()(e),
-        repeatPassword: m()(n),
+        password: getMd5()(e),
+        repeatPassword: getMd5()(n),
         code: r.trim()
       };
       try {
-        return await l.a.post(u.y + "/user/register", i);
+        return await httpClient.a.post(config.y + "/user/register", i);
       } catch (t) {
         return t;
       }
     },
-    z = async ({
+    login = async ({
       email: t,
       password: e,
       phone_number: n
@@ -1372,30 +1372,30 @@
       const r = {
         email: t ? t.trim() : void 0,
         phone_number: n ? n.trim() : void 0,
-        password: m()(e)
+        password: getMd5()(e)
       };
       try {
-        return await l.a.post(u.y + "/user/login", r);
+        return await httpClient.a.post(config.y + "/user/login", r);
       } catch (t) {
         return t;
       }
     };
-  async function q(t) {
+  async function updateProfile(t) {
     const {
         data: e
-      } = await F.l.read(),
+      } = await storageModule.l.read(),
       n = e.userInfo.uid;
     try {
-      return await l.a.post(u.y + "/user/update_profile/" + n, t, {
+      return await httpClient.a.post(config.y + "/user/update_profile/" + n, t, {
         _auth: !0
       });
     } catch (t) {
       throw new Error(t.message);
     }
   }
-  async function V() {
+  async function getUserProfile() {
     try {
-      return await l.a.get(u.y + "/user/get_user_profile", {}, {
+      return await httpClient.a.get(config.y + "/user/get_user_profile", {}, {
         _auth: !0,
         _proxy: !0
       });
@@ -1403,11 +1403,11 @@
       return t;
     }
   }
-  async function $(t) {
+  async function uploadAvatar(t) {
     const e = new FormData();
     e.append("file", t);
     try {
-      const t = await l.a.post(u.y + "/upload/avatar", e, {
+      const t = await httpClient.a.post(config.y + "/upload/avatar", e, {
         _auth: !0,
         headers: {
           "Content-Type": "multipart/form-data"
@@ -1419,33 +1419,33 @@
       throw new Error(t);
     }
   }
-  async function H({
+  async function modifyPassword({
     originPassword: t,
     newPassword: e
   }) {
     const {
         data: n
-      } = await F.l.read(),
+      } = await storageModule.l.read(),
       r = n.userInfo.uid,
       {
         token: i
       } = n;
     if (!i) throw new Error(i18n("unknown_mistake"));
     const o = {
-      originPassword: m()(t),
-      newPassword: m()(e)
+      originPassword: getMd5()(t),
+      newPassword: getMd5()(e)
     };
     try {
-      return await l.a.post(u.y + "/user/modify_password/" + r, o, {
+      return await httpClient.a.post(config.y + "/user/modify_password/" + r, o, {
         _auth: !0
       });
     } catch (t) {
       return t;
     }
   }
-  async function Y(t) {
+  async function forgetPassword(t) {
     try {
-      const e = await l.a.post(u.y + "/user/forget_password", t);
+      const e = await httpClient.a.post(config.y + "/user/forget_password", t);
       return 0 === e.code ? {
         data: e.data
       } : {
@@ -1457,7 +1457,7 @@
       };
     }
   }
-  async function G({
+  async function resetPassword({
     password: t,
     repeatPassword: e,
     email: n,
@@ -1465,21 +1465,21 @@
     phone_number: i
   }) {
     const o = {
-      password: m()(t),
-      repeatPassword: m()(e),
+      password: getMd5()(t),
+      repeatPassword: getMd5()(e),
       email: n ? n.trim() : void 0,
       code: r.trim(),
       phone_number: i ? i.trim() : void 0
     };
     try {
-      return await l.a.post(u.y + "/user/reset_password", o);
+      return await httpClient.a.post(config.y + "/user/reset_password", o);
     } catch (t) {
       return t;
     }
   }
-  async function X(t) {
+  async function getEmailCode(t) {
     try {
-      const e = await l.a.post(`${u.y}/get_code2?lang=${u.C.lang}`, t, {
+      const e = await httpClient.a.post(`${config.y}/get_code2?lang=${config.C.lang}`, t, {
         withCredentials: !0
       });
       return 0 === e.code ? {
@@ -1493,72 +1493,72 @@
       };
     }
   }
-  async function K(t) {
+  async function getRegisterCode(t) {
     try {
-      return await l.a.post(`${u.y}/get_register_code2?lang=${u.C.lang}`, t, {
+      return await httpClient.a.post(`${config.y}/get_register_code2?lang=${config.C.lang}`, t, {
         withCredentials: !0
       });
     } catch (t) {
       return t;
     }
   }
-  async function Q(t) {
+  async function inspceCode(t) {
     try {
-      return await l.a.post(u.y + "/inspce_code", t);
+      return await httpClient.a.post(config.y + "/inspce_code", t);
     } catch (t) {
       return t;
     }
   }
-  async function J() {
+  async function checkTokenIsExpired() {
     try {
-      return await l.a.get(u.y + "/check_token", {}, {
+      return await httpClient.a.get(config.y + "/check_token", {}, {
         _auth: !0
       });
     } catch (t) {
       return t;
     }
   }
-  async function Z() {
+  async function deleteAccount() {
     const {
         data: t
-      } = await F.l.read(),
+      } = await storageModule.l.read(),
       e = t.userInfo.uid;
     try {
-      return await l.a.post(u.y + "/user/delete/" + e, {}, {
+      return await httpClient.a.post(config.y + "/user/delete/" + e, {}, {
         _auth: !0
       });
     } catch (t) {
       return t;
     }
   }
-  const tt = async t => {
+  const loginWithUid = async (t) => {
       try {
-        return await l.a.post(u.y + "/user/login_uid", t, {
+        return await httpClient.a.post(config.y + "/user/login_uid", t, {
           timeout: 1e4
         });
       } catch (t) {
         return t;
       }
     },
-    et = async t => {
+    v1BasicLogin = async (t) => {
       try {
-        return await l.a.post(u.y + "/user/v1_basic_login", t, {
+        return await httpClient.a.post(config.y + "/user/v1_basic_login", t, {
           timeout: 1e4
         });
       } catch (t) {
         return t;
       }
     },
-    nt = async (t, e) => {
+    getMobileUid = async (t, e) => {
       try {
-        return await l.a.get(`${u.y}/user/user_hash?uid=${t}&secret=${e}`);
+        return await httpClient.a.get(`${config.y}/user/user_hash?uid=${t}&secret=${e}`);
       } catch (t) {
         return t;
       }
     },
-    rt = async () => {
+    getMobileloginUrl = async () => {
       try {
-        const t = await l.a.get(u.y + "/login_code/mobile_code", {}, {
+        const t = await httpClient.a.get(config.y + "/login_code/mobile_code", {}, {
           _auth: !0
         });
         return 0 === t.code ? {
@@ -1572,9 +1572,9 @@
         };
       }
     },
-    it = async (t, e) => {
+    checkMobileloginUrl = async (t, e) => {
       try {
-        const n = await l.a.post(u.y + "/login_code/check", {
+        const n = await httpClient.a.post(config.y + "/login_code/check", {
           code: t,
           type: e
         }, {
@@ -1591,9 +1591,9 @@
         };
       }
     };
-  async function ot(t) {
+  async function sendPhoneCode(t) {
     try {
-      const e = await l.a.post(u.y + "/phone/send_code", t, {
+      const e = await httpClient.a.post(config.y + "/phone/send_code", t, {
         withCredentials: !0
       });
       return 0 === e.code ? {
@@ -1607,9 +1607,9 @@
       };
     }
   }
-  async function st(t) {
+  async function sendEmailCode(t) {
     try {
-      const e = await l.a.post(u.y + "/get_email_bind_code", t, {
+      const e = await httpClient.a.post(config.y + "/get_email_bind_code", t, {
         _auth: !0,
         withCredentials: !0
       });
@@ -1624,9 +1624,9 @@
       };
     }
   }
-  async function at(t) {
+  async function bindEmail(t) {
     try {
-      const e = await l.a.post(u.y + "/bind/email", t, {
+      const e = await httpClient.a.post(config.y + "/bind/email", t, {
         _auth: !0
       });
       return 0 === e.code ? {
@@ -1640,9 +1640,9 @@
       };
     }
   }
-  async function ct(t) {
+  async function bindPhoneNumber(t) {
     try {
-      const e = await l.a.post(u.y + "/bind/phone", t, {
+      const e = await httpClient.a.post(config.y + "/bind/phone", t, {
         _auth: !0
       });
       return 0 === e.code ? {
@@ -1656,9 +1656,9 @@
       };
     }
   }
-  async function ut() {
+  async function unbindEmail() {
     try {
-      const t = await l.a.post(u.y + "/unbind/email", {}, {
+      const t = await httpClient.a.post(config.y + "/unbind/email", {}, {
         _auth: !0
       });
       return 0 === t.code ? {
@@ -1672,9 +1672,9 @@
       };
     }
   }
-  async function lt() {
+  async function unbindPhoneNumber() {
     try {
-      const t = await l.a.post(u.y + "/unbind/phone", {}, {
+      const t = await httpClient.a.post(config.y + "/unbind/phone", {}, {
         _auth: !0
       });
       return 0 === t.code ? {
@@ -1688,9 +1688,9 @@
       };
     }
   }
-  async function ht(t, e) {
+  async function verifyPhoneVCode(t, e) {
     try {
-      const n = await l.a.post(u.y + "/phone/verify_code", {
+      const n = await httpClient.a.post(config.y + "/phone/verify_code", {
         phone_number: t,
         code: e
       });
@@ -1705,10 +1705,10 @@
       };
     }
   }
-  var pt;
-  async function ft(t, e) {
+  var ThirdLoginType;
+  async function bindThird(t, e) {
     try {
-      const n = await l.a.post(`${u.y}/bind/${t}`, {
+      const n = await httpClient.a.post(`${config.y}/bind/${t}`, {
         access_code: e
       }, {
         _auth: !0
@@ -1724,9 +1724,9 @@
       };
     }
   }
-  async function dt(t) {
+  async function unbindThird(t) {
     try {
-      const e = await l.a.post(`${u.y}/unbind/${t}`, {}, {
+      const e = await httpClient.a.post(`${config.y}/unbind/${t}`, {}, {
         _auth: !0
       });
       return 0 === e.code ? {
@@ -1740,9 +1740,9 @@
       };
     }
   }
-  async function gt() {
+  async function getAreaCodeList() {
     try {
-      const t = await await l.a.get(u.y + "/phone/area_list");
+      const t = await await httpClient.a.get(config.y + "/phone/area_list");
       return 0 === t.code ? {
         data: t.data
       } : {
@@ -1754,10 +1754,10 @@
       };
     }
   }
-  async function mt(t) {
+  async function verifyPassword(t) {
     try {
-      const e = await l.a.post(u.y + "/user/verify_password", {
-        password: m()(t)
+      const e = await httpClient.a.post(config.y + "/user/verify_password", {
+        password: getMd5()(t)
       }, {
         _auth: !0
       });
@@ -1772,9 +1772,9 @@
       };
     }
   }
-  async function yt() {
+  async function geVerifyTokenImg() {
     try {
-      const t = await l.a.get(u.y + "/verify/get_token_img");
+      const t = await httpClient.a.get(config.y + "/verify/get_token_img");
       return 0 === t.code ? {
         data: t.data
       } : {
@@ -1788,10 +1788,10 @@
   }
   !function (t) {
     t.weibo = "weibo", t.facebook = "facebook", t.google = "google", t.wechat = "wechat", t.qq = "qq";
-  }(pt || (pt = {}));
-  const bt = async () => {
+  }(ThirdLoginType || (ThirdLoginType = {}));
+  const getRepairConcat = async () => {
       try {
-        const t = await l.a.get(u.y + "/get_concat_info");
+        const t = await httpClient.a.get(config.y + "/get_concat_info");
         if (0 === t.code) return {
           data: t.data
         };
@@ -1802,7 +1802,7 @@
         };
       }
     },
-    vt = async (t, e) => {
+    postErrorCollect = async (t, e) => {
       try {
         const {
           response: n,
@@ -1829,7 +1829,7 @@
         let {
           data: s,
           error: a
-        } = await F.l.read();
+        } = await storageModule.l.read();
         if (!a && s) {
           const t = ["mobileuid", "avatar", "refreshToken", "secret", "gender", "name"];
           s = JSON.stringify(s, (e, n) => {
@@ -1845,37 +1845,37 @@
         };
       }
     },
-    wt = async t => {},
-    xt = t => {
+    sendLog = async (t) => {},
+    toJsonBlob = (t) => {
       const e = JSON.stringify(t),
         n = new TextEncoder().encode(e);
       return new Blob([n], {
         type: "application/json;charset=utf-8"
       });
     },
-    _t = t => {
+    groupBackupsByPlatform = (t) => {
       const e = {};
-      return t.forEach(t => {
+      return t.forEach((t) => {
         const {
           platform: n
         } = t;
         e[n] ? e[n].push(t) : e[n] = [t];
       }), e;
     },
-    Tt = t => {
+    formatBackupRecord = (t) => {
       const {
         _id: e,
         _platform: n = "pc"
       } = t;
       return {
         id: e,
-        time: d.a.fmtTime(Number(e)),
+        time: utilsModule.a.fmtTime(Number(e)),
         platform: n
       };
     },
-    Et = async () => {
+    getSyncList = async () => {
       try {
-        const t = await l.a.get(u.y + "/sync/list", void 0, {
+        const t = await httpClient.a.get(config.y + "/sync/list", void 0, {
           _auth: !0,
           _proxy: !0
         });
@@ -1883,7 +1883,7 @@
           error: t
         };
         const e = {};
-        return e.auto = t.meta.auto.map(Tt), e.manual = _t(t.meta.manual.map(Tt)), {
+        return e.auto = t.meta.auto.map(formatBackupRecord), e.manual = groupBackupsByPlatform(t.meta.manual.map(formatBackupRecord)), {
           data: e
         };
       } catch (t) {
@@ -1892,9 +1892,9 @@
         };
       }
     },
-    Ot = async (t, e, n = "all") => {
+    getSyncDetail = async (t, e, n = "all") => {
       try {
-        const r = await l.a.get(u.y + "/sync/download_url", {
+        const r = await httpClient.a.get(config.y + "/sync/download_url", {
           id: t,
           type: e,
           keys: n
@@ -1906,7 +1906,7 @@
         };
         const i = r.data;
         let o = {};
-        const s = await A.a.all(i.map(e => l.a.get(e.url + "&timestampid=" + ("latest" === t ? Date.now() : t), {}, {
+        const s = await promiseNs.a.all(i.map((e) => httpClient.a.get(e.url + "&timestampid=" + ("latest" === t ? Date.now() : t), {}, {
           timeout: 18e4
         })));
         return i.forEach((t, n) => {
@@ -1916,15 +1916,15 @@
           data: o
         };
       } catch (t) {
-        return vt("getSyncDetail", t), {
+        return postErrorCollect("getSyncDetail", t), {
           error: t
         };
       }
     },
-    St = async (t, e = "") => {
+    autoBackup = async (t, e = "") => {
       const n = Object.keys(t).join(",");
       try {
-        const r = await l.a.get(u.y + "/sync/token", {
+        const r = await httpClient.a.get(config.y + "/sync/token", {
           type: "auto",
           keys: n
         }, {
@@ -1934,7 +1934,7 @@
           error: r
         };
         const i = r.data;
-        await A.a.all(i.map(e => {
+        await promiseNs.a.all(i.map((e) => {
           const {
               url: n,
               key: r,
@@ -1942,14 +1942,14 @@
               host: o
             } = e,
             s = new FormData();
-          return s.append("token", i), s.append("key", n), s.append("file", xt(t[r])), l.a.post(o, s, {
+          return s.append("token", i), s.append("key", n), s.append("file", toJsonBlob(t[r])), httpClient.a.post(o, s, {
             headers: {
               "Content-Type": "multipart/form-data"
             },
             timeout: 18e4
           });
         })), localStorage.setItem("pre-sync-id", i[0].timestamp + "");
-        const o = await l.a.post(u.y + "/sync/done", {
+        const o = await httpClient.a.post(config.y + "/sync/done", {
           type: "auto",
           websocketkeys: e,
           keys: n,
@@ -1960,17 +1960,17 @@
         return 0 !== o.code ? {
           error: o
         } : {
-          data: o.meta.map(Tt)
+          data: o.meta.map(formatBackupRecord)
         };
       } catch (t) {
-        return vt("autoBackup", t), {
+        return postErrorCollect("autoBackup", t), {
           error: t
         };
       }
     },
-    It = async t => {
+    manualBackup = async (t) => {
       try {
-        const e = await l.a.get(u.y + "/sync/token", {
+        const e = await httpClient.a.get(config.y + "/sync/token", {
           type: "manual",
           keys: "data"
         }, {
@@ -1986,13 +1986,13 @@
             host: o
           } = e.data[0],
           s = new FormData();
-        s.append("token", n), s.append("key", r), s.append("file", xt(t)), await l.a.post(o, s, {
+        s.append("token", n), s.append("key", r), s.append("file", toJsonBlob(t)), await httpClient.a.post(o, s, {
           headers: {
             "Content-Type": "multipart/form-data"
           },
           timeout: 18e4
         });
-        const a = await l.a.post(u.y + "/sync/done", {
+        const a = await httpClient.a.post(config.y + "/sync/done", {
           type: "manual",
           keys: "data",
           record_time: i
@@ -2002,26 +2002,26 @@
         return 0 !== a.code ? {
           error: a
         } : {
-          data: _t(a.meta.map(Tt))
+          data: groupBackupsByPlatform(a.meta.map(formatBackupRecord))
         };
       } catch (t) {
-        return vt("manualBackup", t), {
+        return postErrorCollect("manualBackup", t), {
           error: t
         };
       }
     },
-    At = t => "pro" === t ? async function () {
+    getV2DataFromV1 = (t) => "pro" === t ? async function () {
       try {
         const {
             data: {
               userInfo: t
             }
-          } = await F.l.read(),
+          } = await storageModule.l.read(),
           {
             uid: e,
             secret: n
           } = t,
-          r = await l.a.get(u.x + "/user/recovery-pro", {
+          r = await httpClient.a.get(config.x + "/user/recovery-pro", {
             uid: e,
             secret: n
           }, {
@@ -2032,13 +2032,13 @@
         };
         throw r;
       } catch (t) {
-        return vt("getProV1Data", t), {
+        return postErrorCollect("getProV1Data", t), {
           error: t
         };
       }
     }() : "basic" === t ? async function () {
       try {
-        const t = await l.a.get(u.y + "/sync/recover_basic", {}, {
+        const t = await httpClient.a.get(config.y + "/sync/recover_basic", {}, {
           _auth: !0,
           timeout: 2e5
         });
@@ -2048,12 +2048,12 @@
           data: t.data
         };
       } catch (t) {
-        return vt("getBasicV1Data", t), {
+        return postErrorCollect("getBasicV1Data", t), {
           error: t
         };
       }
     }() : void 0;
-  var kt = n(316);
+  var uploadFileModule = n(316);
 }, function (t, e, n) {
   (function (e) {
     t.exports = function t(e, n, r) {
@@ -3401,8 +3401,8 @@
     a = n(85),
     c = n(379),
     u = n(214);
-  const l = t => {
-      t && (o.s ? window.open(t, "_self") : window.chrome.tabs.getCurrent(e => window.chrome.tabs.update(e.id, {
+  const l = (t) => {
+      t && (o.s ? window.open(t, "_self") : window.chrome.tabs.getCurrent((e) => window.chrome.tabs.update(e.id, {
         url: t
       }, () => {
         chrome.runtime.lastError && (t.startsWith("http") ? window.open(t, "_self") : window.chrome.tabs.create({
@@ -3500,12 +3500,12 @@
       getTimestamp: async function () {
         return Date.now();
       },
-      parseJwt: t => {
+      parseJwt: (t) => {
         const e = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
-          n = decodeURIComponent(atob(e).split("").map(t => "%" + ("00" + t.charCodeAt(0).toString(16)).slice(-2)).join(""));
+          n = decodeURIComponent(atob(e).split("").map((t) => "%" + ("00" + t.charCodeAt(0).toString(16)).slice(-2)).join(""));
         return JSON.parse(n);
       },
-      compress: (t, e = 10, n) => new i.a(r => {
+      compress: (t, e = 10, n) => new i.a((r) => {
         const i = new Image(),
           o = document.createElement("canvas"),
           s = o.getContext("2d");
@@ -3518,7 +3518,7 @@
           result: e || [],
           isLocalEffective: !1
         };
-        const i = e.filter(t => !!t),
+        const i = e.filter((t) => !!t),
           o = Object.create(null);
         e.forEach((t, e) => {
           if (t[n]) {
@@ -3527,14 +3527,14 @@
           }
         });
         let s = !1;
-        return t.filter(t => 0 !== t[r]).forEach(t => {
+        return t.filter((t) => 0 !== t[r]).forEach((t) => {
           const e = t[n],
             a = o[e];
           if (void 0 !== a) {
             (i[a][r] || 0) < (t[r] || 0) && (i[a] = t, s = !0);
           } else s = !0, i.push(t);
         }), {
-          result: i.filter(t => !!t),
+          result: i.filter((t) => !!t),
           isLocalEffective: s
         };
       },
@@ -3558,12 +3558,12 @@
         };
       },
       setStyle: function (t, e = document.body) {
-        Object.keys(t).forEach(n => {
+        Object.keys(t).forEach((n) => {
           e.style.setProperty(n, t[n]);
         });
       },
-      isInputType: t => !!t && (!("INPUT" !== t.tagName || t.getAttribute("type") && "text" !== t.getAttribute("type") && "search" !== t.getAttribute("type")) || "TEXTAREA" === t.tagName || !!t.getAttribute("contenteditable") || void 0),
-      convertBase64ToBlob: t => {
+      isInputType: (t) => !!t && (!("INPUT" !== t.tagName || t.getAttribute("type") && "text" !== t.getAttribute("type") && "search" !== t.getAttribute("type")) || "TEXTAREA" === t.tagName || !!t.getAttribute("contenteditable") || void 0),
+      convertBase64ToBlob: (t) => {
         const e = t.split(",");
         let n = "",
           r = "";
@@ -3590,13 +3590,13 @@
       },
       async getSimilarColor(t) {
         const e = window.URL.createObjectURL(t),
-          n = await new i.a(t => {
+          n = await new i.a((t) => {
             const n = new Image();
             n.onload = () => t(n), n.src = e;
           }),
           r = new ColorThief().getColor(n),
           o = window.__INFINITY__.color_list,
-          s = o.map(t => h.hexColorDelta(r, t)),
+          s = o.map((t) => h.hexColorDelta(r, t)),
           a = Math.max.apply(null, s),
           c = o[s.indexOf(a)];
         return window.URL.revokeObjectURL(e), c;
@@ -3605,14 +3605,14 @@
         const t = s.IS_ZH ? "zh" : "en";
         return o.n ? `/privacy/${t}/privacy.html` : `${o.u}/${t}/privacy.html`;
       },
-      sleep: (t = 0) => new i.a(e => {
+      sleep: (t = 0) => new i.a((e) => {
         setTimeout(() => {
           e(null);
         }, t);
       }),
       checkImage() {
         let t;
-        return [e => new i.a((n, r) => {
+        return [(e) => new i.a((n, r) => {
           t = new Image(), t.onload = n, t.onerror = r, t.src = e;
         }), () => {
           t && (t.src = "");
@@ -3629,14 +3629,14 @@
         }
         return !0;
       },
-      chooseFile: (t, e) => (t = t || "image/jpg,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg", e = e || "readAsDataURL", new i.a(n => {
+      chooseFile: (t, e) => (t = t || "image/jpg,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg", e = e || "readAsDataURL", new i.a((n) => {
         try {
-          document.querySelectorAll(".choose-file").forEach(t => {
+          document.querySelectorAll(".choose-file").forEach((t) => {
             document.body.removeChild(t);
           });
         } catch (t) {}
         const r = document.createElement("input");
-        r.setAttribute("type", "file"), r.setAttribute("class", "choose-file"), r.setAttribute("accept", t), r.style.opacity = "0", r.style.width = "0", r.style.height = "0", r.value = "", r.addEventListener("change", t => {
+        r.setAttribute("type", "file"), r.setAttribute("class", "choose-file"), r.setAttribute("accept", t), r.style.opacity = "0", r.style.width = "0", r.style.height = "0", r.value = "", r.addEventListener("change", (t) => {
           const i = t.target.files[0],
             o = new FileReader();
           o[e](i), o.onload = function (t) {
@@ -3669,8 +3669,8 @@
       stopShowMenu(t) {
         if (!h.isInputType(t.target)) return t.stopPropagation(), t.preventDefault(), document.querySelector("i-menu").toHide(), !1;
       },
-      ctrlKeyStatus: t => o.o ? t.metaKey : t.ctrlKey,
-      getFavIconSrc: t => f(t) ? t : function (t) {
+      ctrlKeyStatus: (t) => o.o ? t.metaKey : t.ctrlKey,
+      getFavIconSrc: (t) => f(t) ? t : function (t) {
         try {
           return new c.a(t).host;
         } catch (e) {
@@ -3689,7 +3689,7 @@
           const s = n.randomId("req");
           e.push(s);
           const a = await t(r, i, o),
-            c = e.findIndex(t => t === s),
+            c = e.findIndex((t) => t === s),
             u = e.length;
           return e.splice(0, c + 1), c === u - 1 ? a : null;
         };
@@ -3923,7 +3923,7 @@
           } = t;
           if ("ext_send" === e) {
             const e = t;
-            return this.execSendTypeCb(e).catch(t => {
+            return this.execSendTypeCb(e).catch((t) => {
               if (console.warn("onMessage", e, t), e.needResponse && e.responseId) {
                 const n = {
                   type: "ext_response",
@@ -3941,7 +3941,7 @@
               n(null);
             }), !0;
           }
-          if ("ext_response" === e) return this.execResponseTypeCb(t).catch(e => {
+          if ("ext_response" === e) return this.execResponseTypeCb(t).catch((e) => {
             console.warn("onMessage", t, e);
           }).finally(() => {
             n(null);
@@ -3956,7 +3956,7 @@
         i = setTimeout(() => {
           this.responseListeners.delete(r), n(new Error("response timeout"));
         }, t.responseTimeout || this.responseTimeout);
-      return this.responseListeners.set(r, t => {
+      return this.responseListeners.set(r, (t) => {
         const {
           responseData: o,
           responseSuccess: s
@@ -4654,7 +4654,7 @@
   const s = {};
   const a = new class {
     constructor() {
-      this.request = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex(t => "favicon" === t), 1), new i.a((n, r) => {
+      this.request = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex((t) => "favicon" === t), 1), new i.a((n, r) => {
         if (o.s) return void r();
         let i = "";
         if (o.n) {
@@ -4664,14 +4664,14 @@
         chrome.permissions.request({
           permissions: t,
           origins: e
-        }, t => {
+        }, (t) => {
           o.n && s[i] && delete s[i], chrome.runtime.lastError ? r(chrome.runtime.lastError) : t ? n(!0) : r(new Error("REJECT"));
         });
-      })), this.has = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex(t => "favicon" === t), 1), new i.a(n => {
+      })), this.has = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex((t) => "favicon" === t), 1), new i.a((n) => {
         o.s ? n(!1) : chrome.permissions.contains({
           permissions: t,
           origins: e
-        }, t => {
+        }, (t) => {
           n(t);
         });
       }));
@@ -6316,24 +6316,24 @@
             } = await n.e(10).then(n.bind(null, 603)),
             e = await t();
           if (!e) return;
-          e.addEventListener("message", t => {
+          e.addEventListener("message", (t) => {
             const {
               type: e,
               payload: n = {}
             } = t.data;
             "master:bordcast-message" === e && this.messageScheduler.execTask(n.type, n.payload);
-          }), await e.active, await e.controlling, this.channel = e, this.initResolve.forEach(t => {
+          }), await e.active, await e.controlling, this.channel = e, this.initResolve.forEach((t) => {
             t();
           }), this.channel.postTask = this.channel.messageSW;
         } catch (t) {
-          console.log("slave初始化错误：", t), this.initReject.forEach(t => {
+          console.log("slave初始化错误：", t), this.initReject.forEach((t) => {
             t();
           });
         }
       }, this.initBackground = () => {
         this.channel = {
-          postTask: t => new i.a((e, n) => {
-            chrome.runtime.sendMessage(t, t => {
+          postTask: (t) => new i.a((e, n) => {
+            chrome.runtime.sendMessage(t, (t) => {
               chrome.runtime.lastError && n(chrome.runtime.lastError), e(t);
             });
           })
@@ -6342,7 +6342,7 @@
           payload: e,
           ignoreId: n
         }) => {
-          "master:bordcast-message" === t ? chrome.tabs.getCurrent(t => {
+          "master:bordcast-message" === t ? chrome.tabs.getCurrent((t) => {
             t && n !== t.id && this.messageScheduler.execTask(e.type, e.payload);
           }) : "slave:bordcast-message" === t && this.messageScheduler.execTask(e.data.type, e.data.payload);
         });
@@ -6449,7 +6449,7 @@
       if (t = window.chrome.runtime.getURL(t), null == e ? void 0 : e.isNewTab) return window.chrome.tabs.create({
         url: t
       });
-      window.chrome.tabs.getCurrent(e => window.chrome.tabs.update(e.id, {
+      window.chrome.tabs.getCurrent((e) => window.chrome.tabs.update(e.id, {
         url: t
       }, () => {
         chrome.runtime.lastError && t && (t.startsWith("http") ? window.open(t, "_self") : window.chrome.tabs.create({
@@ -6466,7 +6466,7 @@
       const {
         slave: t
       } = await n.e(9).then(n.bind(null, 161));
-      window.chrome.tabs.getCurrent(e => {
+      window.chrome.tabs.getCurrent((e) => {
         t.sendMessage("tabs-reload"), setTimeout(() => {
           window.chrome.tabs.remove(e.id);
         }, 16);
@@ -6489,10 +6489,10 @@
     }
   }
   async function h() {
-    const t = await new i.a(t => chrome.bookmarks.getTree(t));
+    const t = await new i.a((t) => chrome.bookmarks.getTree(t));
     if (o.n) {
-      const e = t[0].children.findIndex(t => "unfiled_____" === t.id),
-        n = t[0].children.findIndex(t => "toolbar_____" === t.id);
+      const e = t[0].children.findIndex((t) => "unfiled_____" === t.id),
+        n = t[0].children.findIndex((t) => "toolbar_____" === t.id);
       if (-1 !== e && -1 !== n) if (e > n) {
         const [r] = t[0].children.splice(e, 1),
           [i] = t[0].children.splice(n, 1);
@@ -6509,72 +6509,72 @@
   "use strict";
 
   n.r(e), n.d(e, "imgConfig", function () {
-    return c;
+    return imgConfig;
   }), n.d(e, "getRandomWallpaper", function () {
-    return u;
+    return getRandomWallpaper;
   }), n.d(e, "getBingWallpaper", function () {
-    return l;
+    return getBingWallpaper;
   }), n.d(e, "getWallpapers", function () {
-    return h;
+    return getWallpapers;
   }), n.d(e, "getWallpaperListByType", function () {
-    return p;
+    return getWallpaperListByType;
   }), n.d(e, "likeWallpaper", function () {
-    return f;
+    return likeWallpaper;
   }), n.d(e, "collectionWallpaper", function () {
-    return d;
+    return collectionWallpaper;
   }), n.d(e, "addCustomColor", function () {
-    return g;
+    return addCustomColor;
   }), n.d(e, "setCustomColorItems", function () {
-    return m;
+    return setCustomColorItems;
   }), n.d(e, "getCustomColor", function () {
-    return y;
+    return getCustomColor;
   }), n.d(e, "removeCustomColor", function () {
-    return b;
+    return removeCustomColor;
   }), n.d(e, "uploadWallpaper", function () {
-    return v;
+    return uploadWallpaper;
   }), n.d(e, "getWallpapersById", function () {
-    return w;
+    return getWallpapersById;
   }), n.d(e, "createWallpaperLibrary", function () {
-    return x;
+    return createWallpaperLibrary;
   }), n.d(e, "getUserWallpaperLibrary", function () {
-    return _;
+    return getUserWallpaperLibrary;
   }), n.d(e, "hasWallpaperLibrary", function () {
-    return T;
+    return hasWallpaperLibrary;
   }), n.d(e, "getLikedWallpaper", function () {
-    return E;
+    return getLikedWallpaper;
   }), n.d(e, "getCollectionWallpaper", function () {
-    return O;
+    return getCollectionWallpaper;
   }), n.d(e, "getWallpaperLibraryItems", function () {
-    return S;
+    return getWallpaperLibraryItems;
   }), n.d(e, "getUserWallpaperLibraryItemsById", function () {
-    return I;
+    return getUserWallpaperLibraryItemsById;
   }), n.d(e, "removeWallpaperLibraryItem", function () {
-    return A;
+    return removeWallpaperLibraryItem;
   }), n.d(e, "removeWallpaperLibrary", function () {
-    return k;
+    return removeWallpaperLibrary;
   }), n.d(e, "addImagesToLibrary", function () {
-    return C;
+    return addImagesToLibrary;
   }), n.d(e, "renameWallpaperLibrary", function () {
-    return D;
+    return renameWallpaperLibrary;
   }), n.d(e, "getNextWallpaper", function () {
-    return j;
+    return getNextWallpaper;
   }), n.d(e, "convertURL", function () {
-    return N;
+    return convertURL;
   });
   n(7);
-  var r = n(0),
-    i = n(3),
-    o = n(36);
-  const s = Math.floor(screen.width * window.devicePixelRatio),
-    a = Math.floor(203 * window.devicePixelRatio),
-    c = {
-      smallWidth: a > 3840 ? 3840 : a,
-      normalWidth: s > 3840 ? 3840 : s,
-      format: o.f ? "" : o.g
+  var config = n(0),
+    httpClient = n(3),
+    imageConstants = n(36);
+  const screenWidthPx = Math.floor(screen.width * window.devicePixelRatio),
+    smallWidthPx = Math.floor(203 * window.devicePixelRatio),
+    imgConfig = {
+      smallWidth: smallWidthPx > 3840 ? 3840 : smallWidthPx,
+      normalWidth: screenWidthPx > 3840 ? 3840 : screenWidthPx,
+      format: imageConstants.f ? "" : imageConstants.g
     },
-    u = async () => {
+    getRandomWallpaper = async () => {
       try {
-        const t = await i.a.get(r.w + "/random-wallpaper", {
+        const t = await httpClient.a.get(config.w + "/random-wallpaper", {
           _: new Date().getTime()
         });
         if (!t.success) throw t;
@@ -6586,7 +6586,7 @@
           {
             url: s,
             rawUrl: a
-          } = N(e.rawSrc);
+          } = convertURL(e.rawSrc);
         return {
           data: {
             url: s,
@@ -6601,9 +6601,9 @@
         };
       }
     },
-    l = async () => {
+    getBingWallpaper = async () => {
       try {
-        const t = await i.a.get(r.y + "/get_bing_wallpaper", null, {
+        const t = await httpClient.a.get(config.y + "/get_bing_wallpaper", null, {
           _single: "getBingWallpaper"
         });
         if (t.error) throw t.error;
@@ -6614,7 +6614,7 @@
             content: n,
             url: o,
             rawUrl: s
-          } = N(e.src.rawSrc);
+          } = convertURL(e.src.rawSrc);
         return e.thumbnail = n, e.url = o, e.rawUrl = s, t;
       } catch (t) {
         return {
@@ -6622,24 +6622,24 @@
         };
       }
     },
-    h = async t => {
+    getWallpapers = async (t) => {
       const {
         source: e
       } = t;
       t.source = "all" === e ? "" : e;
       try {
-        const e = await i.a.get(r.w + "/get-wallpaper", t, {
+        const e = await httpClient.a.get(config.w + "/get-wallpaper", t, {
             _single: "getWallpapers"
           }),
           {
             data: n
           } = e;
-        return n.forEach(t => {
+        return n.forEach((t) => {
           const {
             content: e,
             url: n,
             rawUrl: r
-          } = N(t.src.rawSrc);
+          } = convertURL(t.src.rawSrc);
           t.thumbnail = e, t.url = n, t.rawUrl = r;
         }), {
           result: e
@@ -6650,10 +6650,10 @@
         };
       }
     };
-  async function p(t) {
+  async function getWallpaperListByType(t) {
     "1" === t.order ? t.order = "like" : "2" === t.order && (t.order = "_id");
     try {
-      const e = await i.a.get(r.y + "/get_wallpaper_list", Object.assign({
+      const e = await httpClient.a.get(config.y + "/get_wallpaper_list", Object.assign({
         client: "pc"
       }, t), {
         _single: "getWallpaperListByType"
@@ -6662,12 +6662,12 @@
       const {
         data: n
       } = e;
-      return n.list.forEach(t => {
+      return n.list.forEach((t) => {
         const {
           content: e,
           url: n,
           rawUrl: r
-        } = N(t.src.rawSrc);
+        } = convertURL(t.src.rawSrc);
         t.thumbnail = e, t.url = n, t.rawUrl = r;
       }), n.data = n.list, n.success = 1, {
         result: n
@@ -6678,9 +6678,9 @@
       };
     }
   }
-  const f = async (t, e) => {
+  const likeWallpaper = async (t, e) => {
       try {
-        const n = await i.a.post(r.y + "/like_wallpaper", {
+        const n = await httpClient.a.post(config.y + "/like_wallpaper", {
           id: t,
           state: e
         }, {
@@ -6694,9 +6694,9 @@
         };
       }
     },
-    d = async (t, e) => {
+    collectionWallpaper = async (t, e) => {
       try {
-        const n = await i.a.post(r.y + "/collection_wallpaper", {
+        const n = await httpClient.a.post(config.y + "/collection_wallpaper", {
           id: t,
           state: e
         }, {
@@ -6710,9 +6710,9 @@
         };
       }
     },
-    g = async t => {
+    addCustomColor = async (t) => {
       try {
-        const e = await i.a.post(r.y + "/add_custom_color", Object.assign(Object.assign({}, t), {
+        const e = await httpClient.a.post(config.y + "/add_custom_color", Object.assign(Object.assign({}, t), {
           newVer: !0
         }), {
           _auth: !0
@@ -6725,9 +6725,9 @@
         };
       }
     },
-    m = async t => {
+    setCustomColorItems = async (t) => {
       try {
-        const e = await i.a.post(r.y + "/set_custom_color_items", t, {
+        const e = await httpClient.a.post(config.y + "/set_custom_color_items", t, {
           _auth: !0
         });
         if (0 !== e.code) throw e;
@@ -6738,9 +6738,9 @@
         };
       }
     },
-    y = async () => {
+    getCustomColor = async () => {
       try {
-        const t = await i.a.get(r.y + "/get_custom_color", null, {
+        const t = await httpClient.a.get(config.y + "/get_custom_color", null, {
           _auth: !0
         });
         if (0 !== t.code) throw t;
@@ -6751,9 +6751,9 @@
         };
       }
     },
-    b = async t => {
+    removeCustomColor = async (t) => {
       try {
-        const e = await i.a.post(r.y + "/remove_custom_color", {
+        const e = await httpClient.a.post(config.y + "/remove_custom_color", {
           id: t,
           newVer: !0
         }, {
@@ -6767,9 +6767,9 @@
         };
       }
     },
-    v = async t => {
+    uploadWallpaper = async (t) => {
       try {
-        const e = await i.a.post(r.y + "/upload_wallpaper", t, {
+        const e = await httpClient.a.post(config.y + "/upload_wallpaper", t, {
           headers: {
             "Content-Type": "multipart/form-data"
           }
@@ -6784,21 +6784,21 @@
         };
       }
     },
-    w = async t => {
+    getWallpapersById = async (t) => {
       try {
-        const e = await i.a.get(r.y + "/get_wallpapers_by_id", {
+        const e = await httpClient.a.get(config.y + "/get_wallpapers_by_id", {
           id: t
         });
         if (0 !== e.code) throw e;
         const {
           data: n
         } = e;
-        return n.forEach(t => {
+        return n.forEach((t) => {
           const {
             content: e,
             url: n,
             rawUrl: r
-          } = N(t.src.rawSrc);
+          } = convertURL(t.src.rawSrc);
           t.thumbnail = e, t.url = n, t.rawUrl = r;
         }), {
           data: n
@@ -6809,13 +6809,13 @@
         };
       }
     },
-    x = async ({
+    createWallpaperLibrary = async ({
       libraryName: t,
       libraryId: e,
       wallpapers: n
     }) => {
       try {
-        return await i.a.post(r.y + "/create_wallpaper_library", {
+        return await httpClient.a.post(config.y + "/create_wallpaper_library", {
           libraryName: t,
           libraryId: e,
           wallpapers: n
@@ -6828,12 +6828,12 @@
         };
       }
     },
-    _ = async () => await i.a.get(r.y + "/get_user_wallpaper_library", null, {
+    getUserWallpaperLibrary = async () => await httpClient.a.get(config.y + "/get_user_wallpaper_library", null, {
       _auth: !0
     }),
-    T = async t => {
+    hasWallpaperLibrary = async (t) => {
       try {
-        return await i.a.get(r.y + "/has_wallpaper_library", {
+        return await httpClient.a.get(config.y + "/has_wallpaper_library", {
           libraryId: t
         }, {
           _auth: !0,
@@ -6845,9 +6845,9 @@
         };
       }
     },
-    E = async () => {
+    getLikedWallpaper = async () => {
       try {
-        return await i.a.get(r.y + "/get_liked_wallpaper", null, {
+        return await httpClient.a.get(config.y + "/get_liked_wallpaper", null, {
           _auth: !0
         });
       } catch (t) {
@@ -6856,9 +6856,9 @@
         };
       }
     },
-    O = async () => {
+    getCollectionWallpaper = async () => {
       try {
-        return await i.a.get(r.y + "/get_collection_wallpaper", null, {
+        return await httpClient.a.get(config.y + "/get_collection_wallpaper", null, {
           _auth: !0
         });
       } catch (t) {
@@ -6867,16 +6867,16 @@
         };
       }
     },
-    S = async t => {
-      const e = await i.a.get(r.y + "/get_user_wallpaper_library_items", {
+    getWallpaperLibraryItems = async (t) => {
+      const e = await httpClient.a.get(config.y + "/get_user_wallpaper_library_items", {
         libraryId: t
       });
-      e.data.map(t => {
+      e.data.map((t) => {
         const {
           content: e,
           url: n,
           rawUrl: r
-        } = N(t.url);
+        } = convertURL(t.url);
         return t.content = e, t.url = n, t.rawUrl = r, t;
       });
       const {
@@ -6887,9 +6887,9 @@
         count: n.length
       }, e.data;
     },
-    I = async t => {
+    getUserWallpaperLibraryItemsById = async (t) => {
       try {
-        const e = await i.a.get(r.y + "/get_user_wallpaper_library_items_by_id", {
+        const e = await httpClient.a.get(config.y + "/get_user_wallpaper_library_items_by_id", {
             libraryItemsId: t
           }),
           {
@@ -6905,9 +6905,9 @@
         };
       }
     },
-    A = async (t, e, n) => {
+    removeWallpaperLibraryItem = async (t, e, n) => {
       try {
-        return await i.a.post(r.y + "/remove_wallpaper_library_item", {
+        return await httpClient.a.post(config.y + "/remove_wallpaper_library_item", {
           libraryId: t,
           libraryItemId: e,
           ext: n
@@ -6920,9 +6920,9 @@
         };
       }
     },
-    k = async t => {
+    removeWallpaperLibrary = async (t) => {
       try {
-        return await i.a.post(r.y + "/remove_wallpaper_library", {
+        return await httpClient.a.post(config.y + "/remove_wallpaper_library", {
           libraryId: t
         }, {
           _auth: !0
@@ -6933,9 +6933,9 @@
         };
       }
     },
-    C = async (t, e) => {
+    addImagesToLibrary = async (t, e) => {
       try {
-        return await i.a.post(r.y + "/add_images_to_library", {
+        return await httpClient.a.post(config.y + "/add_images_to_library", {
           libraryId: t,
           wallpapers: e
         }, {
@@ -6947,9 +6947,9 @@
         };
       }
     },
-    D = async (t, e) => {
+    renameWallpaperLibrary = async (t, e) => {
       try {
-        return await i.a.post(r.y + "/rename_wallpaper_library", {
+        return await httpClient.a.post(config.y + "/rename_wallpaper_library", {
           libraryId: t,
           libraryName: e
         }, {
@@ -6961,13 +6961,13 @@
         };
       }
     },
-    j = async (t, e, n = "library") => {
+    getNextWallpaper = async (t, e, n = "library") => {
       const o = {
         source: t,
         type: n
       };
       e && (o._id = e);
-      const s = await i.a.get(r.y + "/get_next_wallpaper", o, {
+      const s = await httpClient.a.get(config.y + "/get_next_wallpaper", o, {
         _single: "getNextWallpaper"
       });
       if (0 !== s.code) throw new Error();
@@ -6978,13 +6978,13 @@
           content: c,
           url: u,
           rawUrl: l
-        } = N(a.rawUrl);
+        } = convertURL(a.rawUrl);
       return a.thumbnail = c, a.url = u, a.rawUrl = l, s;
     },
-    N = t => ({
+    convertURL = (t) => ({
       rawUrl: t,
-      url: `${t}?imageView2/2/w/${c.normalWidth}/${c.format}interlace/1`,
-      content: `${t}?imageView2/2/w/${c.smallWidth}/${c.format}interlace/1`
+      url: `${t}?imageView2/2/w/${imgConfig.normalWidth}/${imgConfig.format}interlace/1`,
+      content: `${t}?imageView2/2/w/${imgConfig.smallWidth}/${imgConfig.format}interlace/1`
     });
 }, function (t, e, n) {
   "use strict";
@@ -7001,7 +7001,7 @@
   var r = n(215),
     i = n.n(r),
     o = (n(7), n(34));
-  const s = async t => {
+  const s = async (t) => {
       try {
         const e = "AUDIO_PLAYBACK";
         await h("off_screen/index.html", e), o.b.sendToRuntime({
@@ -7016,7 +7016,7 @@
         console.error(t);
       }
     },
-    a = async t => {
+    a = async (t) => {
       try {
         const e = "LOCAL_STORAGE";
         await h("off_screen/index.html", e);
@@ -7033,7 +7033,7 @@
         console.error(t);
       }
     },
-    c = async t => {
+    c = async (t) => {
       try {
         const e = "LOCAL_STORAGE";
         await h("off_screen/index.html", e), await o.b.sendToRuntime({
@@ -7081,7 +7081,7 @@
         {
           var n;
           const t = await i()(n = self.clients).call(n);
-          return await t.some(t => t.url.includes(chrome.runtime.id));
+          return await t.some((t) => t.url.includes(chrome.runtime.id));
         }
       }(t)) return;
       l ? await l : (l = chrome.offscreen.createDocument({
@@ -9688,10 +9688,10 @@
   function o(t) {
     return fetch(function (t) {
       return r.f + "/mail/feed/atom?zx=" + encodeURIComponent(t);
-    }(t)).then(t => {
+    }(t)).then((t) => {
       if (!t.ok) throw new Error("response not ok");
       return t.text();
-    }).then(async t => {
+    }).then(async (t) => {
       const e = (await i.parseStringPromise(t)).feed;
       let n = e.title[0];
       if (n) try {
@@ -9701,7 +9701,7 @@
         o = e.entry || [],
         s = [];
       let a = -1;
-      return o.forEach(t => {
+      return o.forEach((t) => {
         const e = {
           id: t.id[0],
           issued: t.issued[0],
@@ -9718,7 +9718,7 @@
         lastIssuedTime: a,
         emails: s
       };
-    }).catch(t => {
+    }).catch((t) => {
       throw t;
     });
   }
@@ -10781,7 +10781,7 @@
     a = new Set();
   class c {
     constructor() {
-      this.firstSync = !1, this.syncTabTime = 0, this._lockRollback = !1, this.isRollbackFromStorage = !1, this.backupFileKey = "", this.backupValueKeys = [], this.rollbackFromStorage = () => null, this.stopToStorageReaction = () => {}, this.stopAutoBackupReaction = () => {}, this.convertBackupEquals = t => t;
+      this.firstSync = !1, this.syncTabTime = 0, this._lockRollback = !1, this.isRollbackFromStorage = !1, this.backupFileKey = "", this.backupValueKeys = [], this.rollbackFromStorage = () => null, this.stopToStorageReaction = () => {}, this.stopAutoBackupReaction = () => {}, this.convertBackupEquals = (t) => t;
     }
     async initSyncStore(t, e, n = {}, o = 20) {
       const a = t.key;
@@ -10789,7 +10789,7 @@
       s[a] = this, 0 !== e.length && (this.rollbackFromStorage = async () => {
         let i = !1;
         const s = Object.create(null);
-        Object.keys(n).forEach(t => {
+        Object.keys(n).forEach((t) => {
           e.includes(t) && (s[t] = n[t]);
         });
         try {
@@ -10799,9 +10799,9 @@
           } = await t.read();
           if (r) throw r;
           const o = n ? Object.keys(n) : [];
-          n && o.forEach(t => {
+          n && o.forEach((t) => {
             e.includes(t) && (s[t] = n[t]);
-          }), this.firstSync || n && !e.some(t => !o.includes(t)) || (i = !0);
+          }), this.firstSync || n && !e.some((t) => !o.includes(t)) || (i = !0);
         } catch (t) {
           console.error("storageSync", t);
         }
@@ -10810,10 +10810,10 @@
           this.firstSync || (this.firstSync = !0);
         }), this.restartAutoBackupReaction(), this.stopToStorageReaction = Object(r.h)(() => {
           const t = {};
-          return e.forEach(e => {
+          return e.forEach((e) => {
             t[e] = Object(r.j)(this[e]);
           }), t;
-        }, e => {
+        }, (e) => {
           this.isRollbackFromStorage = !1, t.create(e).then(() => {
             Object(r.i)(() => {
               this.syncTabTime = Date.now();
@@ -10824,7 +10824,7 @@
           delay: o,
           fireImmediately: i
         });
-      }, await this.rollbackFromStorage(), Object(r.h)(() => this.syncTabTime, t => {
+      }, await this.rollbackFromStorage(), Object(r.h)(() => this.syncTabTime, (t) => {
         t && i.slave.sendMessage("tabs-sync", a);
       }, {
         delay: 60
@@ -10833,10 +10833,10 @@
     restartAutoBackupReaction(t = !1) {
       this.stopAutoBackupReaction(), this.stopAutoBackupReaction = Object(r.h)(() => {
         const t = {};
-        return this.backupValueKeys.forEach(e => {
+        return this.backupValueKeys.forEach((e) => {
           t[e] = Object(r.j)(this[e]);
         }), t;
-      }, t => {
+      }, (t) => {
         (async (t, e) => {
           try {
             const {
@@ -10863,13 +10863,13 @@
     }
     async getBackupData() {
       const t = {};
-      return this.backupValueKeys.forEach(e => {
+      return this.backupValueKeys.forEach((e) => {
         t[e] = Object(r.j)(this[e]);
       }), t;
     }
   }
   o([r.g], c.prototype, "firstSync", void 0), o([r.g], c.prototype, "syncTabTime", void 0), o([r.b], c.prototype, "initSyncStore", null);
-  const u = t => {
+  const u = (t) => {
     const e = s[t];
     (null == e ? void 0 : e._lockRollback) || e.rollbackFromStorage();
   };
@@ -10895,14 +10895,14 @@
           t = !1;
         }
         return t;
-      }, this.sendPageView = async t => {
+      }, this.sendPageView = async (t) => {
         if (!(await this.getPermission())) return;
         const e = this.ga.getPageviewUrl(t);
         i.b.sendLog(e);
       }, this.sendEvent = async (t, e = !1) => {
-        (await this.getPermission()) && Object.keys(t).forEach(n => {
+        (await this.getPermission()) && Object.keys(t).forEach((n) => {
           const r = t[n];
-          if ("object" == typeof r) Object.keys(r).forEach(t => {
+          if ("object" == typeof r) Object.keys(r).forEach((t) => {
             const o = r[t],
               s = this.ga.getEventUrl({
                 category: n,
@@ -10939,7 +10939,7 @@
   n.d(e, "a", function () {
     return r;
   });
-  const r = t => {
+  const r = (t) => {
       const e = i(t),
         n = o(t, e);
       return {
@@ -10957,7 +10957,7 @@
         iconsMargin: n.iconsMargin
       };
     },
-    i = t => {
+    i = (t) => {
       const {
         searchScale: e,
         innerHeight: n,
@@ -11421,9 +11421,9 @@
   }(r || (r = {}));
   const i = new class {
     constructor() {
-      this.postIframeMessage = t => {
+      this.postIframeMessage = (t) => {
         this.$chatai && this.$chatai.contentWindow.postMessage(t, "*");
-      }, this.updateIframe = t => {
+      }, this.updateIframe = (t) => {
         this.$chatai = t;
       };
     }
@@ -13395,10 +13395,10 @@
       this.currenetState = t;
     }
     get needNotificationPermission() {
-      return this.todoList.some(t => !!t.dueDate);
+      return this.todoList.some((t) => !!t.dueDate);
     }
     diffRemote(t) {
-      const e = t => {
+      const e = (t) => {
           if (null == t ? void 0 : t.updatetime) {
             const e = {
               updatetime: void 0
@@ -13421,12 +13421,12 @@
       }
     }
     edit(t) {
-      this.todoList = this.todoList.map(e => e.todoId === t ? Object.assign(Object.assign({}, e), {
+      this.todoList = this.todoList.map((e) => e.todoId === t ? Object.assign(Object.assign({}, e), {
         edit: !e.edit
       }) : e);
     }
     get hasDoneTodo() {
-      return this.todoList.filter(t => t.done).length;
+      return this.todoList.filter((t) => t.done).length;
     }
     async addTodo(t) {
       if (!t.trim().length) return;
@@ -13442,15 +13442,15 @@
       });
     }
     removeTodo() {
-      this.todoList = this.todoList.filter(t => !t.done);
+      this.todoList = this.todoList.filter((t) => !t.done);
     }
     deleteTodo(t) {
-      this.todoList = this.todoList.filter(e => e.todoId !== t);
+      this.todoList = this.todoList.filter((e) => e.todoId !== t);
     }
     async toggleTodo(t) {
       const e = await a.a.getTimestamp();
       Object(r.i)(() => {
-        this.todoList = this.todoList.map(n => n.todoId === t ? Object.assign(Object.assign({}, n), {
+        this.todoList = this.todoList.map((n) => n.todoId === t ? Object.assign(Object.assign({}, n), {
           done: !n.done,
           updatetime: e
         }) : Object.assign({}, n));
@@ -13459,14 +13459,14 @@
     async updateTodo(t, e) {
       const n = await a.a.getTimestamp();
       Object(r.i)(() => {
-        this.todoList = this.todoList.map(r => r.todoId === t ? Object.assign(Object.assign(Object.assign({}, r), e), {
+        this.todoList = this.todoList.map((r) => r.todoId === t ? Object.assign(Object.assign(Object.assign({}, r), e), {
           updatetime: n,
           edit: !1
         }) : Object.assign({}, r));
       });
     }
     removeTime(t) {
-      this.todoList = this.todoList.map(e => e.todoId === t ? Object.assign(Object.assign({}, e), {
+      this.todoList = this.todoList.map((e) => e.todoId === t ? Object.assign(Object.assign({}, e), {
         dueDate: "",
         dueTime: "",
         dueTimestamp: null
@@ -13477,7 +13477,7 @@
   const f = new p();
   f.initSyncStore(c.k, ["todoList", "listLength"], {}), f.initAutoBackup("todo", ["todoList"]), Object(r.c)(() => {
     if (f.firstSync) {
-      const t = f.todoList.filter(t => !t.done).length;
+      const t = f.todoList.filter((t) => !t.done).length;
       Object(r.i)(() => {
         f.listLength = t;
       }), localStorage.setItem("todo-length", t + "");
@@ -13486,7 +13486,7 @@
   let d = !1;
   Object(r.c)(() => {
     if (f.firstSync) {
-      const t = f.todoList.filter(t => !t.done && t.dueTimestamp > Date.now()).map(t => Object(r.j)(t));
+      const t = f.todoList.filter((t) => !t.done && t.dueTimestamp > Date.now()).map((t) => Object(r.j)(t));
       if (!d) return void (d = !0);
       u.slave.postTask("slave:change-todo", t);
     }
@@ -13506,8 +13506,8 @@
       }
     }
     t && (Object(r.i)(() => {
-      const t = e.filter(t => t.done),
-        n = e.filter(t => !t.done);
+      const t = e.filter((t) => t.done),
+        n = e.filter((t) => !t.done);
       f.todoList = [...n, ...t];
     }), t = !1);
   }, {
@@ -13666,7 +13666,7 @@
       t.hideTimer && (clearTimeout(t.hideTimer), t.hideTimer = null);
     }
     static _messageMisc(t, e, n) {
-      this.setText(t), document.body.appendChild(this), window.customElements.whenDefined("i-bubble").then(() => (this.offsetWidth, this.setPopup(!0), new i.a(t => requestAnimationFrame(t)))).then(() => {
+      this.setText(t), document.body.appendChild(this), window.customElements.whenDefined("i-bubble").then(() => (this.offsetWidth, this.setPopup(!0), new i.a((t) => requestAnimationFrame(t)))).then(() => {
         n && n(this);
       }), e > 0 && y._setTimerToHide(this, e);
     }
@@ -13747,7 +13747,7 @@
         a = document.createElement("i-bubble");
       return a.setType(o), r && a.setBtnValue(r), s && a.setShowButton(s), this._messageMisc.call(a, t, n, () => {
         if (a.showButton) {
-          a.shadowRoot.querySelector(".i-bubble .i-bubble-button").onclick = t => {
+          a.shadowRoot.querySelector(".i-bubble .i-bubble-button").onclick = (t) => {
             i && i(t), this._timeToHideHandler(a);
           };
         }
@@ -13803,13 +13803,13 @@
   });
   class r {
     constructor() {
-      this._caches = {}, this._setCaches = t => (...e) => {
+      this._caches = {}, this._setCaches = (t) => (...e) => {
         this._caches[t] = e;
       };
     }
   }
   const i = [],
-    o = t => new Proxy(t, {
+    o = (t) => new Proxy(t, {
       set: (t, e, n) => null === n ? (t[e] = n, !0) : "function" == typeof t[e] ? (console.warn("失败：重复注册"), !0) : (t[e] = n, i.includes(e) && delete t._caches[e], t._caches.hasOwnProperty(e) && (t[e](...t._caches[e]), delete t._caches[e]), !0),
       get: (t, e) => "function" == typeof t[e] ? t[e] : t._setCaches(e)
     });
@@ -13907,7 +13907,7 @@
     s = n(85);
   async function a() {
     if (o.s || o.r) {
-      if ("granted" !== (await new i.a(t => {
+      if ("granted" !== (await new i.a((t) => {
         !function () {
           try {
             Notification.requestPermission().then();
@@ -14501,7 +14501,7 @@
         maxWidth: 600,
         maxHeight: 600
       };
-      this.needBackground && (t.fillColor = this.rgba || "transparent"), this.cropper.getCroppedCanvas(t).toBlob(t => {
+      this.needBackground && (t.fillColor = this.rgba || "transparent"), this.cropper.getCroppedCanvas(t).toBlob((t) => {
         const e = new CustomEvent("on-change", {
           detail: {
             data: t,
@@ -14641,11 +14641,11 @@
         bindStatus: !1,
         abondon: !0,
         nick_name: ""
-      }], this.userProfilePromise = i.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = t => {
+      }], this.userProfilePromise = i.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = (t) => {
         const e = Math.floor(window.screenY + 200),
           n = Math.floor(window.screenX + window.innerWidth / 3);
         return window.open(t, "_blank", `top=${e},left=${n},height=600,width=770,menubar=no,toolbar=yes,location=yes,status=no,resizable=no`);
-      }, this.binding = !1, this.bindListener = t => {
+      }, this.binding = !1, this.bindListener = (t) => {
         let e;
         const n = () => {
           e = setTimeout(() => {
@@ -14655,7 +14655,7 @@
           }, 500);
         };
         n();
-        const r = async t => {
+        const r = async (t) => {
           try {
             if (!t.data || !t.data.key || "bind" !== t.data.key) return;
             clearTimeout(e), window.removeEventListener("message", r, !1);
@@ -14687,9 +14687,9 @@
     }
     get thirdAccountList() {
       const t = {};
-      return this.userInfo.third_account && this.userInfo.third_account.forEach(e => {
+      return this.userInfo.third_account && this.userInfo.third_account.forEach((e) => {
         t[e.platform] = e;
-      }), this.thirdList.map(e => t[e.type] ? Object.assign(Object.assign({}, e), {
+      }), this.thirdList.map((e) => t[e.type] ? Object.assign(Object.assign({}, e), {
         bindStatus: !0,
         nick_name: t[e.type].nick_name
       }) : e);
@@ -14801,7 +14801,7 @@
               from: "origin_login"
             }, "*");
           }, 300),
-          r = t => {
+          r = (t) => {
             if (!t.data || !t.data.key || "login" !== t.data.key) return;
             clearInterval(n), window.removeEventListener("message", r, !1);
             const {
@@ -14851,7 +14851,7 @@
     unbindSuccess(t, e) {
       if ("email" === t) this.userInfo.email = null;else if ("phone" === t) this.userInfo.phone_number = null;else if ("third" === t) {
         const t = this.userInfo.third_account || [],
-          n = t.findIndex(t => t.platform === e);
+          n = t.findIndex((t) => t.platform === e);
         if (-1 === n) return;
         t.splice(n, 1), this.userInfo.third_account = t;
       }
@@ -14902,7 +14902,7 @@
     }
     setUserData(t) {
       this.logining = !1, this.closeModal(), this.isLogin = t.isLogin, this.userInfo = t, this.isExpired = !1;
-      ["token", "refreshToken", "isLogin"].forEach(t => delete this.userInfo[t]);
+      ["token", "refreshToken", "isLogin"].forEach((t) => delete this.userInfo[t]);
     }
     async login3rdSuccess(t) {
       if (!t || !Object.keys(t).length) return void this.cancelLogin();
@@ -14942,7 +14942,7 @@
       this.loading = !0, b.b.postIframeMessage({
         type: b.a.logout,
         logoutWithClear: this.clearAllData
-      }), await new i.a(t => {
+      }), await new i.a((t) => {
         setTimeout(() => {
           this.clearAllData ? this.clearAllStore().then(t) : t(null);
         }, 200);
@@ -14969,18 +14969,18 @@
       await this._deleteIdb(t), f.slave.sendMessage("tabs-reload");
     }
     async _deleteIdb(t) {
-      const e = await new i.a(t => h.a.keys((e, n) => t(n)));
-      await i.a.all(t.map(t => new i.a(n => {
+      const e = await new i.a((t) => h.a.keys((e, n) => t(n)));
+      await i.a.all(t.map((t) => new i.a((n) => {
         const r = t.split("->");
         if (1 === r.length) return e.includes(t) ? void h.a.removeItem(t, n) : void n(null);
-        n(null), e.includes(r[0]) && h.a.getItem(r[0], t => {
+        n(null), e.includes(r[0]) && h.a.getItem(r[0], (t) => {
           r.reduce((t, e, n) => (n === r.length - 1 && Reflect.deleteProperty(t, e), t[e]), t), h.a.setItem(r[0], n);
         });
       })));
     }
     _clearLocalStorage(t) {
       const e = new Map();
-      t.filter(Boolean).forEach(t => {
+      t.filter(Boolean).forEach((t) => {
         const n = t.split("->");
         if (1 === n.length) return void e.set(t, localStorage.getItem(t));
         const r = JSON.parse(localStorage.getItem(n[0]));
@@ -15024,7 +15024,7 @@
   const _ = new x();
   Object(o.c)(() => {
     _.firstSync && (_.isLogin ? (_.closeModal(), _.toggleReLogin(), _.userProfilePromise = _.getUserProfile()) : (_.closeProfileModal(), _.closeSecondProfileModal()));
-  }), _.initSyncStore(m.l, ["userInfo", "isLogin", "token", "refreshToken", "wpColorUpdate"]), m.j.injectUserStore(_), m.j.injectSendTabsSync(t => {
+  }), _.initSyncStore(m.l, ["userInfo", "isLogin", "token", "refreshToken", "wpColorUpdate"]), m.j.injectUserStore(_), m.j.injectSendTabsSync((t) => {
     f.slave.sendMessage("tabs-sync", t);
   });
 }, function (t, e, n) {
@@ -15260,19 +15260,19 @@
         this.permission.todoNotice = 1, this.permission.gmailNotice = 1;
       });
       const t = [[], []];
-      this.needPermissionList.forEach(e => {
+      this.needPermissionList.forEach((e) => {
         const n = this.permissionMapper[e.key];
         t[0].push(...n[0]), n && t[1].push(...n[1]);
       });
       try {
         await s.a.request(t[0], t[1]), Object(r.i)(() => {
-          this.needPermissionList.forEach(t => {
+          this.needPermissionList.forEach((t) => {
             this.permission[t.key] = 1;
           });
         });
       } catch (t) {
         Object(r.i)(() => {
-          this.needPermissionList.forEach(t => {
+          this.needPermissionList.forEach((t) => {
             this.permission[t.key] = 0;
           });
         });
@@ -15385,7 +15385,7 @@
       o.a.setStyle(n);
     }
   });
-  const y = t => {
+  const y = (t) => {
       const e = {
         "--search-height": t.searchHeight,
         "--search-width": t.searchWidth,
@@ -15487,7 +15487,7 @@
         "side-tutorial": !1,
         wallpaper: !1,
         chatai: !1
-      }, this.pluginViews = [], this.focusRepair = !1, Object(r.h)(() => this.pluginViews.map(t => t), ([t]) => {
+      }, this.pluginViews = [], this.focusRepair = !1, Object(r.h)(() => this.pluginViews.map((t) => t), ([t]) => {
         a.opened(t);
       });
     }
@@ -17095,7 +17095,7 @@
       this._closePicker(), window.removeEventListener("mousedown", this._preClosePicker), window.removeEventListener("mouseup", this._postClosePicker), super.disconnectedCallback();
     }
     resetActiveIndex() {
-      this.activeIndex = this.colors.findIndex(t => t === this.value);
+      this.activeIndex = this.colors.findIndex((t) => t === this.value);
     }
     _importColor() {
       const t = document.querySelector("#script-vue"),
@@ -17170,7 +17170,7 @@
         </span>
       </section>
       <section
-        @click="${t => {
+        @click="${(t) => {
         t.stopPropagation();
       }}"
         class="color-picker ${this.side ? "side" : ""}"
@@ -17178,7 +17178,7 @@
         style="margin-right:${this.offsetRight}px"
       >
         ${this.pickerStatus ? r.e` <color-picker
-              @mousedown=${t => {
+              @mousedown=${(t) => {
         t.stopPropagation(), this._close_picker_lock = !0;
       }}
               value="${this.value}"
@@ -17501,7 +17501,7 @@ infinito-input {
       this.cropper = c.a.create({
         title: Object(a.i18n)("edit_avatar"),
         needBackground: !0
-      }), this.cropper.addEventListener("on-change", async t => {
+      }), this.cropper.addEventListener("on-change", async (t) => {
         const {
           data: e
         } = t.detail;
@@ -17603,7 +17603,7 @@ infinito-input {
    * http://polymer.github.io/PATENTS.txt
    */
   const i = new WeakMap(),
-    o = Object(r.e)(t => e => {
+    o = Object(r.e)((t) => (e) => {
       if (!(e instanceof r.a) || e instanceof r.c || "style" !== e.committer.name || e.committer.parts.length > 1) throw new Error("The `styleMap` directive must be used in the style attribute and must be the only part in the attribute.");
       const {
           committer: n
@@ -17612,7 +17612,7 @@ infinito-input {
           style: o
         } = n.element;
       let s = i.get(e);
-      void 0 === s && (o.cssText = n.strings.join(" "), i.set(e, s = new Set())), s.forEach(e => {
+      void 0 === s && (o.cssText = n.strings.join(" "), i.set(e, s = new Set())), s.forEach((e) => {
         e in t || (s.delete(e), -1 === e.indexOf("-") ? o[e] = null : o.removeProperty(e));
       });
       for (const e in t) s.add(e), -1 === e.indexOf("-") ? o[e] = t[e] : o.setProperty(e, t[e]);

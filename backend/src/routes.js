@@ -26,6 +26,8 @@ const { rateLimit } = require("./ratelimit");
 const { ensurePackage, extensionInfo } = require("./extension-package");
 const { wallpaperList, wallpaperListForSource, ENGINES } = require("./content");
 const wallpaperUpstream = require("./wallpaper-upstream");
+const legacyIconUpstream = require("./legacy-icon-upstream");
+const iconCache = require("./icon-cache");
 const { iconCatalog, findSiteByHost } = require("./site-catalog");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
 const { getForecast, searchCities, getBingWallpaper, defaultCity } = require("./weather");
@@ -248,6 +250,40 @@ async function handle(req, res, url, body, raw) {
       if (files.length && serveFile(res, path.join(dir, files[files.length - 1]))) return;
     }
     return sendJson(res, 404, { code: 404, message: "bing image not available" }, req.headers.origin);
+  }
+  if (method === "GET" && p.startsWith("/icon-cache/")) {
+    const m = /^\/icon-cache\/([a-f0-9]{64})\.[a-z]+$/.exec(p);
+    const hit = m ? iconCache.getCached(m[1]) : null;
+    if (hit) {
+      res.writeHead(200, {
+        "Content-Type": hit.type,
+        "Content-Length": hit.data.length,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "*",
+      });
+      return res.end(hit.data);
+    }
+    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
+    return sendJson(res, 404, { code: 404, message: "icon cache miss" }, req.headers.origin);
+  }
+  if (method === "GET" && p === "/legacy-icon") {
+    // Old backups reference official icon CDNs. Fetch/cache those bytes here
+    // so the client still talks only to this backend. Allow-list lives in
+    // legacy-icon-upstream.js; failures fall back to the local placeholder.
+    const raw = q.get("u") || "";
+    let hit = null;
+    try { hit = await legacyIconUpstream.get(raw); } catch (e) { /* fall through */ }
+    if (hit) {
+      res.writeHead(200, {
+        "Content-Type": hit.type,
+        "Content-Length": hit.data.length,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "*",
+      });
+      return res.end(hit.data);
+    }
+    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
+    return sendJson(res, 404, { code: 404, message: "legacy icon not available" }, req.headers.origin);
   }
   if (method === "GET" && p.startsWith("/favicon/") && p.endsWith(".png")) {
     // Local replacement for the former official favicon service. The client
@@ -1054,22 +1090,32 @@ document.getElementById("ok").onclick = function(){
     const host = q.get("host") || "example.com";
     let urls = [];
     try { urls = await fetchIconUrls(host); } catch (e) { /* catalog fallback below */ }
-    if (!urls.length) {
-      const site = findSiteByHost(host);
-      urls = site ? [{ url: `${cfg.base}/${site.icon}`, host }] : [];
+    const cached = [];
+    for (const ic of urls) {
+      const url = await iconCache.cacheRemoteIcon(ic.url);
+      if (url) cached.push({ url, host: ic.host || host });
     }
-    return sendJson(res, 200, envelope(urls), req.headers.origin);
+    if (!cached.length) {
+      const site = findSiteByHost(host);
+      if (site) cached.push({ url: `${cfg.base}/${site.icon}`, host });
+    }
+    return sendJson(res, 200, envelope(cached), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/icon/get_logo_list") {
     const host = q.get("host") || "example.com";
     const limit = parseInt(q.get("limit") || "2", 10) || 2;
     let logos = [];
     try { logos = await fetchLogoList(host, limit); } catch (e) { /* catalog fallback below */ }
-    if (!logos.length) {
-      const site = findSiteByHost(host);
-      logos = site ? [{ src: `${cfg.base}/${site.icon}` }] : [];
+    const cached = [];
+    for (const logo of logos) {
+      const url = await iconCache.cacheRemoteIcon(logo.src);
+      if (url) cached.push({ src: url });
     }
-    return sendJson(res, 200, envelope(logos), req.headers.origin);
+    if (!cached.length) {
+      const site = findSiteByHost(host);
+      if (site) cached.push({ src: `${cfg.base}/${site.icon}` });
+    }
+    return sendJson(res, 200, envelope(cached), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/notification/list") {
     // client reads data.list (retrieveList -> updateNotifications(t.list));

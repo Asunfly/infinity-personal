@@ -35,7 +35,7 @@ const RENAME = new Map([
   ["u", "isWebBuild"],        // web build (location.origin, "web" version)
   ["l", "edition"],           // "pro"
   ["m", "browserName"],       // "chrome"
-  ["h", "extensionVersion"],  // "11.0.41"
+  ["h", "extensionVersion"],  // project version
   ["p", "buildId"],           // "1783058950124"
   ["b", "isMac"],             // navigator.platform has "Mac"
   ["I", "apiBaseV2"],         // https://api.inftab.com/v2 (or test690)
@@ -65,11 +65,11 @@ const ast = parser.parse(code, { sourceType: "script" });
 let targetScope = null;
 traverse(ast, {
   Function(path) {
-    // module 0's factory: the function whose body declares h = "11.0.41"
+    // module 0's factory: the function whose body declares the buildId literal
     let found = false;
     path.traverse({
       VariableDeclarator(p) {
-        if (p.node.id.name === "h" && p.node.init && p.node.init.type === "StringLiteral" && p.node.init.value === "11.0.41") found = true;
+        if (p.node.init && p.node.init.type === "StringLiteral" && p.node.init.value === "1783058950124") found = true;
       },
     });
     if (found && !targetScope) targetScope = path.scope;

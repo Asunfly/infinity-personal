@@ -5,8 +5,9 @@
  * Old backups created before the private rebuild can still contain official
  * targets, affiliate/tracking URLs and official CDN icon URLs. Normalize them
  * on import/sync merge so a private deployment does not keep contacting those
- * hosts. Relative /cdn paths stay same-origin; unknown official hosts fall
- * back to about:blank or the target site's favicon.
+ * hosts. Official icon URLs (and relative /cdn paths from earlier imports)
+ * are rewritten to the backend's /legacy-icon migration cache; unknown
+ * official hosts fall back to about:blank or the target site's favicon.
  *
  * Host names are assembled at runtime so the build-time "no Infinity host"
  * scanners do not flag this defensive code.
@@ -92,6 +93,10 @@ function __cleanLegacyUrl(u, base) {
   return x.origin + path + (q.toString() ? "?" + q.toString() : "") + (x.hash || "");
 }
 
+function __legacyIconUrl(official, prefix) {
+  return prefix + "/legacy-icon?u=" + encodeURIComponent(official);
+}
+
 function __cleanLegacyIcon(u, targetHost, base) {
   if (typeof u !== "string" || !u) return u;
   var x;
@@ -99,13 +104,31 @@ function __cleanLegacyIcon(u, targetHost, base) {
   var host = x.hostname.toLowerCase().replace(/^www\./, "");
   var path = x.pathname || "";
   var prefix = __assetPrefix(base);
-  if (/^\/cdn\//.test(path)) return prefix + path;
-  if (host === "infinityicon." + __H.inNewtab) return prefix + "/cdn/icon" + path;
-  if (host === "infinitypro-img." + __H.inNewtab) {
-    if (targetHost) return prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png";
-    return prefix + "/cdn/img" + path;
+  var query = x.search || "";
+  // Official user/custom icons cannot be reconstructed from the target site
+  // (especially intranet hosts). Route them through the backend's one-time
+  // migration cache instead of replacing them with a generic favicon.
+  if (host === "infinityicon." + __H.inNewtab) {
+    return __legacyIconUrl("https://" + host + path + query, prefix);
   }
-  if (host === "infinity-permanent." + __H.inNewtab) return prefix + "/cdn/permanent" + path;
+  if (host === "infinitypro-img." + __H.inNewtab) {
+    return __legacyIconUrl("https://" + host + path + query, prefix);
+  }
+  if (host === "infinity-permanent." + __H.inNewtab) {
+    return __legacyIconUrl("https://" + host + path + query, prefix);
+  }
+  // Backups saved by the earlier broken import already contain relative
+  // /cdn paths; reconstruct the original official URL and repair them too.
+  if (/^\/cdn\/icon\//.test(path)) {
+    return __legacyIconUrl("https://infinityicon." + __H.inNewtab + path.slice(9) + query, prefix);
+  }
+  if (/^\/cdn\/img\//.test(path)) {
+    return __legacyIconUrl("https://infinitypro-img." + __H.inNewtab + path.slice(8) + query, prefix);
+  }
+  if (/^\/cdn\/permanent\//.test(path)) {
+    return __legacyIconUrl("https://infinity-permanent." + __H.inNewtab + path.slice(14) + query, prefix);
+  }
+  if (/^\/cdn\//.test(path)) return prefix + path;
   if (host.slice(-__H.inNewtab.length - 1) === "." + __H.inNewtab) {
     return targetHost ? prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png" : u;
   }

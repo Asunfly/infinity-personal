@@ -1,46 +1,46 @@
 (window.webpackJsonp = window.webpackJsonp || []).push([[9], {
-  161: function (e, t, s) {
+  161: function (e, t, require) {
     "use strict";
 
-    s.r(t), s.d(t, "slave", function () {
-      return c;
+    require.r(t), require.d(t, "slave", function () {
+      return slave;
     });
-    s(7);
-    var a = s(5),
-      n = s.n(a),
-      i = s(315),
-      r = s(50);
-    const c = new class {
+    require(7);
+    var promiseModule = require(5),
+      promiseInterop = require.n(promiseModule),
+      messageSchedulerModule = require(315),
+      runtimeEnv = require(50);
+    const slave = new class {
       constructor() {
-        if (this.channel = null, this.initResolve = [], this.initReject = [], this.messageScheduler = new i.a(), this.initChannel = () => {
-          "serviceworker" === r.b ? this.initServiceworker() : "background" === r.b && this.initBackground();
-        }, this.awaitChannel = () => new n.a(async (e, t) => {
-          "serviceworker" === r.b ? this.channel ? (await this.channel.active, await this.channel.controlling, e(null)) : (this.initResolve.push(e), this.initReject.push(t)) : "background" === r.b && e(null);
+        if (this.channel = null, this.initResolve = [], this.initReject = [], this.messageScheduler = new messageSchedulerModule.a(), this.initChannel = () => {
+          "serviceworker" === runtimeEnv.b ? this.initServiceworker() : "background" === runtimeEnv.b && this.initBackground();
+        }, this.awaitChannel = () => new promiseInterop.a(async (e, t) => {
+          "serviceworker" === runtimeEnv.b ? this.channel ? (await this.channel.active, await this.channel.controlling, e(null)) : (this.initResolve.push(e), this.initReject.push(t)) : "background" === runtimeEnv.b && e(null);
         }), this.initServiceworker = async () => {
           try {
             const {
                 createWorkBox: e
-              } = await s.e(10).then(s.bind(null, 603)),
+              } = await require.e(10).then(require.bind(null, 603)),
               t = await e();
             if (!t) return;
-            t.addEventListener("message", e => {
+            t.addEventListener("message", (e) => {
               const {
                 type: t,
                 payload: s = {}
               } = e.data;
               "master:bordcast-message" === t && this.messageScheduler.execTask(s.type, s.payload);
-            }), await t.active, await t.controlling, this.channel = t, this.initResolve.forEach(e => {
+            }), await t.active, await t.controlling, this.channel = t, this.initResolve.forEach((e) => {
               e();
             }), this.channel.postTask = this.channel.messageSW;
           } catch (e) {
-            console.log("slave初始化错误：", e), this.initReject.forEach(e => {
+            console.log("slave初始化错误：", e), this.initReject.forEach((e) => {
               e();
             });
           }
         }, this.initBackground = () => {
           this.channel = {
-            postTask: e => new n.a((t, s) => {
-              chrome.runtime.sendMessage(e, e => {
+            postTask: (e) => new promiseInterop.a((t, s) => {
+              chrome.runtime.sendMessage(e, (e) => {
                 chrome.runtime.lastError && s(chrome.runtime.lastError), t(e);
               });
             })
@@ -49,19 +49,19 @@
             payload: t,
             ignoreId: s
           }) => {
-            "master:bordcast-message" === e ? chrome.tabs.getCurrent(e => {
+            "master:bordcast-message" === e ? chrome.tabs.getCurrent((e) => {
               e && s !== e.id && this.messageScheduler.execTask(t.type, t.payload);
             }) : "slave:bordcast-message" === e && this.messageScheduler.execTask(t.data.type, t.data.payload);
           });
-        }, r.a) throw new Error("it's not page");
+        }, runtimeEnv.a) throw new Error("it's not page");
         this.initChannel();
       }
       postTask(e, t, s) {
-        return new n.a(async (a, n) => {
+        return new promiseInterop.a(async (a, n) => {
           let i = !1;
           await this.awaitChannel();
-          const c = Object.assign(Object.assign(Object.assign({}, r.d), {
-            taskId: Object(r.c)()
+          const c = Object.assign(Object.assign(Object.assign({}, runtimeEnv.d), {
+            taskId: Object(runtimeEnv.c)()
           }), s);
           c.timeout && setTimeout(() => {
             i || a({
@@ -94,13 +94,13 @@
       }
     }();
   },
-  315: function (e, t, s) {
+  315: function (e, t, require) {
     "use strict";
 
-    s.d(t, "a", function () {
-      return a;
+    require.d(t, "a", function () {
+      return MessageScheduler;
     });
-    class a {
+    class MessageScheduler {
       constructor() {
         this._events = new Map();
       }

@@ -249,6 +249,14 @@ bash scripts/regenerate-clean.sh
 
 会重新生成 `rebuild/` 和 `clean/`（beautify + rename），并做语法检查。`clean/` 是可读源码，真正加载的是 `rebuild/`。
 
+发布/打包插件前执行：
+
+```bash
+bash scripts/build-release.sh
+```
+
+脚本会先把根目录 `VERSION` 的 patch 版本 +1，再重建 `rebuild/`、`clean/`、`web/`，最后跑去依赖校验。扩展 manifest、关于页、Web `BUILD-INFO.json` 和下载 zip 的版本都读取同一个 `VERSION`；不要手工改各 bundle 里的版本号。日常测试直接跑 `regenerate-clean.sh`，不要用发布脚本，避免无意义升版本。
+
 > 已有 profile 注意：默认站点只在首次安装/新 profile 生效；已有用户的 siteStore 和 `backend/data/uploads/sync/...` 历史备份里可能仍保存旧链接。干净部署建议从空 `backend/data` 开始，或清空扩展站点数据/旧同步节点后重新登录。
 
 ## 后端多用户与安全（2026-11-17 起）

@@ -57,11 +57,11 @@
   "use strict";
 
   n.d(e, "j", function () {
-    return o;
+    return isNoWindow;
   }), n.d(e, "e", function () {
     return i;
   }), n.d(e, "i", function () {
-    return s;
+    return isWebBuild;
   }), n.d(e, "c", function () {
     return a;
   }), n.d(e, "d", function () {
@@ -71,83 +71,83 @@
   }), n.d(e, "h", function () {
     return f;
   }), n.d(e, "a", function () {
-    return l;
+    return browserName;
   }), n.d(e, "f", function () {
     return h;
   }), n.d(e, "l", function () {
-    return p;
+    return apiBaseV2;
   }), n.d(e, "k", function () {
-    return d;
+    return legacyApiBase;
   }), n.d(e, "n", function () {
-    return y;
+    return siteOrigin;
   }), n.d(e, "m", function () {
-    return m;
+    return weatherApiBase;
   }), n.d(e, "b", function () {
-    return g;
+    return gmailUrl;
   }), n.d(e, "p", function () {
-    return w;
+    return formatLocale;
   }), n.d(e, "o", function () {
-    return x;
+    return environment;
   });
-  var r;
+  var chromeGlobal;
   n(27), n(107);
-  const o = "object" != typeof window,
+  const isNoWindow = "object" != typeof window,
     i = !1,
-    s = !1,
+    isWebBuild = !1,
     a = !1,
     c = !0,
     u = !1,
     f = !1,
-    l = "chrome",
+    browserName = "chrome",
     h = c || u || a || f,
-    p = (navigator.platform.indexOf("Mac"), "http://127.0.0.1:17841/v2"),
-    d = "http://127.0.0.1:17841/inf",
-    y = s ? location.origin : "http://127.0.0.1:17841",
-    m = "http://127.0.0.1:17841/weather",
-    g = "https://mail.google.com",
-    v = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
-    b = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
-  function w(t = "", e = "_") {
-    const n = t.split(e);
-    return 2 === n.length ? (n[0] = n[0].toLowerCase(), n[1] = n[1].toUpperCase(), n.join(e)) : t;
+    apiBaseV2 = (navigator.platform.indexOf("Mac"), "http://127.0.0.1:17841/v2"),
+    legacyApiBase = "http://127.0.0.1:17841/inf",
+    siteOrigin = isWebBuild ? location.origin : "http://127.0.0.1:17841",
+    weatherApiBase = "http://127.0.0.1:17841/weather",
+    gmailUrl = "https://mail.google.com",
+    supportedLocales = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
+    hasAbpExtension = !!(null === (chromeGlobal = globalThis.chrome) || void 0 === chromeGlobal ? void 0 : chromeGlobal.abp);
+  function formatLocale(locale = "", separator = "_") {
+    const parts = locale.split(separator);
+    return 2 === parts.length ? (parts[0] = parts[0].toLowerCase(), parts[1] = parts[1].toUpperCase(), parts.join(separator)) : locale;
   }
-  function _(t) {
-    const e = w(t.replace("_", "-"), "-");
-    return v.includes(e) ? e : "zh" === t || 0 === e.indexOf("zh-") ? "zh-CN" : "en-US";
+  function resolveLocale(locale) {
+    const normalizedLocale = formatLocale(locale.replace("_", "-"), "-");
+    return supportedLocales.includes(normalizedLocale) ? normalizedLocale : "zh" === locale || 0 === normalizedLocale.indexOf("zh-") ? "zh-CN" : "en-US";
   }
-  const x = {
+  const environment = {
     get lang() {
-      return s ? function () {
-        if (!o) {
-          const t = localStorage.getItem("langCode");
-          if (null !== localStorage.getItem("setLangCode") && null !== t) return t;
+      return isWebBuild ? function () {
+        if (!isNoWindow) {
+          const storedLang = localStorage.getItem("langCode");
+          if (null !== localStorage.getItem("setLangCode") && null !== storedLang) return storedLang;
         }
-        return _(navigator.language || "en-us");
-      }() : _(chrome.i18n.getUILanguage());
+        return resolveLocale(navigator.language || "en-us");
+      }() : resolveLocale(chrome.i18n.getUILanguage());
     },
     get extVersion() {
-      return s ? "web" : chrome.runtime.getManifest().version;
+      return isWebBuild ? "web" : chrome.runtime.getManifest().version;
     },
     get extId() {
-      return s ? "web" : chrome.runtime.id;
+      return isWebBuild ? "web" : chrome.runtime.id;
     },
     get platform() {
-      return s ? "web" : "chrome";
+      return isWebBuild ? "web" : "chrome";
     },
     get supportCookie() {
       return !f && "safari" !== this.runtimePlatform;
     },
     get runtimePlatform() {
-      return b ? "360" : T().broswer;
+      return hasAbpExtension ? "360" : detectBrowser().broswer;
     },
     get platformVersion() {
-      return T().version;
+      return detectBrowser().version;
     },
     get isZh() {
-      return "zh-CN" === x.lang;
+      return "zh-CN" === environment.lang;
     },
     get isEn() {
-      return /^(en|en-GB|en-US)$/.test(x.lang);
+      return /^(en|en-GB|en-US)$/.test(environment.lang);
     },
     get isWindows() {
       return /windows|win32/i.test(navigator.userAgent);
@@ -156,32 +156,32 @@
       return -1 !== navigator.platform.toLowerCase().indexOf("mac");
     },
     get vendor() {
-      let t = l;
-      return "web" === l && (t = T().broswer), t.charAt(0).toUpperCase() + t.slice(1);
+      let browser = browserName;
+      return "web" === browserName && (browser = detectBrowser().broswer), browser.charAt(0).toUpperCase() + browser.slice(1);
     }
   };
-  function T() {
-    const t = {},
-      e = navigator.userAgent.toLowerCase();
-    let n;
-    return (n = e.match(/edg\/([\d.]+)/i)) ? t.edge = n[1] : (n = e.match(/rv:([\d.]+)\) like gecko/)) || (n = e.match(/msie ([\d.]+)/)) ? t.ie = n[1] : (n = e.match(/firefox\/([\d.]+)/)) ? t.firefox = n[1] : (n = e.match(/chrome\/([\d.]+)/)) ? t.chrome = n[1] : (n = e.match(/opera.([\d.]+)/)) ? t.opera = n[1] : (n = e.match(/version\/([\d.]+).*safari/)) && (t.safari = n[1]), t.edge ? {
+  function detectBrowser() {
+    const detectedVersions = {},
+      userAgentLower = navigator.userAgent.toLowerCase();
+    let match;
+    return (match = userAgentLower.match(/edg\/([\d.]+)/i)) ? detectedVersions.edge = match[1] : (match = userAgentLower.match(/rv:([\d.]+)\) like gecko/)) || (match = userAgentLower.match(/msie ([\d.]+)/)) ? detectedVersions.ie = match[1] : (match = userAgentLower.match(/firefox\/([\d.]+)/)) ? detectedVersions.firefox = match[1] : (match = userAgentLower.match(/chrome\/([\d.]+)/)) ? detectedVersions.chrome = match[1] : (match = userAgentLower.match(/opera.([\d.]+)/)) ? detectedVersions.opera = match[1] : (match = userAgentLower.match(/version\/([\d.]+).*safari/)) && (detectedVersions.safari = match[1]), detectedVersions.edge ? {
       broswer: "edge",
-      version: t.edge
-    } : t.ie ? {
+      version: detectedVersions.edge
+    } : detectedVersions.ie ? {
       broswer: "ie",
-      version: t.ie
-    } : t.firefox ? {
+      version: detectedVersions.ie
+    } : detectedVersions.firefox ? {
       broswer: "firefox",
-      version: t.firefox
-    } : t.chrome ? {
+      version: detectedVersions.firefox
+    } : detectedVersions.chrome ? {
       broswer: "chrome",
-      version: t.chrome
-    } : t.opera ? {
+      version: detectedVersions.chrome
+    } : detectedVersions.opera ? {
       broswer: "opera",
-      version: t.opera
-    } : t.safari ? {
+      version: detectedVersions.opera
+    } : detectedVersions.safari ? {
       broswer: "safari",
-      version: t.safari
+      version: detectedVersions.safari
     } : {
       broswer: "none",
       version: "0"
@@ -207,7 +207,7 @@
           includeUncontrolled: !0,
           type: "window"
         });
-        (null == r ? void 0 : r.length) && r.forEach(r => {
+        (null == r ? void 0 : r.length) && r.forEach((r) => {
           n.ignoreId !== r.id && r.postMessage({
             type: t,
             payload: e
@@ -1037,45 +1037,45 @@
   "use strict";
 
   n.d(e, "a", function () {
-    return a;
+    return i18n;
   }), n.d(e, "b", function () {
-    return u;
+    return initMasterI18n;
   });
   n(27), n(107), n(3);
-  var r = n(0),
-    o = (n(241), n(22)),
-    i = n.n(o);
-  let s = {};
-  const a = function (t, e) {
-    var n;
-    if (r.f && !r.h) return chrome.i18n.getMessage(t, e) || t;
-    if (r.i || r.h) {
-      if (r.h && void 0 === e) return chrome.i18n.getMessage(t, e) || t;
-      const o = null === (n = s[t]) || void 0 === n ? void 0 : n.message,
-        i = [];
-      "string" == typeof e ? i.push(e) : Array.isArray(e) && i.push(...e);
-      const a = /(\$.+?\$)/g;
-      let c = a.exec(o),
-        u = o;
-      for (; c;) {
-        let [t] = i.splice(0, 1);
-        void 0 === t && (t = ""), u = u.replace(c[1], t), c = a.exec(o);
+  var config = n(0),
+    storageModule = (n(241), n(22)),
+    storage = n.n(storageModule);
+  let messages = {};
+  const i18n = function (messageKey, substitutions) {
+    var messageEntry;
+    if (config.f && !config.h) return chrome.i18n.getMessage(messageKey, substitutions) || messageKey;
+    if (config.i || config.h) {
+      if (config.h && void 0 === substitutions) return chrome.i18n.getMessage(messageKey, substitutions) || messageKey;
+      const messageText = null === (messageEntry = messages[messageKey]) || void 0 === messageEntry ? void 0 : messageEntry.message,
+        substitutionValues = [];
+      "string" == typeof substitutions ? substitutionValues.push(substitutions) : Array.isArray(substitutions) && substitutionValues.push(...substitutions);
+      const placeholderPattern = /(\$.+?\$)/g;
+      let placeholderMatch = placeholderPattern.exec(messageText),
+        translatedText = messageText;
+      for (; placeholderMatch;) {
+        let [t] = substitutionValues.splice(0, 1);
+        void 0 === t && (t = ""), translatedText = translatedText.replace(placeholderMatch[1], t), placeholderMatch = placeholderPattern.exec(messageText);
       }
-      return u || t;
+      return translatedText || messageKey;
     }
-    return t;
+    return messageKey;
   };
-  function c() {
-    return r.o.lang || "";
+  function getLanguage() {
+    return config.o.lang || "";
   }
-  r.j ? globalThis.i18n = a : window.i18n = a;
-  c(), c().startsWith("en");
-  async function u() {
-    const t = await f();
-    s = t;
+  config.j ? globalThis.i18n = i18n : window.i18n = i18n;
+  getLanguage(), getLanguage().startsWith("en");
+  async function initMasterI18n() {
+    const loadedMessages = await getLangFromLocal();
+    messages = loadedMessages;
   }
-  function f() {
-    return i.a.getItem("current-language");
+  function getLangFromLocal() {
+    return storage.a.getItem("current-language");
   }
 }, function (t, e, n) {
   (function (e) {
@@ -2821,7 +2821,7 @@
             } = t;
             if ("ext_send" === e) {
               const e = t;
-              return this.execSendTypeCb(e).catch(t => {
+              return this.execSendTypeCb(e).catch((t) => {
                 if (console.warn("onMessage", e, t), e.needResponse && e.responseId) {
                   const n = {
                     type: "ext_response",
@@ -2839,7 +2839,7 @@
                 n(null);
               }), !0;
             }
-            if ("ext_response" === e) return this.execResponseTypeCb(t).catch(e => {
+            if ("ext_response" === e) return this.execResponseTypeCb(t).catch((e) => {
               console.warn("onMessage", t, e);
             }).finally(() => {
               n(null);
@@ -2854,7 +2854,7 @@
           o = setTimeout(() => {
             this.responseListeners.delete(r), n(new Error("response timeout"));
           }, t.responseTimeout || this.responseTimeout);
-        return this.responseListeners.set(r, t => {
+        return this.responseListeners.set(r, (t) => {
           const {
             responseData: i,
             responseSuccess: s
@@ -2908,7 +2908,7 @@
         });
       }
     }(),
-    w = async t => {
+    w = async (t) => {
       try {
         const e = "AUDIO_PLAYBACK";
         await O("off_screen/index.html", e), b.sendToRuntime({
@@ -2923,7 +2923,7 @@
         console.error(t);
       }
     },
-    _ = async t => {
+    _ = async (t) => {
       try {
         const e = "LOCAL_STORAGE";
         await O("off_screen/index.html", e);
@@ -2940,7 +2940,7 @@
         console.error(t);
       }
     },
-    x = async t => {
+    x = async (t) => {
       try {
         const e = "LOCAL_STORAGE";
         await O("off_screen/index.html", e), await b.sendToRuntime({
@@ -2988,7 +2988,7 @@
         {
           var n;
           const t = await i()(n = self.clients).call(n);
-          return await t.some(t => t.url.includes(chrome.runtime.id));
+          return await t.some((t) => t.url.includes(chrome.runtime.id));
         }
       }(t)) return;
       E ? await E : (E = chrome.offscreen.createDocument({
@@ -4335,88 +4335,88 @@
   "use strict";
 
   n.d(e, "a", function () {
-    return a;
+    return bookmarksWatcher;
   });
-  var r = n(0),
-    o = n(1),
-    i = n(85),
-    s = n.n(i);
-  const a = new class {
+  var config = n(0),
+    messageBridge = n(1),
+    throttleModule = n(85),
+    throttle = n.n(throttleModule);
+  const bookmarksWatcher = new class {
     constructor() {
-      this._attached = !1, this._throttleFn = s()(this.onBookmarksChange, 300);
+      this._attached = !1, this._throttleFn = throttle()(this.onBookmarksChange, 300);
     }
     start() {
       chrome.permissions.contains({
         origins: [],
         permissions: ["bookmarks"]
-      }, t => {
-        !this._attached && t && this._watchBookmarks();
+      }, (hasBookmarksPermission) => {
+        !this._attached && hasBookmarksPermission && this._watchBookmarks();
       });
     }
     _watchBookmarks() {
-      this._attached = !0, chrome.bookmarks.onCreated.addListener(this._throttleFn), chrome.bookmarks.onChanged.addListener(this._throttleFn), chrome.bookmarks.onMoved.addListener(this._throttleFn), chrome.bookmarks.onRemoved.addListener(this._throttleFn), r.g || chrome.bookmarks.onChildrenReordered.addListener(this._throttleFn);
+      this._attached = !0, chrome.bookmarks.onCreated.addListener(this._throttleFn), chrome.bookmarks.onChanged.addListener(this._throttleFn), chrome.bookmarks.onMoved.addListener(this._throttleFn), chrome.bookmarks.onRemoved.addListener(this._throttleFn), config.g || chrome.bookmarks.onChildrenReordered.addListener(this._throttleFn);
     }
     startWatchBookmarks() {
       this.start();
     }
     onBookmarksChange() {
-      o.a.sendMessage("master:tabs-update-bookmarks");
+      messageBridge.a.sendMessage("master:tabs-update-bookmarks");
     }
   }();
 }, function (t, e, n) {
   "use strict";
 
   n.d(e, "a", function () {
-    return p;
+    return gmailNotifier;
   });
   n(3), n(27);
-  var r = n(0),
-    o = n(238);
-  function i(t) {
+  var config = n(0),
+    xmlParser = n(238);
+  function fetchGmailFeed(instanceId) {
     return fetch(function (t) {
-      return r.b + "/mail/feed/atom?zx=" + encodeURIComponent(t);
-    }(t)).then(t => {
-      if (!t.ok) throw new Error("response not ok");
-      return t.text();
-    }).then(async t => {
-      const e = (await o.parseStringPromise(t)).feed;
-      let n = e.title[0];
-      if (n) try {
-        n = /(\w+)@(\w+\.\w+)/.exec(n)[0];
+      return config.b + "/mail/feed/atom?zx=" + encodeURIComponent(t);
+    }(instanceId)).then((response) => {
+      if (!response.ok) throw new Error("response not ok");
+      return response.text();
+    }).then(async (atomXml) => {
+      const feed = (await xmlParser.parseStringPromise(atomXml)).feed;
+      let account = feed.title[0];
+      if (account) try {
+        account = /(\w+)@(\w+\.\w+)/.exec(account)[0];
       } catch (t) {}
-      const r = parseInt(e.fullcount, 10),
-        i = e.entry || [],
-        s = [];
-      let a = -1;
-      return i.forEach(t => {
-        const e = {
-          id: t.id[0],
-          issued: t.issued[0],
-          title: t.title[0],
-          summary: t.summary[0],
-          link: t.link[0].$.href,
-          authorName: t.author[0].name[0],
-          authorEmail: t.author[0].email[0]
+      const unreadCount = parseInt(feed.fullcount, 10),
+        entries = feed.entry || [],
+        emails = [];
+      let latestIssuedTime = -1;
+      return entries.forEach((entry) => {
+        const email = {
+          id: entry.id[0],
+          issued: entry.issued[0],
+          title: entry.title[0],
+          summary: entry.summary[0],
+          link: entry.link[0].$.href,
+          authorName: entry.author[0].name[0],
+          authorEmail: entry.author[0].email[0]
         };
-        e.issued && (e.issued = new Date(e.issued).valueOf(), a = Math.max(a, e.issued)), s.push(e);
+        email.issued && (email.issued = new Date(email.issued).valueOf(), latestIssuedTime = Math.max(latestIssuedTime, email.issued)), emails.push(email);
       }), {
-        count: r,
-        account: n,
-        lastIssuedTime: a,
-        emails: s
+        count: unreadCount,
+        account: account,
+        lastIssuedTime: latestIssuedTime,
+        emails: emails
       };
-    }).catch(t => {
+    }).catch((t) => {
       throw t;
     });
   }
-  var s = n(239),
-    a = n.n(s),
-    c = n(240),
-    u = n.n(c),
-    f = n(47);
-  var l = n(1),
-    h = n(48);
-  const p = new class {
+  var notificationSoundModule = n(239),
+    notificationSound = n.n(notificationSoundModule),
+    notificationIconModule = n(240),
+    notificationIcon = n.n(notificationIconModule),
+    utils = n(47);
+  var messageBridge = n(1),
+    offscreenHelpers = n(48);
+  const gmailNotifier = new class {
     constructor() {
       this.hasRegistClick = !1, this.noticeConf = {
         gmail: !1,
@@ -4425,75 +4425,75 @@
       }, this.timer = null, this.lastIssuedTime = Date.now(), this.instanceId = "gmc" + parseInt("" + Date.now() * Math.random(), 10), this.start = () => {
         clearInterval(this.timer), this.timer = null;
         const {
-          gmail: t,
-          gmailNumber: e
+          gmail: gmailEnabled,
+          gmailNumber: gmailNumberEnabled
         } = this.noticeConf;
-        !1 === t && !1 === e || (this.timer = setInterval(this.check, 6e4), this.check());
+        !1 === gmailEnabled && !1 === gmailNumberEnabled || (this.timer = setInterval(this.check, 6e4), this.check());
       }, this.check = () => {
-        i(this.instanceId).then(t => {
-          this.setNotification(t), this.sendGmailNumber(t.count);
-        }).catch(t => {
+        fetchGmailFeed(this.instanceId).then((feedResult) => {
+          this.setNotification(feedResult), this.sendGmailNumber(feedResult.count);
+        }).catch((t) => {
           console.log("gmail->err", t.message);
         });
-      }, this.sendGmailNumber = t => {
-        this.noticeConf.gmailNumber && l.a.sendMessage("master:gmail-number-updated", t);
-      }, this.setNotification = t => {
+      }, this.sendGmailNumber = (unreadCount) => {
+        this.noticeConf.gmailNumber && messageBridge.a.sendMessage("master:gmail-number-updated", unreadCount);
+      }, this.setNotification = (feedResult) => {
         if (!this.noticeConf.gmail) return;
-        if (!this.lastIssuedTime) return void this.saveLastTime(t.lastIssuedTime);
-        const e = t.emails.filter(t => t.issued > this.lastIssuedTime);
-        e.forEach(t => {
-          if (r.h) {
-            const e = new Notification(t.title, {
-              body: t.authorName + "(" + t.authorEmail + ")"
+        if (!this.lastIssuedTime) return void this.saveLastTime(feedResult.lastIssuedTime);
+        const newEmails = feedResult.emails.filter((email) => email.issued > this.lastIssuedTime);
+        newEmails.forEach((email) => {
+          if (config.h) {
+            const e = new Notification(email.title, {
+              body: email.authorName + "(" + email.authorEmail + ")"
             });
             e.onclick = async () => {
               chrome.tabs.create({
                 active: !0,
-                url: t.link
+                url: email.link
               }), e.close();
             };
           } else {
-            var e, n, o;
-            chrome.notifications.create((e = t.id, n = "link", o = t.link, e || (e = Object(f.b)("notice")), e + "@infinity@" + n + "@infinity@" + o), {
+            var noticeId, noticeType, noticeUrl;
+            chrome.notifications.create((noticeId = email.id, noticeType = "link", noticeUrl = email.link, noticeId || (noticeId = Object(utils.b)("notice")), noticeId + "@infinity@" + noticeType + "@infinity@" + noticeUrl), {
               type: "basic",
-              iconUrl: u.a,
-              title: t.title,
-              message: t.summary,
-              contextMessage: t.authorName + "(" + t.authorEmail + ")"
+              iconUrl: notificationIcon.a,
+              title: email.title,
+              message: email.summary,
+              contextMessage: email.authorName + "(" + email.authorEmail + ")"
             });
           }
-        }), this.noticeConf.gmailVoice && e.length > 0 && Object(h.b)(a.a), this.saveLastTime(t.lastIssuedTime);
-      }, this.saveLastTime = t => {
-        this.lastIssuedTime = t;
+        }), this.noticeConf.gmailVoice && newEmails.length > 0 && Object(offscreenHelpers.b)(notificationSound.a), this.saveLastTime(feedResult.lastIssuedTime);
+      }, this.saveLastTime = (issuedTime) => {
+        this.lastIssuedTime = issuedTime;
       };
     }
     registClick(t) {
-      t && (this.hasRegistClick || (chrome.notifications.onClicked.addListener(t => {
-        const [e, n, r] = function (t) {
-          return t.split("@infinity@");
-        }(t);
-        switch (console.log(e), n) {
+      t && (this.hasRegistClick || (chrome.notifications.onClicked.addListener((notificationId) => {
+        const [noticeId, noticeType, noticeUrl] = function (notificationIdString) {
+          return notificationIdString.split("@infinity@");
+        }(notificationId);
+        switch (console.log(noticeId), noticeType) {
           case "link":
             chrome.tabs.create({
               active: !0,
-              url: r
+              url: noticeUrl
             });
         }
-        chrome.notifications.clear(t);
+        chrome.notifications.clear(notificationId);
       }), this.hasRegistClick = !0));
     }
-    updateSetting(t) {
-      if ("object" == typeof t) {
+    updateSetting(noticeSettings) {
+      if ("object" == typeof noticeSettings) {
         this.lastIssuedTime = Date.now();
         const {
-          gmail: e,
-          gmailVoice: n,
-          gmailNumber: r
-        } = t;
+          gmail: gmailEnabled,
+          gmailVoice: gmailVoiceEnabled,
+          gmailNumber: gmailNumberEnabled
+        } = noticeSettings;
         this.noticeConf = {
-          gmail: e,
-          gmailVoice: n,
-          gmailNumber: r
+          gmail: gmailEnabled,
+          gmailVoice: gmailVoiceEnabled,
+          gmailNumber: gmailNumberEnabled
         }, this.start();
       }
     }
@@ -4517,15 +4517,15 @@
   "use strict";
 
   n.d(e, "b", function () {
-    return o;
+    return noop;
   }), n.d(e, "a", function () {
-    return i;
+    return setUninstallUrl;
   });
-  var r = n(0);
-  r.o.lang;
-  const o = () => {},
-    i = () => {
-      r.o.isZh ? void 0 : void 0;
+  var config = n(0);
+  config.o.lang;
+  const noop = () => {},
+    setUninstallUrl = () => {
+      config.o.isZh ? void 0 : void 0;
     };
 }, function (t, e, n) {
   t.exports = n.p + "images/todo.c7b213b.png";
@@ -8007,13 +8007,13 @@
   "use strict";
 
   n.d(e, "a", function () {
-    return V;
+    return initSlaveServices;
   });
-  var r = n(1);
+  var messageBus = n(1);
   n(3);
-  const o = new class {
+  const slaveFetchProxy = new class {
     constructor() {
-      this.parseResponse = async t => {
+      this.parseResponse = async (t) => {
         const e = t.headers.get("content-type");
         return e.includes("application/json") ? await t.json() : e.includes("image") ? await t.blob() : await t.text();
       }, this.proxyFetch = async (t, e) => {
@@ -8022,7 +8022,7 @@
           request: r,
           option: o = {}
         } = t;
-        return fetch(n, r).then(async t => {
+        return fetch(n, r).then(async (t) => {
           if (o._proxyIgnoreRes) return e({
             data: ""
           });
@@ -8030,7 +8030,7 @@
           e({
             data: n
           });
-        }).catch(t => {
+        }).catch((t) => {
           e({
             data: {
               code: 1e3,
@@ -8042,31 +8042,31 @@
       };
     }
     start() {
-      r.a.listenTasks("slave:fetch", this.proxyFetch);
+      messageBus.a.listenTasks("slave:fetch", this.proxyFetch);
     }
   }();
-  var i = n(21),
-    s = n(87),
-    a = n.n(s),
-    c = n(47);
+  var i18nModule = n(21),
+    notificationIconModule = n(87),
+    notificationIcon = n.n(notificationIconModule),
+    utils = n(47);
   n(27);
-  function u(t) {
+  function splitInfinityId(t) {
     return t.split("@infinity@");
   }
-  var f,
-    l = n(0),
-    h = n(6),
-    p = n.n(h),
-    d = n(13),
-    y = n(22),
-    m = n.n(y),
-    g = n(48);
-  async function v(t, e, n, r = !1) {
+  var storeKeys,
+    config = n(0),
+    promiseModule = n(6),
+    PromiseCtor = n.n(promiseModule),
+    env = n(13),
+    idbModule = n(22),
+    idbStore = n.n(idbModule),
+    localStorageHelpers = n(48);
+  async function setStorage(t, e, n, r = !1) {
     try {
-      if ("idb" === n) await m.a.setItem(t, e);else if ("localstorage" === n) {
+      if ("idb" === n) await idbStore.a.setItem(t, e);else if ("localstorage" === n) {
         let n = e;
-        r || (n = JSON.stringify(e)), l.f && d.a ? await Object(g.d)(t, n) : localStorage.setItem(t, n);
-      } else "storage.local" === n && (await new p.a((n, r) => chrome.storage.local.set({
+        r || (n = JSON.stringify(e)), config.f && env.a ? await Object(localStorageHelpers.d)(t, n) : localStorage.setItem(t, n);
+      } else "storage.local" === n && (await new PromiseCtor.a((n, r) => chrome.storage.local.set({
         [t]: e
       }, () => {
         const t = chrome.runtime.lastError;
@@ -8081,9 +8081,9 @@
       };
     }
   }
-  async function b(t, e) {
+  async function clearStorage(t, e) {
     try {
-      return "idb" === e ? await m.a.removeItem(t) : "localstorage" === e ? l.f && d.a ? await Object(g.c)(t) : localStorage.removeItem(t) : "storage.local" === e && (await new p.a((e, n) => chrome.storage.local.remove(t, () => {
+      return "idb" === e ? await idbStore.a.removeItem(t) : "localstorage" === e ? config.f && env.a ? await Object(localStorageHelpers.c)(t) : localStorage.removeItem(t) : "storage.local" === e && (await new PromiseCtor.a((e, n) => chrome.storage.local.remove(t, () => {
         const t = chrome.runtime.lastError;
         t && n(t), e(null);
       }))), {
@@ -8097,8 +8097,8 @@
   }
   !function (t) {
     t.storeNote = "store-notes", t.storeSearch = "store-search", t.storeSetting = "store-setting", t.storeSite = "store-site", t.storeSync = "store-sync", t.storeTodo = "store-todo", t.storeUser = "store-user", t.storeWallpaper = "store-wallpaper", t.storeWeather = "store-weather", t.storeBookmarks = "store-bookmarks", t.storeGmail = "store-gmail", t.storePrivacy = "store-privacy", t.storeWallpaperAutoData = "store-wallpaper-auto-data", t.storeNotification = "store-notification";
-  }(f || (f = {}));
-  class w {
+  }(storeKeys || (storeKeys = {}));
+  class PersistedStore {
     constructor(t, e, n) {
       this.options = {
         ensureStringValue: !1,
@@ -8111,29 +8111,29 @@
     static async deleteAllForLogout() {
       const t = Array.from(this.instanceKeyMapper.values());
       let e;
-      return (await p.a.all(t.map(async t => await t.deleteForLogout()))).some(t => !!t.error && (e = t.error, !0)) ? {
+      return (await PromiseCtor.a.all(t.map(async (t) => await t.deleteForLogout()))).some((t) => !!t.error && (e = t.error, !0)) ? {
         error: e
       } : {
         data: !0
       };
     }
     setInstanceMapper() {
-      w.instanceKeyMapper.set(this.key, this);
+      PersistedStore.instanceKeyMapper.set(this.key, this);
     }
     async create(t) {
-      return await v(this.key, t, this.type);
+      return await setStorage(this.key, t, this.type);
     }
     async read(t) {
       return await async function (t, e, n = !1) {
         try {
           if ("idb" === e) {
             return {
-              data: await m.a.getItem(t)
+              data: await idbStore.a.getItem(t)
             };
           }
           if ("localstorage" === e) {
             let e;
-            return e = l.f && d.a ? await Object(g.a)(t) : localStorage.getItem(t), !n && e ? "undefined" === e ? {
+            return e = config.f && env.a ? await Object(localStorageHelpers.a)(t) : localStorage.getItem(t), !n && e ? "undefined" === e ? {
               data: void 0
             } : {
               data: JSON.parse(e)
@@ -8143,7 +8143,7 @@
           }
           if ("storage.local" === e) {
             return {
-              data: await new p.a((e, n) => chrome.storage.local.get(t, r => {
+              data: await new PromiseCtor.a((e, n) => chrome.storage.local.get(t, (r) => {
                 const o = chrome.runtime.lastError;
                 o && n(o), e(null == r ? void 0 : r[t]);
               }))
@@ -8175,7 +8175,7 @@
       };
     }
     async delete(t) {
-      return await b(this.key, t || this.type);
+      return await clearStorage(this.key, t || this.type);
     }
     async deleteWithRetain(...t) {
       if (0 === t.length) return {
@@ -8192,7 +8192,7 @@
       };
       if (e && "object" == typeof e) {
         const n = {};
-        return t.forEach(t => {
+        return t.forEach((t) => {
           n[t] = e[t];
         }), await this.create(n);
       }
@@ -8208,52 +8208,52 @@
       } : await this.delete();
     }
   }
-  w.instanceKeyMapper = new Map();
-  new w(f.storeNote, "idb"), new class extends w {
+  PersistedStore.instanceKeyMapper = new Map();
+  new PersistedStore(storeKeys.storeNote, "idb"), new class extends PersistedStore {
     async create(t) {
       return "localstorage" !== this.type && setTimeout(() => {
-        v(this.key, t, "localstorage");
+        setStorage(this.key, t, "localstorage");
       }, 0), super.create(t);
     }
     async delete() {
       return "localstorage" !== this.type && requestAnimationFrame(() => {
-        b(this.key, "localstorage");
+        clearStorage(this.key, "localstorage");
       }), super.delete();
     }
     async deleteForLogout() {
       return await super.deleteWithRetain("ignoreSuggest");
     }
-  }(f.storeSearch, l.d ? "localstorage" : "idb");
-  const _ = new class extends w {
+  }(storeKeys.storeSearch, config.d ? "localstorage" : "idb");
+  const settingStore = new class extends PersistedStore {
       async create(t) {
         return "localstorage" !== this.type && setTimeout(() => {
-          v(this.key, t, "localstorage");
+          setStorage(this.key, t, "localstorage");
         }, 0), super.create(t);
       }
       async delete() {
         return "localstorage" !== this.type && requestAnimationFrame(() => {
-          b(this.key, "localstorage");
+          clearStorage(this.key, "localstorage");
         }), super.delete();
       }
       async deleteForLogout() {
         return await super.deleteWithRetain("permission");
       }
-    }(f.storeSetting, l.d ? "localstorage" : "idb"),
-    x = new class extends w {
+    }(storeKeys.storeSetting, config.d ? "localstorage" : "idb"),
+    siteStore = new class extends PersistedStore {
       async create(t) {
         return "localstorage" !== this.type && setTimeout(() => {
-          v(this.key, t, "localstorage");
+          setStorage(this.key, t, "localstorage");
         }, 0), super.create(t);
       }
       async delete() {
         return "localstorage" !== this.type && requestAnimationFrame(() => {
-          b(this.key, "localstorage");
+          clearStorage(this.key, "localstorage");
         }), super.delete();
       }
-    }(f.storeSite, l.d ? "localstorage" : "idb"),
-    T = new class extends w {
+    }(storeKeys.storeSite, config.d ? "localstorage" : "idb"),
+    syncStore = new class extends PersistedStore {
       constructor() {
-        super(...arguments), this.userStore = null, this.sendTabsSync = t => {
+        super(...arguments), this.userStore = null, this.sendTabsSync = (t) => {
           console.warn("SyncStorageManager ~ sync: need inject sendTabsSync", t);
         };
       }
@@ -8287,21 +8287,21 @@
         });
         return this.sendTabsSync(this.key), s;
       }
-    }(f.storeSync, "idb"),
-    E = new w(f.storeTodo, "idb"),
-    O = new w(f.storeUser, l.d ? "localstorage" : "idb"),
-    S = (new w(f.storeWallpaper, "idb"), new w(f.storeWeather, "idb"));
-  new w(f.storeWallpaperAutoData, "idb"), new w(f.storeBookmarks, "localstorage", {
+    }(storeKeys.storeSync, "idb"),
+    todoStore = new PersistedStore(storeKeys.storeTodo, "idb"),
+    userStore = new PersistedStore(storeKeys.storeUser, config.d ? "localstorage" : "idb"),
+    weatherStore = (new PersistedStore(storeKeys.storeWallpaper, "idb"), new PersistedStore(storeKeys.storeWeather, "idb"));
+  new PersistedStore(storeKeys.storeWallpaperAutoData, "idb"), new PersistedStore(storeKeys.storeBookmarks, "localstorage", {
     keepWithLogout: !0
-  }), new w(f.storeGmail, "localstorage", {
+  }), new PersistedStore(storeKeys.storeGmail, "localstorage", {
     keepWithLogout: !0
-  }), new w(f.storePrivacy, "localstorage", {
+  }), new PersistedStore(storeKeys.storePrivacy, "localstorage", {
     keepWithLogout: !0
-  }), new w(f.storeNotification, "idb");
-  async function I(t, e) {
+  }), new PersistedStore(storeKeys.storeNotification, "idb");
+  async function readStoredValue(t, e) {
     try {
       if (e) {
-        return await m.a.getItem(t);
+        return await idbStore.a.getItem(t);
       }
       {
         const e = localStorage.getItem(t);
@@ -8311,16 +8311,16 @@
       throw new Error(t);
     }
   }
-  async function A(t, e, n) {
-    n ? await m.a.setItem(t, e) : localStorage.setItem(t, JSON.stringify(e));
+  async function writeStoredValue(t, e, n) {
+    n ? await idbStore.a.setItem(t, e) : localStorage.setItem(t, JSON.stringify(e));
   }
   var N = n(85),
-    j = n.n(N),
+    debounce = n.n(N),
     D = n(242),
-    C = n.n(D),
+    cloneDeep = n.n(D),
     P = n(153),
-    k = n.n(P);
-  const R = new class extends class {
+    isEqual = n.n(P);
+  const alarmManager = new class extends class {
     constructor() {
       this.initCompleted = !1, this.initError = null, this.waitInitList = [];
     }
@@ -8328,7 +8328,7 @@
       for (t && (this.initError = t), this.initCompleted = !0; this.waitInitList.length;) this.initError ? this.waitInitList.pop().reject(this.initError) : this.waitInitList.pop().resolve();
     }
     get initComplete() {
-      return new p.a((t, e) => {
+      return new PromiseCtor.a((t, e) => {
         this.initCompleted ? this.initError ? e(this.initError) : t() : this.waitInitList.push({
           resolve: t,
           reject: e
@@ -8337,11 +8337,11 @@
     }
   } {
     constructor() {
-      super(), this.timer = null, this.timerItem = null, this.taskExecutors = {}, this.allTasks = {}, this.tasksQueue = [], this.save = j()(() => A("alarms", this.allTasks, !0), 20), this.updateQueue = () => {
+      super(), this.timer = null, this.timerItem = null, this.taskExecutors = {}, this.allTasks = {}, this.tasksQueue = [], this.save = debounce()(() => writeStoredValue("alarms", this.allTasks, !0), 20), this.updateQueue = () => {
         const t = [];
-        Object.keys(this.allTasks).forEach(e => {
+        Object.keys(this.allTasks).forEach((e) => {
           const n = this.allTasks[e];
-          n && Object.keys(n).forEach(r => {
+          n && Object.keys(n).forEach((r) => {
             const o = n[r];
             o && t.push({
               type: e,
@@ -8361,7 +8361,7 @@
       t && (this.allTasks = t), this.updateQueue(), this.setTimer(), this.initDone();
     }
     read() {
-      return I("alarms", !0);
+      return readStoredValue("alarms", !0);
     }
     async tasksChanged() {
       this.updateQueue(), this.setTimer(), await this.save();
@@ -8369,8 +8369,8 @@
     async setTimer() {
       if (0 === this.tasksQueue.length) return clearTimeout(this.timer), void (this.timer = null);
       const t = this.tasksQueue[0];
-      if (k()(this.timerItem, t)) return;
-      clearTimeout(this.timer), this.timerItem = C()(t);
+      if (isEqual()(this.timerItem, t)) return;
+      clearTimeout(this.timer), this.timerItem = cloneDeep()(t);
       const e = Date.now(),
         n = this.timerItem.options.execTime - e;
       this.timer = setTimeout(async () => {
@@ -8400,37 +8400,37 @@
     async getTasks(t) {
       await this.initComplete;
       const e = this.allTasks[t];
-      return e && Object.keys(e).length > 0 ? Object.keys(e).map(t => ({
+      return e && Object.keys(e).length > 0 ? Object.keys(e).map((t) => ({
         taskId: t,
         options: e[t]
       })) : [];
     }
     async removeTask(t, e, n) {
       if (await this.initComplete, this.allTasks[t]) {
-        if (e && n) return void (k()(this.allTasks[t][e], n) && (delete this.allTasks[t][e], await this.tasksChanged()));
+        if (e && n) return void (isEqual()(this.allTasks[t][e], n) && (delete this.allTasks[t][e], await this.tasksChanged()));
         if (e) return void (this.allTasks[t][e] && (delete this.allTasks[t][e], await this.tasksChanged()));
         delete this.allTasks[t], await this.tasksChanged();
       }
     }
   }();
-  T.injectSendTabsSync(t => {
-    r.a.sendMessage("tabs-sync", t);
+  syncStore.injectSendTabsSync((t) => {
+    messageBus.a.sendMessage("tabs-sync", t);
   });
-  const L = new class {
+  const todoNotifier = new class {
     constructor() {
       this.expire = 3e4, this.hasRegistClick = !1;
     }
     start() {
-      R.register("todo-notification", async t => {
+      alarmManager.register("todo-notification", async (t) => {
         const {
           data: e,
           error: n
-        } = await E.read();
+        } = await todoStore.read();
         if (n) return;
         if (!e || !e.todoList.length) return;
-        const r = e.todoList.find(e => e.todoId === t.todoId);
+        const r = e.todoList.find((e) => e.todoId === t.todoId);
         r && (await this.setNotification(r));
-      }), this.initTasks(), r.a.listenTasks("slave:change-todo", async t => {
+      }), this.initTasks(), messageBus.a.listenTasks("slave:change-todo", async (t) => {
         t && this.resetTasks(t);
       });
     }
@@ -8438,12 +8438,12 @@
       const {
         data: t,
         error: e
-      } = await E.read();
-      e || t && t.todoList.length && this.resetTasks(t.todoList.filter(t => !t.done && t.dueTimestamp > Date.now() - this.expire));
+      } = await todoStore.read();
+      e || t && t.todoList.length && this.resetTasks(t.todoList.filter((t) => !t.done && t.dueTimestamp > Date.now() - this.expire));
     }
     resetTasks(t) {
       const e = {};
-      t.forEach(t => {
+      t.forEach((t) => {
         e[t.todoId] = {
           execTime: t.dueTimestamp,
           expire: this.expire,
@@ -8451,121 +8451,121 @@
             todoId: t.todoId
           }
         };
-      }), R.resetTasks("todo-notification", e);
+      }), alarmManager.resetTasks("todo-notification", e);
     }
     convertInvalidDate(t) {
-      return Object(c.a)(t);
+      return Object(utils.a)(t);
     }
     setNotification(t) {
       {
-        if (l.i) return self.registration.showNotification(Object(i.a)("have_todo_item"), {
+        if (config.i) return self.registration.showNotification(Object(i18nModule.a)("have_todo_item"), {
           body: t.text,
-          icon: a.a,
+          icon: notificationIcon.a,
           tag: t.todoId + t.dueTimestamp
-        }), void (self.onnotificationclick = async t => {
+        }), void (self.onnotificationclick = async (t) => {
           const e = t.notification.tag,
             {
               data: n,
               error: o
-            } = await E.read();
+            } = await todoStore.read();
           if (o) return;
-          const i = n.todoList.map(t => t.todoId === e ? Object.assign(Object.assign({}, t), {
+          const i = n.todoList.map((t) => t.todoId === e ? Object.assign(Object.assign({}, t), {
               done: !0
             }) : t),
             s = Object.assign({}, n, {
               todoList: i
             });
-          await E.create(s), r.a.sendMessage("tabs-sync", E.key);
+          await todoStore.create(s), messageBus.a.sendMessage("tabs-sync", todoStore.key);
           const {
             data: a
-          } = await O.read();
-          T.injectUserStore(a), await T.updateSyncPipe("todo", {
+          } = await userStore.read();
+          syncStore.injectUserStore(a), await syncStore.updateSyncPipe("todo", {
             todoList: i
           });
         });
-        if (l.c || l.h) {
-          const e = new Notification(Object(i.a)("have_todo_item"), {
+        if (config.c || config.h) {
+          const e = new Notification(Object(i18nModule.a)("have_todo_item"), {
             body: t.text,
-            icon: a.a,
+            icon: notificationIcon.a,
             tag: t.todoId
           });
-          return void (e.onclick = async t => {
+          return void (e.onclick = async (t) => {
             const n = t.target.tag,
               {
                 data: o,
                 error: i
-              } = await E.read();
+              } = await todoStore.read();
             if (i) return;
-            const s = o.todoList.map(t => t.todoId === n ? Object.assign(Object.assign({}, t), {
+            const s = o.todoList.map((t) => t.todoId === n ? Object.assign(Object.assign({}, t), {
                 done: !0
               }) : t),
               a = Object.assign({}, o, {
                 todoList: s
               });
-            await E.create(a), r.a.sendMessage("tabs-sync", E.key);
+            await todoStore.create(a), messageBus.a.sendMessage("tabs-sync", todoStore.key);
             const {
               data: c
-            } = await O.read();
-            T.injectUserStore(c), await T.updateSyncPipe("todo", {
+            } = await userStore.read();
+            syncStore.injectUserStore(c), await syncStore.updateSyncPipe("todo", {
               todoList: s
             }), e.close();
           });
         }
         const s = {
           type: "basic",
-          iconUrl: a.a,
-          title: Object(i.a)("have_todo_item"),
+          iconUrl: notificationIcon.a,
+          title: Object(i18nModule.a)("have_todo_item"),
           message: t.text
         };
-        l.g || Object.assign(s, {
+        config.g || Object.assign(s, {
           buttons: [{
-            title: Object(i.a)("no_more_reminder")
+            title: Object(i18nModule.a)("no_more_reminder")
           }, {
-            title: Object(i.a)("done")
+            title: Object(i18nModule.a)("done")
           }]
-        }), chrome.notifications.create((e = t.todoId, n = "todo", o = Math.random(), e || (e = Object(c.b)("notice")), e + "@infinity@" + n + "@infinity@" + o), s), this.hasRegistClick || (this.registClick(), this.hasRegistClick = !0);
+        }), chrome.notifications.create((e = t.todoId, n = "todo", o = Math.random(), e || (e = Object(utils.b)("notice")), e + "@infinity@" + n + "@infinity@" + o), s), this.hasRegistClick || (this.registClick(), this.hasRegistClick = !0);
       }
       var e, n, o;
     }
     registClick() {
-      chrome.notifications.onClicked.addListener(t => {
-        const [, e] = u(t);
+      chrome.notifications.onClicked.addListener((t) => {
+        const [, e] = splitInfinityId(t);
         "todo" === e && chrome.tabs.create({
           active: !0
         }, () => {
           setTimeout(() => {}, 1e3);
         }), chrome.notifications.clear(t);
-      }), chrome.notifications.onClosed.addListener(t => {
+      }), chrome.notifications.onClosed.addListener((t) => {
         chrome.notifications.clear(t);
       }), chrome.notifications.onButtonClicked.addListener(async (t, e) => {
-        const [n, o] = u(t);
+        const [n, o] = splitInfinityId(t);
         if ("todo" !== o) return;
         const {
           data: i,
           error: s
-        } = await E.read();
+        } = await todoStore.read();
         if (s) return;
         const a = i.todoList;
         if (0 === e) {
-          const t = a.map(t => t.todoId === n ? Object.assign(Object.assign({}, t), {
+          const t = a.map((t) => t.todoId === n ? Object.assign(Object.assign({}, t), {
             noReminder: !0
           }) : t);
-          await E.create(Object.assign({}, i, {
+          await todoStore.create(Object.assign({}, i, {
             todoList: t
           }));
         }
         if (1 === e) {
-          const t = a.map(t => t.todoId === n ? Object.assign(Object.assign({}, t), {
+          const t = a.map((t) => t.todoId === n ? Object.assign(Object.assign({}, t), {
               done: !0
             }) : t),
             e = Object.assign({}, i, {
               todoList: t
             });
-          await E.create(e), r.a.sendMessage("tabs-sync", E.key);
+          await todoStore.create(e), messageBus.a.sendMessage("tabs-sync", todoStore.key);
           const {
             data: o
-          } = await O.read();
-          T.injectUserStore(o), await T.updateSyncPipe("todo", {
+          } = await userStore.read();
+          syncStore.injectUserStore(o), await syncStore.updateSyncPipe("todo", {
             todoList: t
           });
         }
@@ -8573,10 +8573,10 @@
       });
     }
   }();
-  const M = new class {
+  const wallpaperSwitchTimer = new class {
     constructor() {
-      this.timer = void 0, this.intervalTimer = void 0, this.setTimeTask = t => {
-        const e = t => {
+      this.timer = void 0, this.intervalTimer = void 0, this.setTimeTask = (t) => {
+        const e = (t) => {
           this.timer = setTimeout(() => {
             this._timeToSwitchWallpaper();
           }, t);
@@ -8587,20 +8587,20 @@
       };
     }
     start() {
-      r.a.listenTasks("slave:bg-run-timer-to-switch-wallpaper", this.setTimeTask), r.a.listenTasks("slave:bg-run-clear-wallpaper-timer-task", this.stopRunAutoWallpaper);
+      messageBus.a.listenTasks("slave:bg-run-timer-to-switch-wallpaper", this.setTimeTask), messageBus.a.listenTasks("slave:bg-run-clear-wallpaper-timer-task", this.stopRunAutoWallpaper);
     }
     _timeToSwitchWallpaper() {
-      r.a.sendMessage("tabs-time-to-switch-wallpaper");
+      messageBus.a.sendMessage("tabs-time-to-switch-wallpaper");
     }
   }();
-  const F = new class {
+  const messageBroadcaster = new class {
     start() {
-      "serviceworker" === d.b && r.a.listenTasks("slave:bordcast-message", (t, e, n) => {
-        r.a.sendMessage(t.type, t.payload, n);
+      "serviceworker" === env.b && messageBus.a.listenTasks("slave:bordcast-message", (t, e, n) => {
+        messageBus.a.sendMessage(t.type, t.payload, n);
       });
     }
   }();
-  const B = new class {
+  const weatherRefresher = new class {
     constructor() {
       this.timer = null;
     }
@@ -8613,13 +8613,13 @@
       null === this.timer && this.start();
     }
     async getWeather() {
-      const t = await fetch(`${l.m}/city/locate?lang=${l.o.lang}`),
+      const t = await fetch(`${config.m}/city/locate?lang=${config.o.lang}`),
         e = await t.json();
       if (!(null == e ? void 0 : e.city)) return;
       const {
           city: n
         } = e,
-        o = await fetch(`${l.m}/forecast?lang=${l.o.lang}&cid=${n.cid}`),
+        o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${n.cid}`),
         i = await o.json();
       if (!(null == i ? void 0 : i.forecast)) return;
       const {
@@ -8631,13 +8631,13 @@
         list: [s],
         lastUpdated: +new Date()
       };
-      await S.create(a), r.a.sendMessage("tabs-sync", S.key);
+      await weatherStore.create(a), messageBus.a.sendMessage("tabs-sync", weatherStore.key);
     }
     async updateWeather() {
       var t;
       const {
           data: e
-        } = await S.read(),
+        } = await weatherStore.read(),
         n = null !== (t = null == e ? void 0 : e.list) && void 0 !== t ? t : [];
       if (!(null == n ? void 0 : n.length)) return void (await this.getWeather());
       for (const t in n) {
@@ -8645,7 +8645,7 @@
             cid: e,
             name: r
           } = n[t],
-          o = await fetch(`${l.m}/forecast?lang=${l.o.lang}&cid=${e}`),
+          o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${e}`),
           i = await o.json();
         let {
           forecast: s
@@ -8661,29 +8661,29 @@
           lastUpdated: +new Date()
         },
         i = Object.assign({}, e, o);
-      await S.create(i), r.a.sendMessage("tabs-sync", S.key);
+      await weatherStore.create(i), messageBus.a.sendMessage("tabs-sync", weatherStore.key);
     }
   }();
-  const U = new class {
+  const i18nInitializer = new class {
     start() {
-      r.a.listenTasks("slave:master-init-i18n", async () => {
-        console.log("service worker init i18n"), await Object(i.b)();
+      messageBus.a.listenTasks("slave:master-init-i18n", async () => {
+        console.log("service worker init i18n"), await Object(i18nModule.b)();
       });
     }
   }();
-  T.injectSendTabsSync(t => {
-    r.a.sendMessage("tabs-sync", t);
+  syncStore.injectSendTabsSync((t) => {
+    messageBus.a.sendMessage("tabs-sync", t);
   });
-  const q = new class {
+  const addIconHandler = new class {
     constructor() {
-      this.addIcon = async t => {
+      this.addIcon = async (t) => {
         const [{
           data: e,
           error: n
         }, {
           data: o,
           error: i
-        }] = await p.a.all([x.read(), _.read()]);
+        }] = await PromiseCtor.a.all([siteStore.read(), settingStore.read()]);
         if (n || i) return;
         if (!e || !o) return;
         const {
@@ -8693,44 +8693,44 @@
             setting: a
           } = o,
           c = s.length - 1;
-        0 === s.length ? s.push([t]) : s[c].length < a.layout.row * a.layout.col ? s[c].push(t) : s.push([t]), await p.a.all([x.update({
+        0 === s.length ? s.push([t]) : s[c].length < a.layout.row * a.layout.col ? s[c].push(t) : s.push([t]), await PromiseCtor.a.all([siteStore.update({
           sites: s
         })]);
         const {
           data: u
-        } = await O.read();
-        T.injectUserStore(u), await T.updateSyncPipe("site", {
+        } = await userStore.read();
+        syncStore.injectUserStore(u), await syncStore.updateSyncPipe("site", {
           sites: s
-        }), r.a.sendMessage("tabs-sync", x.key);
+        }), messageBus.a.sendMessage("tabs-sync", siteStore.key);
       };
     }
     start() {
-      r.a.listenTasks("slave:add-icon", this.addIcon);
+      messageBus.a.listenTasks("slave:add-icon", this.addIcon);
     }
   }();
-  const W = new class {
+  const prefetchHandler = new class {
       constructor() {
         this.prefetched = !1;
       }
       start() {
-        r.a.listenTasks("slave:prefetch", async (t, e) => {
+        messageBus.a.listenTasks("slave:prefetch", async (t, e) => {
           e(!this.prefetched), this.prefetched = !0;
         });
       }
     }(),
-    V = (t = null) => {
-      r.a.created(t), U.start(), o.start(), L.start(), M.start(), B.start(), F.start(), l.f && q.start(), W.start();
+    initSlaveServices = (workerScope = null) => {
+      messageBus.a.created(workerScope), i18nInitializer.start(), slaveFetchProxy.start(), todoNotifier.start(), wallpaperSwitchTimer.start(), weatherRefresher.start(), messageBroadcaster.start(), config.f && addIconHandler.start(), prefetchHandler.start();
     };
 }, function (t, e, n) {
   "use strict";
 
-  var r = n(1),
-    o = n(83),
-    i = n(82),
-    s = (n(3), n(0));
-  const a = new class {
-    async firefoxLogin(t) {
-      if (r.a.sendMessage("master:login", t), s.g) {
+  var messageBridge = n(1),
+    gmailNotifier = n(83),
+    bookmarksWatcher = n(82),
+    config = (n(3), n(0));
+  const loginHandler = new class {
+    async firefoxLogin(loginData) {
+      if (messageBridge.a.sendMessage("master:login", loginData), config.g) {
         const t = await browser.tabs.query({});
         if (null == t ? void 0 : t.length) for (let e = 0; e < t.length; e++) {
           const n = t[e],
@@ -8738,55 +8738,55 @@
               url: r,
               id: o
             } = n,
-            i = s.k + "/on-login/";
-          (r.startsWith(s.l) || r.startsWith(i)) && browser.tabs.remove(o);
+            i = config.k + "/on-login/";
+          (r.startsWith(config.l) || r.startsWith(i)) && browser.tabs.remove(o);
         }
       }
     }
     async cancelLogin() {
-      r.a.sendMessage("master:cancelLogin");
+      messageBridge.a.sendMessage("master:cancelLogin");
     }
   }();
-  var c = n(86);
+  var uninstallModule = n(86);
   e.a = new class {
     start() {
       chrome.runtime.onMessage.addListener(({
-        key: t,
-        data: e,
-        type: n,
-        payload: s
-      }, c, u) => {
-        var f;
-        switch (t) {
+        key: messageKey,
+        data: messageData,
+        type: messageType,
+        payload: messagePayload
+      }, sender, sendResponse) => {
+        var senderTab;
+        switch (messageKey) {
           case "bg-notice-gmail-updated":
-            o.a.updateSetting(e);
+            gmailNotifier.a.updateSetting(messageData);
             break;
           case "bg-notice-gmail-permission":
-            o.a.registClick(e);
+            gmailNotifier.a.registClick(messageData);
             break;
           case "bg-run-start-watch-bookmarks":
-            i.a.startWatchBookmarks();
+            bookmarksWatcher.a.startWatchBookmarks();
             break;
           case "login":
-            a.firefoxLogin(e);
+            loginHandler.firefoxLogin(messageData);
             break;
           case "cancelLogin":
-            a.cancelLogin();
+            loginHandler.cancelLogin();
             break;
           default:
-            if (n && n.startsWith("slave:")) return r.a.execTasks({
-              type: n,
-              payload: s
-            }, u, null === (f = c.tab) || void 0 === f ? void 0 : f.id), !0;
+            if (messageType && messageType.startsWith("slave:")) return messageBridge.a.execTasks({
+              type: messageType,
+              payload: messagePayload
+            }, sendResponse, null === (senderTab = sender.tab) || void 0 === senderTab ? void 0 : senderTab.id), !0;
         }
       }), chrome.runtime.onInstalled.addListener(async ({
-        reason: t
+        reason: installReason
       }) => {
         switch (chrome.storage.local.set({
-          onInstalled: t
-        }), t) {
+          onInstalled: installReason
+        }), installReason) {
           case "install":
-            Object(c.b)(), chrome.tabs.create({});
+            Object(uninstallModule.b)(), chrome.tabs.create({});
         }
       });
     }
@@ -8794,18 +8794,18 @@
 }, function (t, e, n) {
   "use strict";
 
-  n.r(e), function (t) {
+  n.r(e), function (globalObject) {
     n(3), n(466);
-    var e = n(244),
-      r = n(243),
-      o = n(82),
-      i = n(83),
-      s = n(21),
-      a = n(0),
-      c = n(86);
+    var messageHub = n(244),
+      slaveServices = n(243),
+      bookmarksWatcher = n(82),
+      gmailNotifier = n(83),
+      i18nModule = n(21),
+      config = n(0),
+      uninstallModule = n(86);
     n(465);
     !async function () {
-      t.i18n = s.a, e.a.start(), Object(r.a)(self), a.h || o.a.start(), i.a.start(), Object(c.a)();
+      globalObject.i18n = i18nModule.a, messageHub.a.start(), Object(slaveServices.a)(self), config.h || bookmarksWatcher.a.start(), gmailNotifier.a.start(), Object(uninstallModule.a)();
     }();
   }.call(this, n(14));
 }, function (t, e, n) {
@@ -13035,10 +13035,10 @@
       runtime: "runtime",
       suffix: "undefined" != typeof registration ? registration.scope : ""
     },
-    a = t => [s.prefix, t, s.suffix].filter(t => t && t.length > 0).join("-"),
-    c = t => t || a(s.runtime);
-  const u = t => new URL(String(t), location.href).href.replace(new RegExp("^" + location.origin), ""),
-    f = (t, e) => t.filter(t => e in t),
+    a = (t) => [s.prefix, t, s.suffix].filter((t) => t && t.length > 0).join("-"),
+    c = (t) => t || a(s.runtime);
+  const u = (t) => new URL(String(t), location.href).href.replace(new RegExp("^" + location.origin), ""),
+    f = (t, e) => t.filter((t) => e in t),
     l = async ({
       request: t,
       mode: e,
@@ -13162,7 +13162,7 @@
           n = !0, e(new Error("The open request was blocked and timed out"));
         }, this.OPEN_TIMEOUT);
         const r = indexedDB.open(this._name, this._version);
-        r.onerror = () => e(r.error), r.onupgradeneeded = t => {
+        r.onerror = () => e(r.error), r.onupgradeneeded = (t) => {
           n ? (r.transaction.abort(), r.result.close()) : "function" == typeof this._onupgradeneeded && this._onupgradeneeded(t);
         }, r.onsuccess = () => {
           const e = r.result;
@@ -13184,7 +13184,7 @@
         query: e,
         count: n,
         includeKeys: !0
-      })).map(t => t.key);
+      })).map((t) => t.key);
     }
     async getAllMatching(t, {
       index: e,
@@ -13207,7 +13207,7 @@
     async transaction(t, e, n) {
       return await this.open(), await new Promise((r, o) => {
         const i = this._db.transaction(t, e);
-        i.onabort = () => o(i.error), i.oncomplete = () => r(), n(i, t => r(t));
+        i.onabort = () => o(i.error), i.oncomplete = () => r(), n(i, (t) => r(t));
       });
     }
     async _call(t, e, n, ...r) {
@@ -13277,7 +13277,7 @@
     }
   };
   n(16);
-  const b = t => t && "object" == typeof t ? t : {
+  const b = (t) => t && "object" == typeof t ? t : {
     handle: t
   };
   class w {
@@ -13303,7 +13303,7 @@
       return this._routes;
     }
     addFetchListener() {
-      self.addEventListener("fetch", t => {
+      self.addEventListener("fetch", (t) => {
         const {
             request: e
           } = t,
@@ -13315,13 +13315,13 @@
       });
     }
     addCacheListener() {
-      self.addEventListener("message", t => {
+      self.addEventListener("message", (t) => {
         if (t.data && "CACHE_URLS" === t.data.type) {
           const {
             payload: e
           } = t.data;
           0;
-          const n = Promise.all(e.urlsToCache.map(t => {
+          const n = Promise.all(e.urlsToCache.map((t) => {
             "string" == typeof t && (t = [t]);
             const e = new Request(...t);
             return this.handleRequest({
@@ -13359,7 +13359,7 @@
       } catch (t) {
         s = Promise.reject(t);
       }
-      return s instanceof Promise && this._catchHandler && (s = s.catch(r => this._catchHandler.handle({
+      return s instanceof Promise && this._catchHandler && (s = s.catch((r) => this._catchHandler.handle({
         url: n,
         request: t,
         event: e
@@ -13487,7 +13487,7 @@
   class A {
     constructor(t = {}) {
       if (this._cacheName = c(t.cacheName), this._plugins = t.plugins || [], t.plugins) {
-        const e = t.plugins.some(t => !!t.cacheWillUpdate);
+        const e = t.plugins.some((t) => !!t.cacheWillUpdate);
         this._plugins = e ? t.plugins : [I, ...t.plugins];
       } else this._plugins = [I];
       this._fetchOptions = t.fetchOptions, this._matchOptions = t.matchOptions;
@@ -13555,14 +13555,14 @@
     }
   }
   n(59);
-  const N = t => {
+  const N = (t) => {
     const e = new URL(t, location.href);
     return e.hash = "", e.href;
   };
   class j {
     constructor(t) {
       this._cacheName = t, this._db = new m("workbox-expiration", 1, {
-        onupgradeneeded: t => this._handleUpgrade(t)
+        onupgradeneeded: (t) => this._handleUpgrade(t)
       });
     }
     _handleUpgrade(t) {
@@ -13573,7 +13573,7 @@
         unique: !1
       }), e.createIndex("timestamp", "timestamp", {
         unique: !1
-      }), (async t => {
+      }), (async (t) => {
         await new Promise((e, n) => {
           const r = indexedDB.deleteDatabase(t);
           r.onerror = () => {
@@ -13702,7 +13702,7 @@
     }
     isResponseCacheable(t) {
       let e = !0;
-      return this._statuses && (e = this._statuses.includes(t.status)), this._headers && e && (e = Object.keys(this._headers).some(e => t.headers.get(e) === this._headers[e])), e;
+      return this._statuses && (e = this._statuses.includes(t.status)), this._headers && e && (e = Object.keys(this._headers).some((e) => t.headers.get(e) === this._headers[e])), e;
     }
   }
   class k {
@@ -13739,7 +13739,7 @@
   })), O(() => !1, new class {
     constructor(t = {}) {
       if (this._cacheName = c(t.cacheName), t.plugins) {
-        const e = t.plugins.some(t => !!t.cacheWillUpdate);
+        const e = t.plugins.some((t) => !!t.cacheWillUpdate);
         this._plugins = e ? t.plugins : [I, ...t.plugins];
       } else this._plugins = [I];
       this._networkTimeoutSeconds = t.networkTimeoutSeconds || 0, this._fetchOptions = t.fetchOptions, this._matchOptions = t.matchOptions;
@@ -13783,7 +13783,7 @@
     }) {
       let r;
       return {
-        promise: new Promise(e => {
+        promise: new Promise((e) => {
           r = setTimeout(async () => {
             e(await this._respondFromCache({
               request: t,

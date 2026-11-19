@@ -47,7 +47,20 @@ PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORIGINAL = os.path.join(PROJECT, "original", "wemark")
 REBUILD = os.path.join(PROJECT, "rebuild")
 LEGACY_NORMALIZER = os.path.join(PROJECT, "scripts", "legacy-url-normalizer.js")
-PROJECT_VERSION = "0.0.1"
+
+
+def _read_project_version():
+    try:
+        with open(os.path.join(PROJECT, "VERSION"), "r", encoding="utf-8") as f:
+            v = f.read().strip()
+    except OSError:
+        v = "0.0.1"
+    if not re.match(r"^\d+\.\d+\.\d+$", v):
+        raise SystemExit(f"invalid VERSION: {v!r} (want x.y.z)")
+    return v
+
+
+PROJECT_VERSION = _read_project_version()
 
 
 def main():
@@ -113,6 +126,10 @@ def main():
 
     # 2b2. remove Infinity official dependencies/links/telemetry
     debrand(mock)
+
+    # 2b2b. make fetched cloud icons selectable by click, not only by the
+    # cropper change event (remote icons have no local crop step).
+    patch_add_icon_flow()
 
     # 2b3. account+password registration page, shared with the web build
     install_register_page(mock)
@@ -283,6 +300,73 @@ def hide_retired_ui():
         f.write(text)
     print("  hid: hideInfinityAI setting and forgot-password login entry")
 
+
+def patch_add_icon_flow():
+    """Select fetched icons on click; keep the cropper for local uploads.
+
+    Upstream wires cloud icons only through i-imgicon's on-change event, which
+    is emitted by the cropper. Clicking a fetched icon therefore opens the
+    cropper but leaves bgType/imgType at their defaults, so Add silently
+    submits a color icon (or aborts without feedback). Remote icons need no
+    crop, so select them directly and skip the cropper; local uploaded icons
+    keep the existing crop/confirm path (canDelete=true).
+
+    This component exists in both the newtab bundle (14.js) and the toolbar
+    popup quick-add bundle (popup/popup.js), so patch both copies.
+    """
+    cloud_old = (
+        'class="img-item-box cloud-img-box '
+        '${"image"===this.value.bgType&&"cloud"===this.imgType&&this.imgIndex===e?"active":""}"\n'
+        '          >'
+    )
+    cloud_new = (
+        'class="img-item-box cloud-img-box '
+        '${"image"===this.value.bgType&&"cloud"===this.imgType&&this.imgIndex===e?"active":""}"\n'
+        '            @click="${()=>this.chooseCloudImg(e)}"\n'
+        '          >'
+    )
+    edit_old = ('this._editImg=()=>{this.cropper.init(this.preViewImgUrl,this.bgColor),'
+                'this.cropper.show()}')
+    edit_new = ('this._editImg=()=>{if(!this.canDelete)return;'
+                'this.cropper.init(this.preViewImgUrl,this.bgColor),this.cropper.show()}')
+    handle_re = re.compile(
+        r'(this\.handleValue=async\(\)=>\{try\{await this\.saveImage\(\)\})'
+        r'catch\(t\)\{return!!this\.localImagePreViewUrl&&\(t&&t\.message\?'
+        r'([A-Za-z_$][\w$]*)\.message\.error\(t\.message\):'
+        r'\2\.message\.error\(t\|\|"upload error"\),!1\)\}(return!0\})')
+    submit_re = re.compile(
+        r'\}catch\(t\)\{if\(this\.subSpin=!1,!this\.localImagePreViewUrl\)return;'
+        r'return void\(t&&t\.message\?([A-Za-z_$][\w$]*)\.message\.error\(t\.message\):'
+        r'\1\.message\.error\(t\|\|"upload error"\)\)\}')
+
+    for rel in ("14.js", "popup/popup.js"):
+        path = os.path.join(REBUILD, rel)
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        n_cloud = text.count(cloud_old)
+        if n_cloud:
+            text = text.replace(cloud_old, cloud_new)
+        n_edit = text.count(edit_old)
+        if n_edit:
+            text = text.replace(edit_old, edit_new)
+
+        def _show_error(m):
+            sym = m.group(2)
+            return ('%scatch(t){t&&t.message?%s.message.error(t.message):'
+                    '%s.message.error(t||"upload error");return!1}%s'
+                    % (m.group(1), sym, sym, m.group(3)))
+
+        text, n_handle = handle_re.subn(_show_error, text)
+        text, n_submit = submit_re.subn(
+            lambda m: ('}catch(t){this.subSpin=!1;return void(t&&t.message?%s.message.error(t.message):'
+                       '%s.message.error(t||"upload error"))}' % (m.group(1), m.group(1))),
+            text)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"  add icon {rel}: cloud select {n_cloud}, cropper guard {n_edit}, "
+              f"handle errors {n_handle}, submit errors {n_submit}")
 
 def _iter_files(root, exts):
     for base, _dirs, files in os.walk(root):

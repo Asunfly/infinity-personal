@@ -3,56 +3,56 @@
     "use strict";
 
     r.r(t), r.d(t, "LocalSync", function () {
-      return o.a;
+      return localSyncModule.a;
     }), r.d(t, "syncTabsStore", function () {
-      return o.b;
+      return localSyncModule.b;
     }), r.d(t, "pluginStore", function () {
-      return a.pluginStore;
+      return pluginStoreModule.pluginStore;
     }), r.d(t, "userStore", function () {
-      return u.userStore;
+      return userStoreModule.userStore;
     }), r.d(t, "settingStore", function () {
-      return c.b;
+      return settingStoreModule.b;
     }), r.d(t, "requestCalcSize", function () {
-      return c.a;
+      return settingStoreModule.a;
     }), r.d(t, "siteStore", function () {
-      return l.a;
+      return siteStoreModule.a;
     }), r.d(t, "searchStore", function () {
-      return s.a;
+      return searchStoreModule.a;
     }), r.d(t, "wallpaperStore", function () {
-      return i.a;
+      return wallpaperStoreModule.a;
     }), r.d(t, "todoStore", function () {
-      return f.a;
+      return todoStoreModule.a;
     }), r.d(t, "noteStore", function () {
-      return p.a;
+      return noteStoreModule.a;
     }), r.d(t, "weatherStore", function () {
-      return d.weatherStore;
+      return weatherStoreModule.weatherStore;
     }), r.d(t, "gmailStore", function () {
-      return b;
+      return gmailStore;
     }), r.d(t, "syncStore", function () {
-      return h.syncStore;
+      return syncStoreModule.syncStore;
     }), r.d(t, "privacyStore", function () {
-      return v;
+      return privacyStore;
     });
-    var n = r(2),
-      o = r(309),
-      a = r(431),
-      u = r(429),
-      c = r(430),
-      l = r(612),
-      s = r(613),
-      i = r(609),
-      f = r(383),
-      p = r(614),
-      d = r(610),
-      y = r(13),
-      D = function (e, t, r, n) {
+    var mobx = r(2),
+      localSyncModule = r(309),
+      pluginStoreModule = r(431),
+      userStoreModule = r(429),
+      settingStoreModule = r(430),
+      siteStoreModule = r(612),
+      searchStoreModule = r(613),
+      wallpaperStoreModule = r(609),
+      todoStoreModule = r(383),
+      noteStoreModule = r(614),
+      weatherStoreModule = r(610),
+      storageManagers = r(13),
+      __decorate = function (e, t, r, n) {
         var o,
           a = arguments.length,
           u = a < 3 ? t : null === n ? n = Object.getOwnPropertyDescriptor(t, r) : n;
         if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) u = Reflect.decorate(e, t, r, n);else for (var c = e.length - 1; c >= 0; c--) (o = e[c]) && (u = (a < 3 ? o(u) : a > 3 ? o(t, r, u) : o(t, r)) || u);
         return a > 3 && u && Object.defineProperty(t, r, u), u;
       };
-    class S extends o.a {
+    class GmailStore extends localSyncModule.a {
       constructor() {
         super(...arguments), this.unreadEmailCount = null;
       }
@@ -60,18 +60,18 @@
         this.unreadEmailCount !== e && (this.unreadEmailCount = e);
       }
     }
-    D([n.g], S.prototype, "unreadEmailCount", void 0), D([n.b], S.prototype, "update", null);
-    const b = new S();
-    b.initSyncStore(y.c, ["unreadEmailCount"]);
-    var h = r(602),
-      g = function (e, t, r, n) {
+    __decorate([mobx.g], GmailStore.prototype, "unreadEmailCount", void 0), __decorate([mobx.b], GmailStore.prototype, "update", null);
+    const gmailStore = new GmailStore();
+    gmailStore.initSyncStore(storageManagers.c, ["unreadEmailCount"]);
+    var syncStoreModule = r(602),
+      __decorate2 = function (e, t, r, n) {
         var o,
           a = arguments.length,
           u = a < 3 ? t : null === n ? n = Object.getOwnPropertyDescriptor(t, r) : n;
         if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) u = Reflect.decorate(e, t, r, n);else for (var c = e.length - 1; c >= 0; c--) (o = e[c]) && (u = (a < 3 ? o(u) : a > 3 ? o(t, r, u) : o(t, r)) || u);
         return a > 3 && u && Object.defineProperty(t, r, u), u;
       };
-    class w extends o.a {
+    class PrivacyStore extends localSyncModule.a {
       constructor() {
         super(...arguments), this.userDate = 0, this.collectData = 0;
       }
@@ -91,9 +91,9 @@
         this.collectData = -1;
       }
     }
-    g([n.g], w.prototype, "userDate", void 0), g([n.g], w.prototype, "collectData", void 0), g([n.b], w.prototype, "agreeUserData", null), g([n.b], w.prototype, "refuseUserData", null), g([n.b], w.prototype, "resetUserData", null), g([n.b], w.prototype, "agreeCollectData", null), g([n.b], w.prototype, "refuseCollectData", null);
-    const v = new w();
-    v.initSyncStore(y.f, ["userDate", "collectData"]), Object(n.f)({
+    __decorate2([mobx.g], PrivacyStore.prototype, "userDate", void 0), __decorate2([mobx.g], PrivacyStore.prototype, "collectData", void 0), __decorate2([mobx.b], PrivacyStore.prototype, "agreeUserData", null), __decorate2([mobx.b], PrivacyStore.prototype, "refuseUserData", null), __decorate2([mobx.b], PrivacyStore.prototype, "resetUserData", null), __decorate2([mobx.b], PrivacyStore.prototype, "agreeCollectData", null), __decorate2([mobx.b], PrivacyStore.prototype, "refuseCollectData", null);
+    const privacyStore = new PrivacyStore();
+    privacyStore.initSyncStore(storageManagers.f, ["userDate", "collectData"]), Object(mobx.f)({
       enforceActions: "observed"
     });
   }

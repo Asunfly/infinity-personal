@@ -22,6 +22,8 @@ const { cfg } = require("../src/config");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("../src/captcha");
 const { createZip, crc32 } = require("../src/zip");
 const wallpaperUpstream = require("../src/wallpaper-upstream");
+const legacyIconUpstream = require("../src/legacy-icon-upstream");
+const iconCache = require("../src/icon-cache");
 
 after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
 
@@ -493,6 +495,32 @@ test("wallpaper-upstream: allowlist and normalizer", () => {
   assert.equal(wallpaperUpstream.cleanImageQuery("imageView2/2/w/600/format/webp/interlace/1"),
     "imageView2/2/w/600/format/webp/interlace/1");
   assert.equal(wallpaperUpstream.cleanImageQuery("<script>"), "");
+});
+test("legacy-icon-upstream: allowlist and cache key", () => {
+  assert.equal(legacyIconUpstream.allowedUrl(
+    "https://infinityicon.infinitynewtab.com/user-share-icon/a.png"), true);
+  assert.equal(legacyIconUpstream.allowedUrl(
+    "https://infinitypro-img.infinitynewtab.com/custom-icon/a.png"), true);
+  assert.equal(legacyIconUpstream.allowedUrl(
+    "https://infinity-permanent.infinitynewtab.com/infinity/search-add/a.png"), true);
+  assert.equal(legacyIconUpstream.allowedUrl(
+    "http://infinityicon.infinitynewtab.com/a.png"), false);
+  assert.equal(legacyIconUpstream.allowedUrl(
+    "https://example.com/a.png"), false);
+  assert.equal(legacyIconUpstream.allowedUrl(
+    "https://user@infinityicon.infinitynewtab.com/a.png"), false);
+  assert.equal(legacyIconUpstream.allowedUrl("not a url"), false);
+  assert.equal(legacyIconUpstream.cacheKey("a"), legacyIconUpstream.cacheKey("a"));
+  assert.notEqual(legacyIconUpstream.cacheKey("a"), legacyIconUpstream.cacheKey("b"));
+});
+test("icon-cache: key and cache lookup guards", () => {
+  assert.equal(iconCache.cacheKey("https://example.com/a.png"),
+    iconCache.cacheKey("https://example.com/a.png"));
+  assert.notEqual(iconCache.cacheKey("https://example.com/a.png"),
+    iconCache.cacheKey("https://example.com/b.png"));
+  assert.equal(iconCache.getCached("not-a-key"), null);
+  assert.equal(iconCache.getCached("0".repeat(64)), null);
+  assert.ok(iconCache.maxBytes <= 2 * 1024 * 1024);
 });
 test("content: ENGINES", () => {
   assert.equal(ENGINES.length, 8);

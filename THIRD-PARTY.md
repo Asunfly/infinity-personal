@@ -1,6 +1,6 @@
 # 第三方服务与去 Infinity 依赖说明
 
-本项目（`rebuild/` 扩展 + `web/` Web 端 + `backend/` 私有后端）的客户端运行时不再依赖任何 Infinity 官方域名、CDN、接口、商店页或遥测。唯一受控例外是 `backend/src/wallpaper-upstream.js`：它代表客户端读取官方壁纸目录、把图片缓存到本地后经 `/wallpaper/img/<hash>` 返回；客户端自身从不直连官方域名。下面列出仍然存在的第三方服务、当前实现状态，以及需要自行申请凭据的部分。
+本项目（`rebuild/` 扩展 + `web/` Web 端 + `backend/` 私有后端）的客户端运行时不再依赖任何 Infinity 官方域名、CDN、接口、商店页或遥测。受控例外有两处：`backend/src/wallpaper-upstream.js` 代表客户端读取官方壁纸目录，把图片缓存到本地后经 `/wallpaper/img/<hash>` 返回；`backend/src/legacy-icon-upstream.js` 只用于旧备份图标迁移，把白名单官方图标缓存到本地后经 `/legacy-icon?u=...` 返回。客户端自身从不直连官方域名。下面列出仍然存在的第三方服务、当前实现状态，以及需要自行申请凭据的部分。
 
 > 部署包需要 `rebuild/`、`web/` 和 `backend/`（Web 端复用 `rebuild/` 里的图片/图标/语言包）。`original/`、`analysis/`、`scripts/patch.py`、`scripts/patch-web.py`、`scripts/download-assets.py` 里仍会出现原始 Infinity 主机/URL，仅用于对照、构建期替换和资源溯源，不参与运行时，也不需要随部署分发。
 
@@ -70,6 +70,14 @@
 | 其他列出的站点 | 官方目录代理（官方整理源） | 多数没有官方公开 API，需要自建精选/抓取授权并逐站确认许可证 |
 
 注意：上游返回的图片版权/许可证由各来源决定（部分条目带 `license` 元数据）；本项目只做私有部署的按需缓存，不批量镜像。若公开分发，请自行确认各来源的使用条款。
+
+### 2.3.1 旧备份图标迁移缓存
+
+旧版备份里的站点图标通常指向官方 `infinityicon` / `infinitypro-img` / `infinity-permanent` CDN。内网站点无法通过目标站 favicon 重建原来的自定义图标，因此导入时归一化器会把这些图标改写成后端 `/legacy-icon?u=<原始URL>`；`backend/src/legacy-icon-upstream.js` 只允许上述三个 HTTPS 主机，拒绝重定向，单个图标上限 2MB，首次拉取后缓存在 `backend/data/legacy-icon-cache/`。客户端只请求私有后端，不直接访问官方域名；离线或拉取失败时返回本地灰色占位图。
+
+### 2.3.2 添加链接图标缓存
+
+与官方“抓到/上传的图标统一落到自己的存储再换链接”的模型保持一致：`/v2/icon/get_logo_list` 和 `/v2/icon/get_icon_urls` 在目标站解析出候选图标后，会由后端下载到 `backend/data/icon-cache/`，返回 `/icon-cache/<hash>.<ext>` 后端链接；本地图标仍通过上传接口落到 `backend/data/uploads/`。这样扩展/Web/同步备份里保存的都是可长期访问的私有链接，不依赖目标站 hotlink、CORS 或混合内容策略。抓取遵守 SSRF 公网 IP 校验、单图标 2MB 上限和图片类型白名单；目标站不可达时回退到本地精选图标或占位图。
 
 ### 2.4 添加面板分类快照（构建期）
 

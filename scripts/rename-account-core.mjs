@@ -196,7 +196,7 @@ const srcOf = (node) => code.slice(node.start, node.end);
 //    local letters per file — resolved via export keys + value checks).
 // ===========================================================================
 {
-  const factory = factoryByMarker('"11.0.41"', "config module");
+  const factory = factoryByMarker('"1783058950124"', "config module");
   const scope = factory.scope;
   const keys = exportKeyMap(factory);
   // key -> [newName, valueCheck] ; valueCheck runs on the initializer source.
@@ -206,7 +206,7 @@ const srcOf = (node) => code.slice(node.start, node.end);
     ["s", ["isWebBuild", s => s.trim() === "!1"]],
     ["e", ["edition", s => s.includes('"pro"')]],
     ["c", ["browserName", s => s.includes('"chrome"')]],
-    ["z", ["extensionVersion", s => s.includes('"11.0.41"')]],
+    ["z", ["extensionVersion", s => /^"\d+\.\d+\.\d+"/.test(s.trim())]],
     ["d", ["buildId", s => s.includes('"1783058950124"')]],
     ["o", ["isMac", s => s.includes("navigator.platform")]],
     ["v", ["tutorialCdnHost", s => s.includes("jiaocheng.inftab.com") || (s.match(/""/g) || []).length >= 2]],
