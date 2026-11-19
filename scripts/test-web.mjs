@@ -16,7 +16,7 @@
  *
  * Env: BASE_URL, CHROME, CDP_PORT.
  */
-import { spawn } from "node:child_process";
+import { spawn, execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,13 +80,25 @@ async function main() {
   for (const k of ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"]) delete env[k];
   env.NO_PROXY = "127.0.0.1,localhost";
   env.no_proxy = env.NO_PROXY;
-  const chrome = spawn(chromePath, [
-    "--headless=new", "--no-first-run", "--no-default-browser-check",
+  const args = [
+    "--headless", "--no-first-run", "--no-default-browser-check",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
     `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`,
     "--window-size=1440,900", "--ignore-certificate-errors", "about:blank",
-  ], { env, stdio: ["ignore", "pipe", "pipe"] });
-  chrome.stderr.on("data", () => {});
+  ];
+  // On macOS, launching the Chrome for Testing app activates it and brings
+  // any existing Chrome for Testing window to the front. Launch hidden and
+  // in the background instead so a test run never disturbs the user.
+  const appBundle = chromePath.includes(".app/")
+    ? chromePath.slice(0, chromePath.indexOf(".app/") + 4)
+    : null;
+  let chrome = null;
+  if (process.platform === "darwin" && appBundle) {
+    execFileSync("/usr/bin/open", ["-gj", "-na", appBundle, "--args", ...args], { env });
+  } else {
+    chrome = spawn(chromePath, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+    chrome.stderr.on("data", () => {});
+  }
 
   let version;
   for (let i = 0; i < 40; i++) {
@@ -95,7 +107,8 @@ async function main() {
   }
   if (!version) {
     console.error("FAIL isolated Chrome never exposed a CDP endpoint");
-    chrome.kill("SIGTERM");
+    if (chrome) chrome.kill("SIGTERM");
+    else { try { execSync(`pkill -f "user-data-dir=${PROFILE}" || true`); } catch (e) {} }
     process.exit(1);
   }
 
@@ -152,11 +165,29 @@ async function main() {
     report("home: title", home.title.includes("Infinity"), home.title);
     report("home: newtab-main rendered", home.tags.includes("newtab-main"));
     report("home: search rendered", home.tags.includes("newtab-search"));
-    const dlEntry = await evalJs(`(() => { const a=document.getElementById('infinity-download-ext'); return a ? {href:a.getAttribute('href')} : null; })()`);
-    report("home: extension download entry", !!(dlEntry && dlEntry.href === "/extension/download"), dlEntry ? dlEntry.href : "missing");
+    const dlEntry = await evalJs(`!!document.getElementById('infinity-download-ext')`);
+    report("home: no floating download entry", !dlEntry, String(dlEntry));
     const homeExceptions = events.slice(markHome).filter((e) => e.method === "Runtime.exceptionThrown").length;
     report("home: no console exception", homeExceptions === 0, String(homeExceptions));
     report("home: no failed request", failed.length === 0, String(failed.length));
+    const sources = await evalJs(`(window.__INFINITY__ && window.__INFINITY__.wallpaper_sources || []).slice(0, 4).map((s) => ({ value: s.value, name: s.name, desc: s.desc }))`);
+    const sourcesOk = Array.isArray(sources) && sources.length === 4 &&
+      sources.every((s) => s.name && s.desc && !/^[a-z0-9_]+$/.test(s.name) && !/^[a-z0-9_]+$/.test(s.desc));
+    report("home: wallpaper sources localized", sourcesOk, JSON.stringify(sources && sources.slice(0, 2)));
+    const searchTypes = await evalJs(`(() => {
+      const out = [], stack = [document];
+      while (stack.length) {
+        const root = stack.pop();
+        if (root.querySelectorAll) {
+          root.querySelectorAll('.search-type-item').forEach((el) => out.push((el.textContent || '').trim()));
+          root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) stack.push(el.shadowRoot); });
+        }
+      }
+      return [...new Set(out)];
+    })()`);
+    const searchTypesOk = Array.isArray(searchTypes) && searchTypes.length >= 5 &&
+      !searchTypes.some((n) => /^(html|photos|news|videos|map)$/.test(n));
+    report("home: search type labels localized", searchTypesOk, JSON.stringify(searchTypes));
 
     // 2. account+password registration page
     const markReg = events.length;
@@ -194,6 +225,46 @@ async function main() {
       return s && s.isLogin && s.userInfo && s.userInfo.uid ? s : null;
     }, 10000, "store-user session");
     report("register: session stored", true, session.userInfo.uid);
+
+    // 3b. the extension download entry now lives in the side drawer's 我的
+    //     panel as an expanded 关于 card (the web build requires login).
+    const gear = await waitFor(async () => {
+      const found = await evalJs(`(() => {
+        var stack=[document];
+        while(stack.length){
+          var root=stack.pop(); var els=root.querySelectorAll('*');
+          for(var i=0;i<els.length;i++){
+            var el=els[i];
+            if(el.classList && el.classList.contains('btn-settings')){ el.click(); return true; }
+            if(el.shadowRoot) stack.push(el.shadowRoot);
+          }
+        }
+        return false;
+      })()`);
+      return found || null;
+    }, 15000, "settings gear");
+    report("home: settings gear available", !!gear, "clicked");
+    const about = await waitFor(async () => {
+      const v = await evalJs(`(() => {
+        var stack=[document];
+        while(stack.length){
+          var root=stack.pop(); var els=root.querySelectorAll('*');
+          for(var i=0;i<els.length;i++){
+            var el=els[i];
+            if(el.id==='infinity-about-card'){
+              var a=el.querySelector('.infinity-about-download');
+              var p=el.querySelector('.infinity-about-version');
+              return {href:a&&a.getAttribute('href'), version:p&&p.textContent.trim()};
+            }
+            if(el.shadowRoot) stack.push(el.shadowRoot);
+          }
+        }
+        return null;
+      })()`);
+      return v && v.href ? v : null;
+    }, 10000, "about card in 我的 drawer");
+    report("about: download button in drawer", about.href === "/extension/download", about.href);
+    report("about: version shown", /^v\d+\.\d+\.\d+/.test(about.version || ""), about.version);
 
     // 4. initial auto backup, verified through the public API so the same
     //    test works against a remote (Docker/LAN) deployment.
@@ -260,7 +331,8 @@ async function main() {
   } catch (e) {
     report("run", false, e.message);
   } finally {
-    chrome.kill("SIGTERM");
+    if (chrome) chrome.kill("SIGTERM");
+    else { try { execSync(`pkill -f "user-data-dir=${PROFILE}" || true`); } catch (e) {} }
   }
 
   const failedSteps = results.filter((r) => !r.ok);

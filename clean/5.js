@@ -129,7 +129,13 @@
         return isWebBuild ? "web" : "chrome";
       },
       get supportCookie() {
-        return !g && "safari" !== this.runtimePlatform;
+        if (g || "safari" === this.runtimePlatform) return false;
+        try {
+          var u = new URL(apiBaseV2, location.origin);
+          return u.protocol === "https:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+        } catch (e) {
+          return true;
+        }
       },
       get runtimePlatform() {
         return hasAbpExtension ? "360" : detectBrowser().broswer;

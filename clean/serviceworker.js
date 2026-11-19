@@ -13730,19 +13730,13 @@
       }
     })];
   var M;
-  O(({
-    url: t
-  }) => "/get_concat_info" === t.pathname, new S({
+  O(() => !1, new S({
     cacheName: "infinity-api",
     plugins: R
-  })), O(({
-    url: t
-  }) => "/v2/get_ext_version" === t.pathname, new S({
+  })), O(() => !1, new S({
     cacheName: "infinity-api",
     plugins: R
-  })), O(({
-    url: t
-  }) => "/v2/get_user_wallpaper_library" === t.pathname, new class {
+  })), O(() => !1, new class {
     constructor(t = {}) {
       if (this._cacheName = c(t.cacheName), t.plugins) {
         const e = t.plugins.some((t) => !!t.cacheWillUpdate);
@@ -13852,17 +13846,11 @@
   }({
     cacheName: "infinity-api",
     plugins: L
-  })), O(({
-    url: t
-  }) => "/get-wallpaper" === t.pathname, new A({
+  })), O(() => !1, new A({
     cacheName: "infinity-wallpaper-list"
-  })), O(({
-    url: t
-  }) => "/get-icons" === t.pathname, new A({
+  })), O(() => !1, new A({
     cacheName: "infinity-data-api"
-  })), O(({
-    url: t
-  }) => ["/api/chat/list", "/api/chat/recommended", "/api/chat/assistant-list", "/api/chat-pay/vip-group"].includes(t.pathname), new S({
+  })), O(() => !1, new S({
     cacheName: "req-data-api",
     plugins: (M = 600, [new C({
       maxAgeSeconds: M,

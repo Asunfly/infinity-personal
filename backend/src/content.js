@@ -27,16 +27,39 @@ function wallpaperList() {
     name: f.replace(/\.[^.]+$/, ""),
   }));
 }
+
+/** Local fallback for one wallpaper source: assets/wallpapers/<source>/. */
+function wallpaperListForSource(source) {
+  if (!source) return wallpaperList();
+  const relDir = `wallpapers/${source}`;
+  return listAssetFiles(relDir).map((f) => {
+    const key = `${source}/${f}`;
+    const url = `${cfg.base}/assets/${encodeURI(key)}`;
+    return {
+      _id: "wp-" + crypto.createHash("md5").update(key).digest("hex").slice(0, 12),
+      source,
+      src: { rawSrc: url },
+      rawUrl: url,
+      url,
+      name: f.replace(/\.[^.]+$/, ""),
+    };
+  });
+}
 const ENGINES = [
-  { name: "Google", seId: "google", logo: `${cfg.base}/cdn/permanent/infinity/search-add/google.png`, desc: "Google", types: ["web"] },
-  { name: "Bing", seId: "bing", logo: `${cfg.base}/cdn/permanent/infinity/search-add/bing_new.png`, desc: "Bing", types: ["web"] },
-  { name: "Baidu", seId: "baidu", logo: `${cfg.base}/cdn/permanent/infinity/search-add/baidu.png`, desc: "百度", types: ["web"] },
-  { name: "DuckDuckGo", seId: "duckduckgo", logo: `${cfg.base}/cdn/permanent/infinity/search-add/duckduckgo.png`, desc: "DuckDuckGo", types: ["web"] },
-  { name: "Sogou", seId: "sogou", logo: `${cfg.base}/cdn/permanent/infinity/search-add/sougou.png`, desc: "搜狗", types: ["web"] },
-  { name: "Yandex", seId: "yandex", logo: `${cfg.base}/cdn/permanent/infinity/search-add/yandex.png`, desc: "Yandex", types: ["web"] },
-  { name: "Yahoo", seId: "yahoo", logo: `${cfg.base}/cdn/permanent/infinity/search-add/yahoo.png`, desc: "Yahoo", types: ["web"] },
-  { name: "360", seId: "360", logo: `${cfg.base}/cdn/permanent/infinity/search-add/360.png`, desc: "360搜索", types: ["web"] },
+  { name: "Google", seId: "google", logo: `${cfg.base}/cdn/permanent/infinity/search-add/google.png`, desc: "Google", searchUrl: "https://www.google.com/search?q=" },
+  { name: "Bing", seId: "bing", logo: `${cfg.base}/cdn/permanent/infinity/search-add/bing_new.png`, desc: "Bing", searchUrl: "https://www.bing.com/search?q=" },
+  { name: "Baidu", seId: "baidu", logo: `${cfg.base}/cdn/permanent/infinity/search-add/baidu.png`, desc: "百度", searchUrl: "https://www.baidu.com/s?wd=" },
+  { name: "DuckDuckGo", seId: "duckduckgo", logo: `${cfg.base}/cdn/permanent/infinity/search-add/duckduckgo.png`, desc: "DuckDuckGo", searchUrl: "https://duckduckgo.com/?q=" },
+  { name: "Sogou", seId: "sogou", logo: `${cfg.base}/cdn/permanent/infinity/search-add/sougou.png`, desc: "搜狗", searchUrl: "https://www.sogou.com/web?query=" },
+  { name: "Yandex", seId: "yandex", logo: `${cfg.base}/cdn/permanent/infinity/search-add/yandex.png`, desc: "Yandex", searchUrl: "https://yandex.com/search/?text=" },
+  { name: "Yahoo", seId: "yahoo", logo: `${cfg.base}/cdn/permanent/infinity/search-add/yahoo.png`, desc: "Yahoo", searchUrl: "https://search.yahoo.com/search?p=" },
+  { name: "360", seId: "360", logo: `${cfg.base}/cdn/permanent/infinity/search-add/360.png`, desc: "360搜索", searchUrl: "https://www.so.com/s?q=" },
 ];
+// The add-panel client reads engine.types[0].url; the official API returns
+// type objects, not the "web" string used by the old local stub.
+for (const engine of ENGINES) {
+  engine.types = [{ name: "网页", url: engine.searchUrl }];
+}
 function iconPool() {
   const dir = path.join(cfg.assetDir, "cdn/icon/icon");
   if (!fs.existsSync(dir)) return [];
@@ -44,4 +67,4 @@ function iconPool() {
     .map((f) => ({ url: `${cfg.base}/cdn/icon/icon/${f}`, name: f.replace(/\.png$/i, ""), source: "infinity" }));
 }
 
-module.exports = { wallpaperList, ENGINES, iconPool };
+module.exports = { wallpaperList, wallpaperListForSource, ENGINES, iconPool };

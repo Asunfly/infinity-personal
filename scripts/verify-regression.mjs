@@ -26,7 +26,7 @@
  *   live in SIDE-USER, the logout button in USER-PROFILE, the wallpaper
  *   picker opens from the Settings tab's wallpaper card.
  */
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -74,7 +74,8 @@ function report(flow, pass, detail = "") {
 const WIN_W = 1920; // window width: the side panel docks in view at 1920
 function launch() {
   const args = [
-    "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run",
+    "--headless", "--no-sandbox", "--disable-gpu", "--no-first-run",
+    "--lang=en-US", "--accept-lang=en-US",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
     `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}`,
     `--window-size=${WIN_W},900`, `--load-extension=${extDir}`,
@@ -90,6 +91,16 @@ function launch() {
   delete env.all_proxy; delete env.ALL_PROXY;
   env.NO_PROXY = "127.0.0.1,localhost";
   env.no_proxy = "127.0.0.1,localhost";
+  // On macOS, launching the Chrome for Testing app activates it and brings
+  // any existing Chrome for Testing window to the front. Launch hidden and
+  // in the background instead so a test run never disturbs the user.
+  const appBundle = CHROME.includes(".app/")
+    ? CHROME.slice(0, CHROME.indexOf(".app/") + 4)
+    : null;
+  if (process.platform === "darwin" && appBundle) {
+    execFileSync("/usr/bin/open", ["-gj", "-na", appBundle, "--args", ...args], { env });
+    return null;
+  }
   return spawn(CHROME, args, { env, stdio: ["ignore", "pipe", "pipe"] });
 }
 
@@ -529,50 +540,32 @@ try {
   };
 
   // ================= Phase 1: register =================
+  // Account+password page shared with the web build: no email code, no
+  // graphic captcha, no third-party login.
   let s = await openPage("user-register/index.html");
   let h = mk(s);
   let m = mark();
-  await h.clickEl(`el.tagName === 'INPUT' && el.name === 'imgcode'`, "imgcode");
-  // The graphic captcha is real now: read the code the server stored for
-  // this page's captcha_token cookie (see captchaCode). The email code
-  // below stays the fixed 123456 (deferred by the user).
-  const imgCode = await h.captchaCode();
-  if (!imgCode) console.log("  WARNING: could not read the graphic captcha code — send-code will fail with 3021");
-  else console.log("  graphic captcha code read from DB:", imgCode);
-  await h.typeText(imgCode || "0000");
-  await h.clickEl(`el.tagName === 'INPUT' && el.name === 'email'`, "email");
+  const formReady = await evalIn(s, `!!document.getElementById('register-form')`);
+  report("register page loaded", formReady === true, String(formReady));
+  await h.clickEl(`el.id === 'email'`, "email");
   await h.typeText(EMAIL);
-  await h.clickEl(`el.tagName === 'BUTTON'`, "send code");
-  await sleep(4000);
-  await h.clickEl(`el.tagName === 'INPUT' && el.name === 'code'`, "code");
-  await h.typeText("123456");
-  const secondBtn = await evalIn(s, `(() => {
-    const btns = [];
-    (function walk(root){ for (const el of root.querySelectorAll('*')) { if (el.tagName === 'BUTTON') btns.push(el); if (el.shadowRoot) walk(el.shadowRoot); } })(document);
-    if (btns.length < 2) return null;
-    const r = btns[1].getBoundingClientRect();
-    return {x: r.x + r.width / 2, y: r.y + r.height / 2};
-  })()`);
-  if (secondBtn) await h.clickAt(secondBtn.x, secondBtn.y);
-  await sleep(5000);
-  const hasPw = await evalIn(s, `(() => { const names = []; (function walk(r){ for (const el of r.querySelectorAll('*')) { if (el.tagName === 'INPUT') names.push(el.name); if (el.shadowRoot) walk(el.shadowRoot); } })(document); return names.includes('password'); })()`);
+  await h.clickEl(`el.id === 'password'`, "password");
+  await h.typeText(PASSWORD);
+  await h.clickEl(`el.id === 'confirm'`, "confirm");
+  await h.typeText(PASSWORD);
+  await h.clickEl(`el.id === 'submit'`, "register");
+  await sleep(6000);
   let registered = false;
-  if (hasPw) {
-    await h.clickEl(`el.tagName === 'INPUT' && el.name === 'password'`, "password");
-    await h.typeText(PASSWORD);
-    await h.clickEl(`el.tagName === 'INPUT' && el.name === 'repeatPassword'`, "repeatPassword");
-    await h.typeText(PASSWORD);
-    await h.clickEl(`el.tagName === 'BUTTON'`, "register");
-    await sleep(5000);
-    const su = await evalIn(s, `(() => { const v = localStorage.getItem('store-user'); if (!v) return null; const j = JSON.parse(v); return j.token ? j.userInfo.uid : null; })()`);
-    registered = !!su;
-  }
+  const su = await evalIn(s, `(() => { const v = localStorage.getItem('store-user'); if (!v) return null; const j = JSON.parse(v); return j.token && j.userInfo && j.userInfo.uid ? j.userInfo.uid : null; })()`);
+  registered = !!su;
   report("register new account", registered && errsSince(m) === 0, registered ? `uid ok, ${errsSince(m)} exceptions, ${failedSince(m).length} failed reqs` : "register did not complete");
 
   // ================= Phase 2: newtab flows =================
-  s = await openPage("newtab/index.html");
-  h = mk(s);
+  // The register page already navigated this tab to a fresh new-tab page.
+  // Reuse it instead of opening a second tab: two live new-tab documents
+  // split the sync master/slave lock and can skip the first auto-backup.
   await sleep(9000);
+  h = mk(s);
   m = mark();
   const loggedIn = await evalIn(s, `(() => { const v = localStorage.getItem('store-user'); if (!v) return false; const j = JSON.parse(v); return !!j.token && !!j.userInfo.uid; })()`);
   report("newtab logged-in after register", loggedIn === true, `token present: ${loggedIn}`);
@@ -635,6 +628,22 @@ try {
     meOk = /Sync with other devices|Backup and recovery|v11\.0\.41/.test(d);
   }
   report("Me tab opens", meOk && errsSince(m) === 0, meOk ? `${errsSince(m)} exceptions` : "Me nav not found");
+
+  // the About card is kept for the extension (version only, no download)
+  const aboutCard = await evalIn(s, `(() => {
+    const host = ${hostJsFor('SIDE-USER')};
+    if (!host) return null;
+    let card = null;
+    (function walk(root){ for (const el of root.querySelectorAll('*')) {
+      if (el.tagName === 'INFINITO-CARD' && /About|关于/.test(el.cTitle || '')) card = el;
+      if (el.shadowRoot) walk(el.shadowRoot);
+    } })(host.shadowRoot || host);
+    if (!card) return null;
+    const v = card.querySelector('.version');
+    return {title: card.cTitle, version: v ? v.textContent.trim() : null,
+            download: !!card.querySelector('a[href*="extension/download"]')};
+  })()`);
+  report("about card: version, no download", !!(aboutCard && /^v11\.0\.41/.test(aboutCard.version || "") && !aboutCard.download), JSON.stringify(aboutCard));
 
   // todos: To-dos is a HOME-PAGE shortcut icon (div.icon-item), not a Me
   // tab entry. Clicking it opens a separate i-side2 panel holding
@@ -869,7 +878,7 @@ try {
   console.log("REGRESSION SCRIPT ERROR:", e.message);
   exitCode = 1;
 } finally {
-  try { chrome.kill("SIGKILL"); } catch (e) {}
+  try { chrome && chrome.kill("SIGKILL"); } catch (e) {}
   await sleep(800);
   try {
     const { execSync } = await import("node:child_process");

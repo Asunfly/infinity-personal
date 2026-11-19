@@ -37,10 +37,14 @@ body {
 
 .art {
   flex: 0 0 380px;
+  /* The themed image is set by register.js: same-origin on web, backend URL
+     in the extension, where an absolute /cdn path would hit the package. */
   background:
     linear-gradient(180deg, rgba(0, 0, 0, .05), rgba(0, 0, 0, .05)),
-    url("/cdn/icon/assets/background_image/login-bg.png") center / cover no-repeat,
     #f4c8c0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 .form-panel {

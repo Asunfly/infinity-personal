@@ -1,1 +1,46 @@
-<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon/pro32.png" type="image/x-icon"><title></title><style>body{margin:0;padding:0;width:100vw;height:100vh;background:#fff}</style></head><body><user-register></user-register><script src="/user-register/user-register.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0">
+  <title>注册 - Infinity</title>
+  <link rel="icon" href="/icon/pro32.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <aside class="art" aria-hidden="true"></aside>
+    <section class="form-panel">
+      <h1>创建账号</h1>
+      <p class="subtitle">账号密码注册，注册后自动登录；数据与浏览器扩展共用同一后端。</p>
+      <form id="register-form" autocomplete="on" novalidate>
+        <label class="field">
+          <span>邮箱</span>
+          <input id="email" name="email" type="email" autocomplete="username"
+                 placeholder="you@example.com" required>
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input id="password" name="password" type="password" autocomplete="new-password"
+                 placeholder="至少 6 位" minlength="6" required>
+        </label>
+        <label class="field">
+          <span>确认密码</span>
+          <input id="confirm" name="confirm" type="password" autocomplete="new-password"
+                 placeholder="再次输入密码" minlength="6" required>
+        </label>
+        <label class="field">
+          <span>昵称（可选）</span>
+          <input id="name" name="name" type="text" autocomplete="nickname"
+                 placeholder="默认使用邮箱前缀">
+        </label>
+        <button id="submit" type="submit">注册并登录</button>
+        <p id="message" class="message" role="status" aria-live="polite"></p>
+      </form>
+      <p class="links"><a id="back-link" href="/">已有账号？返回登录</a></p>
+    </section>
+  </main>
+  <script src="md5.js"></script>
+  <script src="register.js"></script>
+</body>
+</html>

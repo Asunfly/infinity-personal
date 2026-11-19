@@ -24,8 +24,9 @@ const {
 const { issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken, hashPassword, verifyPassword } = require("./auth");
 const { rateLimit } = require("./ratelimit");
 const { ensurePackage, extensionInfo } = require("./extension-package");
-const { wallpaperList, ENGINES } = require("./content");
-const { siteCatalog, findSiteByHost } = require("./site-catalog");
+const { wallpaperList, wallpaperListForSource, ENGINES } = require("./content");
+const wallpaperUpstream = require("./wallpaper-upstream");
+const { iconCatalog, findSiteByHost } = require("./site-catalog");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
 const { getForecast, searchCities, getBingWallpaper, defaultCity } = require("./weather");
 const { fetchTitle, fetchIconUrls, fetchLogoList, hostIsPublic } = require("./sitefetch");
@@ -70,6 +71,21 @@ function verifyGraphicCaptcha(req, body) {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function clientKey(req, scope) {
   return `${scope}:${req.socket.remoteAddress || "unknown"}`;
+}
+/* Resolve wallpaper ids from the upstream cache/proxy first, then local. */
+async function resolveWallpaperIds(ids) {
+  const wanted = (Array.isArray(ids) ? ids : [ids]).map((x) => String(x || "").trim()).filter(Boolean);
+  const out = [];
+  if (wallpaperUpstream.enabled() && wanted.length) {
+    try { out.push(...await wallpaperUpstream.getWallpapersById(wanted)); } catch (e) { /* local fallback */ }
+  }
+  const local = wallpaperList();
+  for (const id of wanted) {
+    if (out.some((w) => w._id === id)) continue;
+    const one = local.find((w) => w._id === id);
+    if (one) out.push(one);
+  }
+  return out;
 }
 /** Returns true when the response was already sent (rate limited). */
 function tooMany(req, res, scope, limit, windowMs) {
@@ -372,6 +388,32 @@ function sendBack(){
   if (method === "GET" && p === "/oauth/qr") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;padding:40px"><h2>扫码登录（私有服务）</h2><p>私有服务不支持扫码，请关闭此页，在扩展里使用邮箱登录。</p></body></html>`);
+  }
+  if (method === "GET" && p === "/v2/bind/to") {
+    // The profile "third-party account" tab opens this popup and listens for
+    // {key:"bind", message:{type, code}}. The actual bind is a POST /v2/bind/{type}
+    // performed by the opener; this page only mints the mock authorization code.
+    const type = q.get("type") || "wechat";
+    const allowed = new Set(["google", "facebook", "qq", "weibo", "wechat"]);
+    if (!allowed.has(type)) {
+      return sendJson(res, 200, { code: 4004, message: "unsupported provider", data: null }, req.headers.origin);
+    }
+    const t = JSON.stringify(type);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mock ${type} bind</title></head>
+<body style="font-family:sans-serif;padding:40px">
+<h2>本地模拟 ${type} 账号绑定</h2>
+<p>私有服务的第三方绑定使用本地模拟流程。点击下面的按钮完成绑定并返回。</p>
+<button id="ok" style="font-size:16px;padding:10px 20px">模拟授权并绑定</button>
+<script>
+document.getElementById("ok").onclick = function(){
+  var msg = {key:"bind", message:{type:${t}, code:"mock-bind-" + ${t}}};
+  if (window.opener) window.opener.postMessage(msg, "*");
+  if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*");
+  document.body.innerHTML = "<h2>已返回绑定结果，可以关闭此页</h2>";
+  setTimeout(function(){ window.close(); }, 800);
+};
+</script></body></html>`);
   }
 
   /* ---- auth guard for [A] endpoints ------------------------------ */
@@ -735,26 +777,75 @@ function sendBack(){
   }
 
   /* ---- wallpaper -------------------------------------------------- */
+  if ((method === "GET" || method === "HEAD") && p.startsWith("/wallpaper/img/")) {
+    // Same-origin image proxy: the client never sees an Infinity host.
+    const m = /^\/wallpaper\/img\/([a-f0-9]{32})\.(?:jpg|jpeg|png|webp|gif)$/.exec(p);
+    let hit = null;
+    if (m) {
+      // The client appends a Qiniu path-style query such as
+      // ?imageView2/2/w/406/format/webp/interlace/1. URLSearchParams would
+      // mangle it (it has no "="), so pass the raw query string through.
+      const rawQuery = String(url.search || "").replace(/^\?/, "");
+      try { hit = await wallpaperUpstream.getImage(m[1], rawQuery); } catch (e) { hit = null; }
+    }
+    if (hit && serveFile(res, hit.file, null, {
+      cacheControl: "public, max-age=31536000, immutable", head: method === "HEAD",
+    })) return;
+    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"), null, {
+      cacheControl: "public, max-age=60", head: method === "HEAD",
+    })) return;
+    res.writeHead(404); res.end(); return;
+  }
   if (method === "GET" && p === "/v2/get_wallpaper_list") {
     // Client paging is 0-based: first load sends page=0, then page=nextPage.
-    // (1-based math here used to return slice(-20, 0) = [] for page 0, so
-    // the picker's cloud grid rendered empty.)
-    const page = parseInt(q.get("page") || "0", 10);
-    const all = wallpaperList();
+    // The source is part of the request; the upstream proxy keeps each source
+    // distinct (the old local-only handler returned the same eight images for
+    // every source because it never read `source`).
+    const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
+    const source = q.get("source") || "";
+    if (wallpaperUpstream.enabled()) {
+      try {
+        const data = await wallpaperUpstream.getWallpapers({
+          source, page,
+          order: q.get("order") || "", tag: q.get("tag") || "", color: q.get("color") || "",
+        });
+        if (data) {
+          return sendJson(res, 200, envelope({
+            list: data.list, total: data.count, count: data.count, page,
+            nextPage: data.nextPage, totalPages: data.totalPages,
+          }), req.headers.origin);
+        }
+      } catch (e) { /* fall through to local assets */ }
+    }
+    const all = wallpaperListForSource(source);
     const per = 20;
     const totalPages = Math.max(1, Math.ceil(all.length / per));
     const slice = all.slice(page * per, (page + 1) * per);
-    return sendJson(res, 200, envelope({ list: slice, total: all.length, page, nextPage: page + 1 < totalPages ? page + 1 : page, totalPages }), req.headers.origin);
+    return sendJson(res, 200, envelope({
+      list: slice, total: all.length, count: all.length, page,
+      nextPage: Math.min(page + 1, totalPages), totalPages,
+    }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_wallpapers_by_id") {
-    const all = wallpaperList();
-    const one = all.find((w) => w._id === q.get("id")) || all[0];
-    return sendJson(res, 200, envelope(one ? [one] : []), req.headers.origin);
+    const ids = String(q.get("id") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_next_wallpaper") {
-    const all = wallpaperList();
-    const one = all[Math.floor(Math.random() * all.length)] || { rawUrl: "" };
-    return sendJson(res, 200, envelope({ rawUrl: one.rawUrl }), req.headers.origin);
+    const source = q.get("source") || "";
+    const id = q.get("_id") || "";
+    if (wallpaperUpstream.enabled()) {
+      try {
+        const item = await wallpaperUpstream.getNextWallpaper({
+          source, type: q.get("type") || "library", id,
+        });
+        if (item) return sendJson(res, 200, envelope(item), req.headers.origin);
+      } catch (e) { /* local fallback */ }
+    }
+    const all = wallpaperListForSource(source).filter((w) => w._id !== id);
+    const one = all[Math.floor(Math.random() * all.length)] || wallpaperList()[0];
+    return sendJson(res, 200, envelope(one ? {
+      _id: one._id, source: one.source, src: one.src, rawUrl: one.rawUrl, url: one.url,
+    } : { rawUrl: "" }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_bing_wallpaper") {
     // Real Bing daily image, downloaded once per day to assets/bing/ and
@@ -772,31 +863,77 @@ function sendBack(){
     return sendJson(res, 200, { success: true, data: one ? [{ src: { rawSrc: one.src.rawSrc }, _id: one._id, source: "local" }] : [] }, req.headers.origin);
   }
   if (method === "GET" && p === "/get-wallpaper") {
-    return sendJson(res, 200, { success: true, data: wallpaperList() }, req.headers.origin);
+    const source = q.get("source") || "";
+    const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
+    if (wallpaperUpstream.enabled()) {
+      try {
+        const data = await wallpaperUpstream.getWallpapers({ source, page });
+        if (data) return sendJson(res, 200, {
+          success: true, count: data.count, totalPages: data.totalPages,
+          nextPage: data.nextPage, data: data.list,
+        }, req.headers.origin);
+      } catch (e) { /* local fallback */ }
+    }
+    return sendJson(res, 200, { success: true, data: wallpaperListForSource(source) }, req.headers.origin);
   }
   if (method === "GET" && p === "/get-icons") {
     // The add-site panel reads {uid, name, url, src, _footer, userName?}
-    // and the pagination fields totalPages/nextPage. Build the list from the
-    // local site catalog so names and targets are real, locally-served icons
-    // are used, and the card's "already added" check can match siteStore.uids.
+    // and the pagination fields totalPages/nextPage. Internal apps are
+    // served from the same local catalog as the web sites, so weather/
+    // todos/notes/settings remain searchable after their home icons are
+    // deleted. `type` and keyword filters mirror the official API enough
+    // for the 17 client tabs.
     const source = q.get("source") || "";
+    const type = (q.get("type") || "").trim();
     const kw = (q.get("keyword") || "").trim().toLowerCase();
     const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
     const pageSize = 18;
-    let icons = siteCatalog(cfg.base);
-    if (source === "shareByUser") icons = icons.filter((ic) => ic.shared);
-    if (kw) icons = icons.filter((ic) => ic.name.toLowerCase().includes(kw) || ic.url.toLowerCase().includes(kw));
-    const totalPages = Math.max(1, Math.ceil(icons.length / pageSize));
+    let icons = iconCatalog(cfg.base);
+    if (source === "shareByUser") {
+      icons = icons.filter((ic) => ic.shared);
+    } else if (type === "popular") {
+      const ranked = icons.filter((ic) => !ic.internal && ic.popularRank != null);
+      icons = ranked.length ? ranked : icons.filter((ic) => !ic.internal);
+      icons.sort((a, b) =>
+        (a.popularRank == null ? 1e9 : a.popularRank) -
+        (b.popularRank == null ? 1e9 : b.popularRank));
+    } else if (type === "app") {
+      icons = icons.filter((ic) => (ic.types || []).includes("app"));
+      icons.sort((a, b) =>
+        Number(!!b.internal) - Number(!!a.internal) ||
+        (((a.categoryRank || {}).app == null ? 1e9 : a.categoryRank.app) -
+         ((b.categoryRank || {}).app == null ? 1e9 : b.categoryRank.app)));
+    } else if (type && type !== "search") {
+      icons = icons.filter((ic) => (ic.types || []).includes(type));
+      icons.sort((a, b) =>
+        (((a.categoryRank || {})[type] == null ? 1e9 : a.categoryRank[type]) -
+         ((b.categoryRank || {})[type] == null ? 1e9 : b.categoryRank[type])));
+    }
+    if (kw) {
+      icons = icons.filter((ic) =>
+        ic.name.toLowerCase().includes(kw) ||
+        ic.url.toLowerCase().includes(kw) ||
+        String(ic.description || "").toLowerCase().includes(kw) ||
+        (ic.keywords || []).some((k) => String(k).toLowerCase().includes(kw)));
+      icons.sort((a, b) =>
+        Number(!!b.internal) - Number(!!a.internal) ||
+        (a.popularRank == null ? 1e9 : a.popularRank) -
+        (b.popularRank == null ? 1e9 : b.popularRank));
+    }
+    const total = icons.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const slice = icons.slice(page * pageSize, (page + 1) * pageSize).map((ic) => {
       const item = { uid: ic.uid, name: ic.name, url: ic.url, src: ic.src, description: ic.description, _footer: ic._footer, source: ic.source };
-      if (source === "shareByUser") item.userName = "Infinity";
+      if (source === "shareByUser") item.userName = "本地精选";
       return item;
     });
     return sendJson(res, 200, {
       success: true,
       icons: slice,
+      count: total,
       totalPages,
-      nextPage: page + 1 < totalPages ? page + 1 : page,
+      nextPage: Math.min(page + 1, totalPages),
+      iconCategory: type || (source === "shareByUser" ? "shareByUser" : "popular"),
     }, req.headers.origin);
   }
   if (method === "POST" && p === "/v2/like_wallpaper") {
@@ -809,11 +946,11 @@ function sendBack(){
   }
   if (method === "GET" && p === "/v2/get_liked_wallpaper") {
     const ids = listLiked(uid);
-    return sendJson(res, 200, envelope(wallpaperList().filter((w) => ids.includes(w._id))), req.headers.origin);
+    return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_collection_wallpaper") {
     const ids = listCollected(uid);
-    return sendJson(res, 200, envelope(wallpaperList().filter((w) => ids.includes(w._id))), req.headers.origin);
+    return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/create_wallpaper_library") {
     const lib = { libraryId: body.libraryId || `lib-${Date.now()}`, libraryName: body.libraryName || "我的壁纸库", wallpapers: body.wallpapers || [] };
@@ -835,9 +972,8 @@ function sendBack(){
     return sendJson(res, 200, envelope(items), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_user_wallpaper_library_items_by_id") {
-    const all = wallpaperList();
-    const one = all.find((w) => w._id === q.get("libraryItemsId"));
-    return sendJson(res, 200, envelope(one ? [{ url: one.url, id: one._id }] : []), req.headers.origin);
+    const items = await resolveWallpaperIds([q.get("libraryItemsId")]);
+    return sendJson(res, 200, envelope(items.map((w) => ({ url: w.url, id: w._id }))), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library") {
     deleteLibrary(uid, body.libraryId);

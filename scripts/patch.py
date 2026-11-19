@@ -46,6 +46,7 @@ import sys
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORIGINAL = os.path.join(PROJECT, "original", "wemark")
 REBUILD = os.path.join(PROJECT, "rebuild")
+LEGACY_NORMALIZER = os.path.join(PROJECT, "scripts", "legacy-url-normalizer.js")
 
 
 def main():
@@ -106,8 +107,18 @@ def main():
     # 2b. remove AI chat (user decision 2026-11-13: not needed, delete it)
     remove_ai_chat()
 
+    # 2b1. hide retired UI entries (keep the underlying code)
+    hide_retired_ui()
+
     # 2b2. remove Infinity official dependencies/links/telemetry
     debrand(mock)
+
+    # 2b3. account+password registration page, shared with the web build
+    install_register_page(mock)
+
+    # 2b4. the user-share tab now shows local curated sites, not real
+    # community submissions; give it an honest label.
+    _add_local_picks_locale()
 
     # 2c. rename config locals (5.js) to readable names via Babel
     # (see scripts/rename-5js.mjs: only module 0's locals; export keys stay)
@@ -120,6 +131,10 @@ def main():
     if r.returncode != 0:
         print(r.stderr, end="")
         sys.exit(1)
+
+    # 2d. Legacy email/SMS-code pages use a Secure captcha cookie, which is
+    # rejected on plain-HTTP LAN origins. Fall back to the body token there.
+    _patch_support_cookie()
 
     # 3. verification: no target string may remain
     leftovers = []
@@ -192,6 +207,31 @@ def remove_ai_chat():
     print("  hid .btn-chatai in newtab/index.html")
 
 
+def hide_retired_ui():
+    """Hide entries for features that are no longer supported.
+
+    - The AI chat was removed, so the "hide top AI icon" switch in Settings
+      has no effect. Drop the switch object from both settings arrays.
+    - The forgot-password flow is not finalized. Remove the login-page entry
+      link only; toFindPassword(), the page and its API remain intact so the
+      flow can be re-enabled by deleting this patch.
+    """
+    js14 = os.path.join(REBUILD, "14.js")
+    with open(js14, "r", encoding="utf-8", errors="ignore") as f:
+        text = f.read()
+    setting = ',{key:"hideInfinityAI",label:Object(Z.i18n)("hideInfinityAI"),type:"switch"}'
+    n = text.count(setting)
+    assert n == 1, f"expected 1 hideInfinityAI setting, found {n}"
+    text = text.replace(setting, "")
+    forget = re.compile(
+        r'\s*<p @click="\$\{this\.toFindPassword\}">\$\{Object\(Z\.i18n\)\("forget_password"\)\}</p>')
+    text, m = forget.subn("", text)
+    assert m == 2, f"expected 2 forgot-password links, found {m}"
+    with open(js14, "w", encoding="utf-8") as f:
+        f.write(text)
+    print("  hid: hideInfinityAI setting and forgot-password login entry")
+
+
 def _iter_files(root, exts):
     for base, _dirs, files in os.walk(root):
         for name in files:
@@ -207,6 +247,32 @@ def _drop_block(text, start, end, expected=1):
         j = text.find(end, i)
         assert j != -1, f"end marker {end!r} not found after {start!r}"
         text = text[:i] + text[j + len(end):]
+    return text
+
+
+def _drop_balanced(text, start, tag="div", expected=1):
+    """Drop `start` and everything up to its matching closing tag."""
+    n = text.count(start)
+    assert n == expected, f"expected {expected} occurrences of {start!r}, found {n}"
+    open_re = re.compile(r"<%s\b" % re.escape(tag))
+    close_re = re.compile(r"</%s\s*>" % re.escape(tag))
+    for _ in range(n):
+        i = text.find(start)
+        open_end = text.find(">", i)
+        assert open_end != -1, f"unfinished opening tag for {start!r}"
+        pos = open_end + 1
+        depth = 1
+        while depth > 0:
+            mo = open_re.search(text, pos)
+            mc = close_re.search(text, pos)
+            assert mc, f"no closing </{tag}> for {start!r} (depth {depth})"
+            if mo and mo.start() < mc.start():
+                depth += 1
+                pos = mo.end()
+            else:
+                depth -= 1
+                pos = mc.end()
+        text = text[:i] + text[pos:]
     return text
 
 
@@ -322,7 +388,6 @@ def debrand(mock):
         ('<infinito-card cTitle="${Object(Z.i18n)("share")}">', "</infinito-card>"),
         ('<infinito-card cTitle="${Object(Z.i18n)("follow_us")}">', "</infinito-card>"),
         ('<infinito-card cTitle="${Object(Z.i18n)("support")}">', "</infinito-card>"),
-        ('<infinito-card cTitle="${Object(Z.i18n)("about")}">', "</infinito-card>"),
         ('<div class="icp ${Z.IS_ZH&&o.s?"":"hide"}">', "</div>"),
         ('<div class="icp ${Z.IS_ZH&&o.s&&!l.settingStore.setting.view.isHideIcp?"":"hide"}">', "</div>"),
         ('<div class="icp ${Z.IS_EN&&!l.settingStore.setting.view.isHideIcp?"":"hide"}">', "</div>"),
@@ -334,14 +399,74 @@ def debrand(mock):
     ]
     for start, end in card_blocks:
         text = _drop_block(text, start, end)
+    # Keep the About card (expanded, shows the version) but drop its official
+    # policy links: debrand points those URLs at about:blank, so leaving the
+    # list would render four dead entries.
+    text = _drop_block(text, '<ul class="about-us">', "</ul>")
     # socialShare init (official share URL); keep the surrounding comma expr valid
     text = _drop_block(text, "window.socialShare(", 'sites:["qzone","douban","weibo"]}),')
+    # Third-party login (user decision: hide it everywhere, same as web).
+    text = _drop_balanced(text, '<div class="third-party">', "div", expected=2)
+    # Registration opens in the same tab: the register page then navigates
+    # that tab to a fresh new-tab page. Keeping the old tab would leave a
+    # signed-out new-tab behind, since chrome.tabs.create passes no opener.
+    register_call = ('toRegister(t){t.preventDefault();let e="/user-register/index.html";'
+                     'o.l&&(e=window.chrome.runtime.getURL(e)),c.a.openUrl(e,!0,t)}')
+    assert text.count(register_call) == 2, "toRegister call sites not found"
+    text = text.replace(register_call, register_call.replace("openUrl(e,!0,t)", "openUrl(e,!1,t)"))
     # SettingGuide store-promo array -> empty
     bc_start = text.find("bc=[")
     bc_end_marker = "{src:i(779)(`./${t.desc}.png`)}));"
     bc_end = text.find(bc_end_marker, bc_start)
     assert bc_start != -1 and bc_end != -1, "SettingGuide bc array not found"
     text = text[:bc_start] + "bc=[];" + text[bc_end + len(bc_end_marker):]
+
+    # Normalize legacy backup data on import/sync merge: official/affiliate
+    # targets and official CDN icon URLs must not survive into a private
+    # deployment. The helper is shared with the web patch.
+    with open(LEGACY_NORMALIZER, "r", encoding="utf-8") as f:
+        norm_js = f.read().strip()
+    site_merge = "mergeRemote(t,e){if(!t.sites)return;const i=Object(h.getCurrentWeather)()"
+    assert text.count(site_merge) == 1, "siteStore.mergeRemote anchor not found"
+    text = text.replace(
+        site_merge,
+        "mergeRemote(t,e){if(!t.sites)return;" + norm_js +
+        "__normalizeLegacySites(t.sites,location.origin);"
+        "const i=Object(h.getCurrentWeather)()",
+        1,
+    )
+    # The tab has local curated content; do not call it "user shares".
+    old_tab = 'text:Object(Z.i18n)("share_by_user")'
+    assert text.count(old_tab) == 1, "user-share tab label not found"
+    text = text.replace(old_tab, 'text:Object(Z.i18n)("local_picks")', 1)
+    # Clean tracking/official/affiliate URLs in imported search engines.
+    old_transform = ('transformSearchI18n(t){const e=Object.create(null);this.list.forEach(t=>{e[t.uuid]=t});'
+                     'const i=t=>e[t.uuid]?Object.assign(Object.assign({},t),e[t.uuid]):t;'
+                     'return{custom:t.custom,addList:t.addList,current:i(t.current),all:t.all.map(t=>i(t))}}')
+    new_transform = (
+        'transformSearchI18n(t){const __C=function(u){if(typeof u!=="string"||!u)return u;'
+        'try{var x=new URL(u,location.origin);if(x.protocol!=="http:"&&x.protocol!=="https:")return u;'
+        '["isource","iname","src","euid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","spm","from_source"].forEach(function(k){x.searchParams.delete(k)});'
+        'var h=x.hostname.toLowerCase().replace(/^www\\./,"");'
+        'if(h==="homepage."+("in"+"ftab.com")||h===("in"+"ftab.com")||h===("infinity"+"tab.com")||h===("infinity"+"newtab.com")||h==="m."+("in"+"ftab.com")||h==="hello."+("wet"+"ab.link"))return"about:blank";'
+        'if(h==="s.click."+"taobao.com"||h==="ai."+"taobao.com")return"https://www.taobao.com/";'
+        'if(h==="click.union."+"vip.com")return"https://www.vip.com/";'
+        'if(h==="sovrn."+"co"||h==="c."+"duomai.com"||h==="redirect."+"viglink.com"||h==="union."+"dangdang.com")return"about:blank";'
+        'x.searchParams.sort();return x.toString()}catch(e){return u}};'
+        'const e=Object.create(null);this.list.forEach(t=>{e[t.uuid]=t});'
+        'const i=t=>e[t.uuid]?Object.assign(Object.assign({},t),e[t.uuid]):t;'
+        'const f=t=>{if(!t||"object"!=typeof t)return t;const e=Object.assign({},t);'
+        'if(Array.isArray(e.types))e.types=e.types.map(function(t){if(!t||"object"!=typeof t)return t;'
+        'const e=Object.assign({},t);if("string"==typeof e.url)e.url=__C(e.url);'
+        'if("string"==typeof e.target)e.target=__C(e.target);return e});'
+        'if("string"==typeof e.target)e.target=__C(e.target);return e};'
+        'const a=t=>Array.isArray(t)?t.map(f):t;'
+        'return{custom:a(t.custom),addList:a(t.addList),current:f(i(t.current)),all:t.all.map(t=>f(i(t)))}}'
+    )
+    assert text.count(old_transform) == 1, "transformSearchI18n not found"
+    text = text.replace(old_transform, new_transform, 1)
+    print("  debrand: normalize legacy site targets/icons, search URLs; renamed local-picks tab")
+
     with open(js14, "w", encoding="utf-8") as f:
         f.write(text)
     print("  debrand: removed SideUser promo cards, ICP, QR, repair email, share init")
@@ -352,9 +477,12 @@ def debrand(mock):
         htext = f.read()
     for start in ('<div class="icp zh hide">', '<div class="icp en hide">'):
         htext = _drop_block(htext, start, "</div>")
+    # Dead AI chat / QR-login portals: the features are removed/unsupported.
+    htext = _drop_block(htext, '<infinito-portal-destination name="modal-chatai">', "</infinito-portal-destination>")
+    htext = _drop_block(htext, '<infinito-portal-destination name="mobile-qrcode">', "</infinito-portal-destination>")
     with open(html, "w", encoding="utf-8") as f:
         f.write(htext)
-    print("  debrand: removed static ICP footers")
+    print("  debrand: removed static ICP footers and dead AI/QR portals")
 
     # --- exact official URL replacements --------------------------------
     pairs = [
@@ -480,6 +608,25 @@ def debrand(mock):
     n = _sub_all(uninstall, "void 0")
     assert n > 0, "setUninstallURL call not found after URL rewrite"
 
+    # --- add-panel data must not be served from a stale SW cache --------
+    # The official SW caches /get-icons forever (StaleWhileRevalidate, no
+    # expiration). This private backend now owns that catalog and changes
+    # with the code, so always go to the network for it. Removing the cache
+    # route is the simplest reliable fix; the request is local and cheap.
+    sw_cache = _replace_pairs([
+        ('O(({url:t})=>"/get-icons"===t.pathname,new A({cacheName:"infinity-data-api"}))',
+         'O(()=>!1,new A({cacheName:"infinity-data-api"}))'),
+        ('({url:t})=>"/get_concat_info"===t.pathname', '()=>!1'),
+        ('({url:t})=>"/v2/get_ext_version"===t.pathname', '()=>!1'),
+        ('({url:t})=>"/v2/get_user_wallpaper_library"===t.pathname', '()=>!1'),
+        ('({url:t})=>"/get-wallpaper"===t.pathname', '()=>!1'),
+        ('({url:t})=>["/api/chat/list","/api/chat/recommended","/api/chat/assistant-list","/api/chat-pay/vip-group"].includes(t.pathname)',
+         '()=>!1'),
+    ])
+    if sum(sw_cache.values()) != 6:
+        raise SystemExit("ERROR: service-worker data cache routes not found")
+    print("  debrand: disabled stale service-worker API data caches")
+
     # --- default-site Infinity tiles -> filtered out --------------------
     for rel in ("7.js", os.path.join("newtab", "newtab.js")):
         path = os.path.join(REBUILD, rel)
@@ -544,6 +691,76 @@ def debrand(mock):
             print(f"  {token} in {p}")
         raise AssertionError(f"{len(leftovers)} leftover Infinity references")
     print("  debrand: verify no Infinity official URLs/params remain")
+
+
+def _add_local_picks_locale():
+    """Add a local_picks label for the renamed user-share tab."""
+    count = 0
+    for p in _iter_files(os.path.join(REBUILD, "_locales"), (".json",)):
+        locale = os.path.basename(os.path.dirname(p))
+        msg = "本地精选" if locale.startswith("zh") else "Local picks"
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        if '"local_picks"' in text:
+            continue
+        i = text.find("{")
+        assert i != -1, f"invalid locale JSON: {p}"
+        entry = '"local_picks":{"message":%s},' % json.dumps(msg, ensure_ascii=False)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text[:i + 1] + entry + text[i + 1:])
+        count += 1
+    assert count > 0, "no locale files found"
+    print(f"  locales: added local_picks to {count} locales")
+
+
+REGISTER_SRC = os.path.join(PROJECT, "scripts", "web-src", "user-register")
+
+
+def _patch_support_cookie():
+    """Use the captcha body token on plain-HTTP non-loopback origins.
+
+    The legacy email/SMS-code pages rely on a Secure SameSite=None cookie.
+    Browsers reject it on http://<LAN-IP>, so those pages loop on 3021. The
+    client already supports sending the token in the request body; choose
+    that path when the API base is not HTTPS and not loopback.
+    """
+    p = os.path.join(REBUILD, "5.js")
+    with open(p, "r", encoding="utf-8") as f:
+        text = f.read()
+    old = 'get supportCookie() {return !g && "safari" !== this.runtimePlatform;}'
+    new = ('get supportCookie() {if (g || "safari" === this.runtimePlatform) return false;'
+           'try {var u = new URL(apiBaseV2, location.origin);'
+           'return u.protocol === "https:" || '
+           r'/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);'
+           '} catch (e) {return true;}}')
+    assert text.count(old) == 1, "supportCookie getter not found"
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text.replace(old, new, 1))
+    print("  auth: captcha token fallback for plain-HTTP LAN")
+
+
+
+def install_register_page(mock):
+    """Ship the account+password registration page with the extension.
+
+    The page is shared with the web build (scripts/patch-web.py installs the
+    same four files). It writes the session to IndexedDB for web and to
+    localStorage for the extension's localStorage-backed user store.
+    """
+    dst = os.path.join(REBUILD, "user-register")
+    for name in ("index.html", "md5.js", "register.js", "style.css"):
+        shutil.copyfile(os.path.join(REGISTER_SRC, name), os.path.join(dst, name))
+    # Point the extension page at this build's base URL. The packager later
+    # rewrites the canonical base to PUBLIC_BASE_URL for downloaded zips.
+    default_base = "http://127.0.0.1:17841"
+    if mock != default_base:
+        p = os.path.join(dst, "register.js")
+        with open(p, "r", encoding="utf-8") as f:
+            text = f.read()
+        assert default_base in text, "extension register base URL not found"
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text.replace(default_base, mock))
+    print("  register: installed account+password page for the extension")
 
 
 if __name__ == "__main__":

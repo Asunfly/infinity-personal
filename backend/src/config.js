@@ -32,6 +32,25 @@ const cfg = {
   },
 };
 
+/* Wallpaper source catalog proxy. The upstream base defaults inside
+ * wallpaper-upstream.js so the official host string stays in one auditable
+ * place; this object only carries policy/tuning. */
+const wallpaperFile = (fileCfg.wallpaper && typeof fileCfg.wallpaper === "object") ? fileCfg.wallpaper : {};
+const upstreamEnv = String(process.env.WALLPAPER_UPSTREAM || "").trim().toLowerCase();
+cfg.wallpaper = {
+  upstreamEnabled: upstreamEnv
+    ? !["off", "0", "false", "no", "disabled"].includes(upstreamEnv)
+    : wallpaperFile.upstreamEnabled !== false,
+  upstreamBase: process.env.WALLPAPER_UPSTREAM_BASE || wallpaperFile.upstreamBase || "",
+  listTtlMs: parseInt(wallpaperFile.listTtlMs || "21600000", 10),
+  staleTtlMs: parseInt(wallpaperFile.staleTtlMs || "604800000", 10),
+  timeoutMs: parseInt(wallpaperFile.timeoutMs || "8000", 10),
+  imageTimeoutMs: parseInt(wallpaperFile.imageTimeoutMs || "10000", 10),
+  imageMaxBytes: parseInt(wallpaperFile.imageMaxBytes || "12582912", 10),
+  imageQuotaMb: parseInt(wallpaperFile.imageQuotaMb || "1024", 10),
+  imageCacheDir: path.join(cfg.dataDir, "wallpaper-cache"),
+};
+
 cfg.base = cfg.publicBaseUrl;
 cfg.assetDir = path.join(ROOT, "assets");
 cfg.uploadDir = path.join(cfg.dataDir, "uploads");
@@ -39,7 +58,7 @@ cfg.uploadDir = path.join(cfg.dataDir, "uploads");
 // shares images/locales with. WEB_DIR / fileCfg.webDir can override.
 cfg.webDir = path.resolve(ROOT, process.env.WEB_DIR || fileCfg.webDir || "../web");
 cfg.rebuildDir = path.resolve(ROOT, process.env.REBUILD_DIR || fileCfg.rebuildDir || "../rebuild");
-for (const d of [cfg.dataDir, cfg.uploadDir, cfg.assetDir]) {
+for (const d of [cfg.dataDir, cfg.uploadDir, cfg.assetDir, cfg.wallpaper.imageCacheDir]) {
   fs.mkdirSync(d, { recursive: true });
 }
 

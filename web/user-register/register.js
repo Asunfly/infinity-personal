@@ -1,13 +1,20 @@
 /*
- * Account + password registration for the private web build.
+ * Account + password registration for the private web and extension builds.
  *
  * No e-mail/SMS code and no third-party login (deferred by user decision).
- * On success the page writes the same `store-user` object the app stores in
- * localforage/IndexedDB, so the new tab page is signed in immediately and
- * its auto-backup starts syncing with the extension's data.
+ * On success the page writes the app's `store-user` session. The web build
+ * keeps it in localforage/IndexedDB; the extension build keeps `store-user`
+ * in localStorage and `store-sync` in IndexedDB, so both are written here.
  */
 (function () {
   "use strict";
+
+  var isExtension = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id;
+  // Canonical development base. The backend's extension packager rewrites
+  // this literal to PUBLIC_BASE_URL while zipping, and scripts/patch.py
+  // rewrites it when the extension is built for another base.
+  var EXT_BASE_URL = "http://127.0.0.1:17841";
+  var API_BASE = isExtension ? EXT_BASE_URL : "";
 
   var form = document.getElementById("register-form");
   var emailInput = document.getElementById("email");
@@ -21,6 +28,24 @@
   function show(text, isError) {
     message.textContent = text || "";
     message.className = isError ? "message error" : "message ok";
+  }
+
+  function decorate() {
+    var art = document.querySelector(".art");
+    if (art) {
+      var bg = isExtension
+        ? EXT_BASE_URL + "/cdn/icon/assets/background_image/login-bg.png"
+        : "/cdn/icon/assets/background_image/login-bg.png";
+      art.style.backgroundImage =
+        'linear-gradient(180deg, rgba(0, 0, 0, .05), rgba(0, 0, 0, .05)), url("' + bg + '")';
+      art.style.backgroundSize = "cover";
+      art.style.backgroundPosition = "center";
+      art.style.backgroundRepeat = "no-repeat";
+    }
+    var back = document.getElementById("back-link");
+    if (back && isExtension) {
+      back.href = chrome.runtime.getURL("newtab/index.html");
+    }
   }
 
   function openDB() {
@@ -46,6 +71,7 @@
         name: user.name || "",
         gender: user.gender || "",
         avatar: user.avatar || "",
+        email: user.email || "",
       },
       isLogin: true,
       token: data.token || "",
@@ -68,6 +94,11 @@
       manualSyncList: {},
       autosSyncList: [],
     };
+    // The extension's userStore is localStorage-backed; the web app reads
+    // IndexedDB. Write both so the same page works in either context.
+    try {
+      localStorage.setItem("store-user", JSON.stringify(session));
+    } catch (e) { /* private mode / quota: the IndexedDB write may still work */ }
     return openDB().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction("keyvaluepairs", "readwrite");
@@ -81,8 +112,22 @@
   }
 
   function returnToApp() {
-    // The login modal opens this page in a new tab. Reload the opener so it
-    // picks up the session, then close this tab if the browser allows it.
+    if (isExtension) {
+      // The registration page replaced the new-tab tab (openUrl same-tab),
+      // so navigate that tab to a fresh new-tab page with the session.
+      var url = chrome.runtime.getURL("newtab/index.html");
+      if (chrome.tabs && chrome.tabs.getCurrent && chrome.tabs.update) {
+        chrome.tabs.getCurrent(function (tab) {
+          if (tab) chrome.tabs.update(tab.id, { url: url });
+          else window.location.replace(url);
+        });
+        return;
+      }
+      window.location.replace(url);
+      return;
+    }
+    // The web login modal opens this page in a new tab. Reload the opener so
+    // it picks up the session, then close this tab if the browser allows it.
     if (window.opener) {
       try { window.opener.location.reload(); } catch (e) { /* ignore */ }
       setTimeout(function () { window.close(); }, 300);
@@ -91,6 +136,8 @@
       if (!window.closed) window.location.replace("/");
     }, 700);
   }
+
+  decorate();
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -105,7 +152,7 @@
 
     button.disabled = true;
     show("正在创建账号…", false);
-    fetch("/v2/user/register", {
+    fetch(API_BASE + "/v2/user/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

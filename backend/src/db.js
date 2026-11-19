@@ -43,6 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_refresh_uid ON refresh_tokens(uid);
 CREATE TABLE IF NOT EXISTS captchas(token TEXT PRIMARY KEY, code TEXT, created_at INTEGER, used INTEGER);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, content TEXT, url TEXT, time INTEGER, expand INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS error_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, user_json TEXT, stack TEXT, info_json TEXT, env_json TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS wallpaper_images(hash TEXT PRIMARY KEY, url TEXT, ext TEXT, ts INTEGER);
 `);
 // Lightweight migration for DBs created before the notifications.expand
 // column existed (M1 created the table without it).
@@ -54,6 +55,15 @@ function kvGet(key) {
 }
 function kvSet(key, value) {
   db.prepare("INSERT INTO kv(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+}
+function putWallpaperImage(hash, url, ext) {
+  db.prepare(`INSERT INTO wallpaper_images(hash, url, ext, ts) VALUES(?, ?, ?, ?)
+    ON CONFLICT(hash) DO UPDATE SET url = excluded.url, ext = excluded.ext, ts = excluded.ts`)
+    .run(String(hash), String(url), String(ext || "jpg"), Date.now());
+}
+function getWallpaperImage(hash) {
+  const row = db.prepare("SELECT hash, url, ext, ts FROM wallpaper_images WHERE hash = ?").get(String(hash || ""));
+  return row || null;
 }
 function getJwtSecret() {
   if (cfg.jwtSecret) return cfg.jwtSecret;
@@ -308,6 +318,7 @@ try { pruneRefreshTokens(); } catch (e) { /* table may be brand new; best effort
 
 module.exports = {
   db, kvGet, kvSet, getJwtSecret,
+  putWallpaperImage, getWallpaperImage,
   publicUser, newUid, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser,
   createRefreshToken, rotateRefreshToken, revokeRefreshTokens, pruneRefreshTokens,

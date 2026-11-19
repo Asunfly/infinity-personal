@@ -108,7 +108,7 @@ WantedBy=multi-user.target
 - Web 端：`http://<服务器地址>:17841/`
 - 注册（账号+密码）：`http://<服务器地址>:17841/user-register/index.html`
   也可以从 Web 端侧栏的“现在注册”进入；注册后自动登录并立即做首次备份。
-- 扩展下载：`http://<服务器地址>:17841/extension/download`（Web 左下角也有入口）
+- 扩展下载：`http://<服务器地址>:17841/extension/download`（Web 端“我的”抽屉的“关于”卡片里也有下载按钮）
 - 健康检查：`GET /health`；服务信息：`GET /api`
 
 ## 下载浏览器扩展
@@ -149,11 +149,25 @@ python3 scripts/patch.py --base-url http://192.168.1.50:17841
 - 从旧版 `mock-server/data/db.json` 升级：第一次启动时后端会自动把 `db.json`
   导入 SQLite，并把原文件改名 `db.json.imported`。
 
+## 壁纸源目录代理
+
+`/v2/get_wallpaper_list`、`/v2/get_wallpapers_by_id`、`/v2/get_next_wallpaper` 会按客户端传入的
+`source` 返回各自目录。后端通过 `src/wallpaper-upstream.js` 只读访问官方壁纸目录，并把图片
+缓存在 `DATA_DIR/wallpaper-cache/`（Docker 下即 `/data/wallpaper-cache/`，随 volume 持久化）。
+浏览器只会请求同源的 `/wallpaper/img/<hash>`，不会直连官方域名。
+
+- 关闭上游：启动后端时设置 `WALLPAPER_UPSTREAM=off`（或 `config.json` 的
+  `wallpaper.upstreamEnabled=false`）。关闭后全部壁纸使用 `assets/wallpapers/` 本地文件，
+  命名源（InfinityLandscape/Unsplash 等）返回空列表。
+- 缓存：列表元数据存 SQLite `kv` 表，默认 6 小时；图片默认最多 1 GB，超出后按时间清理旧文件。
+- 上游是未公开接口，可能变更/限流；失败时优先返回过期缓存，没有缓存则回退本地/空列表。
+- 不需要任何 API key。`THIRD-PARTY.md` §2.3 记录了这一受控例外。
+
 ## 安全提醒（请读）
 
 - **不要把它裸奔在公网。** 推荐：只监听 `127.0.0.1` + Caddy/nginx 反代，
   或在防火墙上只放行你自己的 IP。当前是多用户隔离实现，但仍是单机私有服务。
-- 注册接口是开放的（Web 端账号+密码、扩展端固定验证码 `123456`）；
+- 注册接口是开放的（Web 端与扩展端共用账号+密码注册页，不带验证码）；
   公网部署请结合反向代理 Basic Auth、Cloudflare Access 或防火墙白名单。
 - 密码：客户端仍先 MD5 再传（扩展原行为），服务端在收到后再做 **scrypt**
   加盐哈希落库；数据库泄露不会直接暴露客户端摘要。旧库里的老记录会在

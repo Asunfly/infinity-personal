@@ -41,6 +41,7 @@ OUT = os.path.join(PROJECT, "web")
 SRC = os.path.join(PROJECT, "scripts", "web-src")
 REBUILD = os.path.join(PROJECT, "rebuild")
 BACKEND_ASSETS = os.path.join(PROJECT, "backend", "assets")
+LEGACY_NORMALIZER = os.path.join(PROJECT, "scripts", "legacy-url-normalizer.js")
 
 VERSION = "11.0.43"
 BUILD_ID = "1787193695967"
@@ -135,6 +136,129 @@ def _drop_balanced(text, start, tag="div", expected=1):
                 pos = mc.end()
         text = text[:i] + text[pos:]
     return text
+
+
+def _patch_search_labels():
+    """Localize search-type labels at render time.
+
+    The module-level fix handles a cold locale cache, but a profile that
+    already persisted raw-key labels in IndexedDB restores them before any
+    merge, so the first paint would still show html/photos/... . Applying
+    i18n() in the renderers is idempotent and fixes both paths.
+    """
+    total = 0
+    for p in _iter_files(OUT, (".js",)):
+        text = _read(p)
+        new = text
+        old = "h=d.types||[]"
+        n = new.count(old)
+        if n:
+            new = new.replace(old,
+                "h=(d.types||[]).map(function(x){return x&&Object.assign({},x,"
+                "{name:window.i18n?window.i18n(x.name):x.name})})")
+            total += n
+        new, n = re.subn(
+            r'>\n(\s+)\$\{t\.name\}\n(\s*)</li>',
+            r'>\n\1${window.i18n?window.i18n(t.name):t.name}\n\2</li>',
+            new,
+        )
+        total += n
+        if new != text:
+            _write(p, new)
+    if total != 3:
+        raise SystemExit(f"ERROR: expected 3 search-label render sites, found {total}")
+    print(f"  search labels: localized {total} render sites")
+
+
+def _patch_setting_home_links():
+    """Keep only Chrome in the install-extension modal and point it at our zip.
+
+    The official modal listed Chrome/Edge/Firefox store links. This private
+    service distributes its own unpacked zip, so the Chrome item downloads
+    /extension/download and the Edge/Firefox items are removed.
+    """
+    old = ('Xc=[...Qc?Yc:[],{name:i18n("chrome"),desc:"chrome",'
+           'url:Qc?"about:blank":"about:blank"},'
+           '{name:i18n("edge"),desc:"edge",url:Qc?"about:blank":"about:blank"},'
+           '{name:i18n("firefox"),desc:"firefox",url:Qc?"about:blank":"about:blank"},'
+           '...Qc?[]:Yc]')
+    new = 'Xc=[{name:i18n("chrome"),desc:"chrome",url:"/extension/download"}]'
+    counts = _replace_pairs([(old, new)], required=True)
+    if sum(counts.values()) != 1:
+        raise SystemExit("ERROR: setting-home browser list not found")
+    print("  setting-home: only Chrome remains; it downloads /extension/download")
+
+
+def _patch_internal_site_names():
+    """Localize persisted internal-app names on web (weather/settings/etc.).
+
+    A profile restored from a raw-key backup can carry name:"weather" while
+    the UI is Chinese. i18n() on an already-localized name is a no-op.
+    """
+    counts = _replace_pairs([
+        ('<section class="icon-name" style="${f}">${this.icon.name}</section>',
+         '<section class="icon-name" style="${f}">'
+         '${this.icon.target&&0===this.icon.target.indexOf("infinity://")&&window.i18n'
+         '?window.i18n(this.icon.name):this.icon.name}</section>'),
+        ('Object(f.a)(n.name)',
+         'Object(f.a)(n.target&&0===n.target.indexOf("infinity://")&&window.i18n'
+         '?window.i18n(n.name):n.name)'),
+    ], required=True)
+    if counts.get('Object(f.a)(n.name)') != 1:
+        raise SystemExit("ERROR: first-paint icon name renderer not found")
+    print("  icon names: localize persisted infinity:// app names")
+
+
+def _patch_icon_referrer():
+    """Add a no-referrer CSS declaration next to every icon background URL.
+
+    Grid/folder icons are CSS background-images built from stored (possibly
+    absolute) URLs. The web origin sends Referer; infinitypro-img rejects
+    hotlinks with 403 and Chrome blocks the error as ERR_BLOCKED_BY_ORB.
+    chrome-extension:// pages send no Referer, which is why an imported
+    backup renders there but not on web. The plain declaration stays first
+    as a fallback for browsers without the url() modifier.
+    """
+    pat = re.compile(r'background-image:url\(\$\{(Object\([A-Za-z_$][\w$]*\.c\)\(([^{}]*?)\))\}\)')
+    total = 0
+    for p in _iter_files(OUT, (".js",)):
+        text = _read(p)
+        new, n = pat.subn(
+            lambda m: ('background-image:url(${%s});'
+                       'background-image:url("${%s}" referrer-policy(no-referrer));')
+                      % (m.group(1), m.group(1)),
+            text,
+        )
+        if n:
+            total += n
+            _write(p, new)
+    if total != 12:
+        raise SystemExit(f"ERROR: expected 12 icon background declarations, found {total}")
+    print(f"  icon backgrounds: added referrer-policy(no-referrer) to {total} declarations")
+
+    # Wallpapers restored from a backup are fetched as blobs before being
+    # stored. Legacy hotlink-protected hosts reject the web Referer here too,
+    # so request them without a Referer.
+    blob_pairs = [
+        ("fetch(e).then(e=>e.blob())", 'fetch(e,{referrerPolicy:"no-referrer"}).then(e=>e.blob())'),
+        ("fetch(i).then(e=>e.blob())", 'fetch(i,{referrerPolicy:"no-referrer"}).then(e=>e.blob())'),
+        ("fetch(t).then(t=>t.blob())", 'fetch(t,{referrerPolicy:"no-referrer"}).then(t=>t.blob())'),
+        ("fetch(n).then(t=>t.blob())", 'fetch(n,{referrerPolicy:"no-referrer"}).then(t=>t.blob())'),
+    ]
+    blob_total = 0
+    for p in _iter_files(OUT, (".js",)):
+        text = _read(p)
+        new = text
+        for src, dst in blob_pairs:
+            n = new.count(src)
+            if n:
+                blob_total += n
+                new = new.replace(src, dst)
+        if new != text:
+            _write(p, new)
+    if blob_total != 4:
+        raise SystemExit(f"ERROR: expected 4 wallpaper blob fetches, found {blob_total}")
+    print(f"  imported images: added no-referrer to {blob_total} blob fetches")
 
 
 def _clean_tracking_urls():
@@ -319,6 +443,29 @@ def main():
     if n == 0:
         raise SystemExit("ERROR: sendLog implementation not found")
 
+    # 4b. web error reporting: same no-op treatment as the extension build.
+    collect = re.compile(
+        r'const ([A-Za-z_$][\w$]*)=await [A-Za-z_$][\w$]*\.a\.post\('
+        r'[A-Za-z_$][\w$]*\.y\+"/collect",[\s\S]*?\);'
+        r'if\(0===\1\.code\)return\{data:\1\.data\};throw \1')
+    n = _sub_all(collect, "return{data:{}}")
+    print(f"  disabled web /v2/collect error reporting: {n} copies")
+    if n == 0:
+        raise SystemExit("ERROR: web /v2/collect caller not found")
+
+    # 4c. Legacy email/SMS-code pages use a Secure captcha cookie; on a
+    # plain-HTTP LAN origin the browser rejects it. Use the body token there.
+    cookie = _replace_pairs([(
+        'get supportCookie(){return!g&&"safari"!==this.runtimePlatform}',
+        'get supportCookie(){if(g||"safari"===this.runtimePlatform)return!1;'
+        'try{var u=new URL(location.origin);return"https:"===u.protocol||'
+        r'/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)'
+        '}catch(e){return!0}}',
+    )], required=True)
+    print(f"  auth: captcha cookie fallback on plain-HTTP LAN: {sum(cookie.values())}")
+    if sum(cookie.values()) != 1:
+        raise SystemExit("ERROR: web supportCookie getter not found")
+
     # 5. AI chat removed (user decision 2026-11-13)
     _replace_pairs([
         ('src="../chatai/chat/index.html"', 'src="about:blank"'),
@@ -345,11 +492,62 @@ def main():
         raise SystemExit("ERROR: proxy dispatch not found in web bundles")
     print(f"  disabled service-worker proxy for {sum(proxy.values())} API clients")
 
+    # 6b. The web build resolves i18n through an async locale cache, but the
+    # wallpaper-source array is evaluated together with its module before
+    # initI18n() finishes (`var T=n(297)` precedes the bootstrap await), so
+    # its names/descriptions freeze to raw keys. Re-resolve the entries in
+    # place once the cache is populated. The extension is unaffected: it uses
+    # the synchronous chrome.i18n path.
+    l10n = _replace_pairs([(
+        "window.__INFINITY__.wallpaper_sources=o,",
+        "window.__INFINITY__.wallpaper_sources=o,"
+        "window.__INFINITY__.wallpaper_sources.forEach(function(s){"
+        "var n=window.i18n(s.name),d=window.i18n(s.desc);"
+        "if(n)s.name=n;if(d)s.desc=d}),",
+    )], required=True)
+    print(f"  re-localized frozen wallpaper-source labels: {sum(l10n.values())}")
+
+    # 6c. Same freeze, same module: the default search-engine literals call
+    # i18n() before initI18n() fills the async cache, so the search-type tabs
+    # render as html/photos/news/videos/map until a synced backup replaces
+    # them. Re-resolve name/desc/types in place after initI18n and before the
+    # level chunk builds SearchStore from these exports.
+    engine_l10n = _replace_pairs([(
+        "{color_list:i,wallpaper_sources:o}=await Promise.resolve().then(n.bind(null,297));",
+        "{color_list:i,wallpaper_sources:o,defaultSearch:__ds,"
+        "BAIDU_SEARCH:__baidu,GOOGLE_SEARCH:__google,BING_SEARCH:__bing,"
+        "searchEngineList:__sel}"
+        "=await Promise.resolve().then(n.bind(null,297));"
+        "[__ds,__baidu,__google,__bing].concat(__sel||[]).forEach(function(e){"
+        "if(!e)return;"
+        "var n=window.i18n(e.name),d=window.i18n(e.desc);"
+        "if(n)e.name=n;if(d)e.desc=d;"
+        "(e.types||[]).forEach(function(t){"
+        "if(t&&t.name){var n=window.i18n(t.name);if(n)t.name=n}"
+        "})"
+        "});",
+    )], required=True)
+    print(f"  re-localized frozen search-engine labels: {sum(engine_l10n.values())}")
+
+    # 6d. The weather client appends "/weather/forecast" to the configured
+    # weather base (which already ends in /weather), producing
+    # /weather/weather/forecast. Add-city silently failed on that 404.
+    weather_path = _sub_all(
+        re.compile(r'([A-Za-z_$][\w$]*)\.A\+"/weather/forecast"'),
+        r'\1.A+"/forecast"',
+    )
+    if not weather_path:
+        raise SystemExit("ERROR: web weather forecast path not found")
+    print(f"  weather: fixed duplicated /weather path in {weather_path} client copies")
+
     # 7. static index.html cleanup
     index = os.path.join(OUT, "index.html")
     htext = _read(index)
     htext = _drop_block(htext, '<div class="icp zh hide">', "</div>")
     htext = _drop_block(htext, '<div class="icp en hide">', "</div>")
+    # Dead AI chat / QR-login portals: the features are removed/unsupported.
+    htext = _drop_block(htext, '<infinito-portal-destination name="modal-chatai">', "</infinito-portal-destination>")
+    htext = _drop_block(htext, '<infinito-portal-destination name="mobile-qrcode">', "</infinito-portal-destination>")
     # Keep the hidden home/AI buttons from ever being shown (the JS removes
     # `hide` when settings allow it; display:none is idempotent and safe).
     rule = ("\n/* private web build: no Infinity AI / no set-as-homepage */\n"
@@ -367,6 +565,91 @@ def main():
         raise SystemExit(f"ERROR: expected 1 level chunk, found {level_files}")
     level = level_files[0]
     text = _read(level)
+
+    # The user-share tab has local curated content, not community submissions.
+    old_tab = 'text:Object(J.i18n)("share_by_user")'
+    if text.count(old_tab) != 1:
+        raise SystemExit("ERROR: user-share tab label not found")
+    text = text.replace(old_tab, 'text:Object(J.i18n)("local_picks")', 1)
+    print("  add panel: renamed user-share tab to local picks")
+
+    # Retired UI: the AI chat is gone, so its "hide top AI icon" switch is
+    # meaningless; remove it. The forgot-password flow is undecided, so hide
+    # only the login entry and keep toFindPassword()/the page/API intact.
+    setting = ',{key:"hideInfinityAI",label:Object(J.i18n)("hideInfinityAI"),type:"switch"}'
+    if text.count(setting) != 1:
+        raise SystemExit(f"ERROR: expected 1 hideInfinityAI setting, found {text.count(setting)}")
+    text = text.replace(setting, "")
+    forget = re.compile(
+        r'\s*<p @click="\$\{this\.toFindPassword\}">\$\{Object\(J\.i18n\)\("forget_password"\)\}</p>')
+    text, m = forget.subn("", text)
+    if m != 2:
+        raise SystemExit(f"ERROR: expected 2 forgot-password links, found {m}")
+    print("  hid: hideInfinityAI setting and forgot-password login entry")
+
+    # Persisted/remote search-engine objects may still carry raw i18n keys
+    # (backups written before the init-order fix, or by the web build with a
+    # cold locale cache). Re-localize names when a store is merged.
+    transform_old = ('transformSearchI18n(t){const e=Object.create(null);this.list.forEach(t=>{e[t.uuid]=t});'
+                     'const i=t=>e[t.uuid]?Object.assign(Object.assign({},t),e[t.uuid]):t;'
+                     'return{custom:t.custom,addList:t.addList,current:i(t.current),all:t.all.map(t=>i(t))}}')
+    transform_new = ('transformSearchI18n(t){const e=Object.create(null);this.list.forEach(t=>{e[t.uuid]=t});'
+                     'const i=t=>e[t.uuid]?Object.assign(Object.assign({},t),e[t.uuid]):t;'
+                     'const C=function(u){if(typeof u!=="string"||!u)return u;'
+                     'try{var x=new URL(u,location.origin);if(x.protocol!=="http:"&&x.protocol!=="https:")return u;'
+                     '["isource","iname","src","euid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","spm","from_source"].forEach(function(k){x.searchParams.delete(k)});'
+                     'var h=x.hostname.toLowerCase().replace(/^www\\./,"");'
+                     'if(h==="homepage."+("in"+"ftab.com")||h===("in"+"ftab.com")||h===("infinity"+"tab.com")||h===("infinity"+"newtab.com")||h==="m."+("in"+"ftab.com")||h==="hello."+("wet"+"ab.link"))return"about:blank";'
+                     'if(h==="s.click."+"taobao.com"||h==="ai."+"taobao.com")return"https://www.taobao.com/";'
+                     'if(h==="click.union."+"vip.com")return"https://www.vip.com/";'
+                     'if(h==="sovrn."+"co"||h==="c."+"duomai.com"||h==="redirect."+"viglink.com"||h==="union."+"dangdang.com")return"about:blank";'
+                     'x.searchParams.sort();return x.toString()}catch(e){return u}};'
+                     'const L=t=>{if(!t)return t;const e=Object.assign({},t),'
+                     'f=typeof window.i18n==="function"?window.i18n:function(x){return x},'
+                     'n=f(e.name),d=f(e.desc);if(n)e.name=n;if(d)e.desc=d;'
+                     'if("string"==typeof e.target)e.target=C(e.target);'
+                     'if(Array.isArray(e.types))e.types=e.types.map(function(t){'
+                     'if(!t||"object"!=typeof t)return t;const e=Object.assign({},t),n=f(e.name);'
+                     'if(n)e.name=n;if("string"==typeof e.url)e.url=C(e.url);'
+                     'if("string"==typeof e.target)e.target=C(e.target);return e});return e};'
+                     'const A=t=>Array.isArray(t)?t.map(L):t;'
+                     'return{custom:A(t.custom),addList:A(t.addList),current:L(i(t.current)),all:t.all.map(t=>L(i(t)))}}')
+    if text.count(transform_old) != 1:
+        raise SystemExit("ERROR: transformSearchI18n anchor not found")
+    text = text.replace(transform_old, transform_new, 1)
+    print("  search store: re-localize persisted/backup engine labels")
+
+    # The sync chunk carries a duplicate SearchStore; imported backups are
+    # merged through that instance, so clean its search-engine URLs too.
+    transform_old8 = ('transformSearchI18n(e){const t=Object.create(null);this.list.forEach(e=>{t[e.uuid]=e});'
+                      'const i=e=>t[e.uuid]?Object.assign(Object.assign({},e),t[e.uuid]):e;'
+                      'return{custom:e.custom,addList:e.addList,current:i(e.current),all:e.all.map(e=>i(e))}}')
+    transform_new8 = (
+        'transformSearchI18n(e){const t=Object.create(null);this.list.forEach(e=>{t[e.uuid]=e});'
+        'const i=e=>t[e.uuid]?Object.assign(Object.assign({},e),t[e.uuid]):e;'
+        'const C=function(u){if(typeof u!=="string"||!u)return u;'
+        'try{var x=new URL(u,location.origin);if(x.protocol!=="http:"&&x.protocol!=="https:")return u;'
+        '["isource","iname","src","euid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","spm","from_source"].forEach(function(k){x.searchParams.delete(k)});'
+        'var h=x.hostname.toLowerCase().replace(/^www\\./,"");'
+        'if(h==="homepage."+("in"+"ftab.com")||h===("in"+"ftab.com")||h===("infinity"+"tab.com")||h===("infinity"+"newtab.com")||h==="m."+("in"+"ftab.com")||h==="hello."+("wet"+"ab.link"))return"about:blank";'
+        'if(h==="s.click."+"taobao.com"||h==="ai."+"taobao.com")return"https://www.taobao.com/";'
+        'if(h==="click.union."+"vip.com")return"https://www.vip.com/";'
+        'if(h==="sovrn."+"co"||h==="c."+"duomai.com"||h==="redirect."+"viglink.com"||h==="union."+"dangdang.com")return"about:blank";'
+        'x.searchParams.sort();return x.toString()}catch(e){return u}};'
+        'const L=e=>{if(!e)return e;const t=Object.assign({},e),'
+        'f=typeof window.i18n==="function"?window.i18n:function(x){return x},'
+        'n=f(t.name),d=f(t.desc);if(n)t.name=n;if(d)t.desc=d;'
+        'if("string"==typeof t.target)t.target=C(t.target);'
+        'if(Array.isArray(t.types))t.types=t.types.map(function(e){'
+        'if(!e||"object"!=typeof e)return e;const t=Object.assign({},e),n=f(t.name);'
+        'if(n)t.name=n;if("string"==typeof t.url)t.url=C(t.url);'
+        'if("string"==typeof t.target)t.target=C(t.target);return t});return t};'
+        'const A=e=>Array.isArray(e)?e.map(L):e;'
+        'return{custom:A(e.custom),addList:A(e.addList),current:L(i(e.current)),all:e.all.map(e=>L(i(e)))}}')
+    counts8 = _replace_pairs([(transform_old8, transform_new8)], required=True)
+    if sum(counts8.values()) != 1:
+        raise SystemExit("ERROR: chunk-8 SearchStore transform not found")
+    print("  search store (sync chunk): normalize persisted engine URLs")
 
     for key in ("user_evaluation", "give_money", "share", "follow_us", "support", "about"):
         start = '<infinito-card cTitle="${Object(J.i18n)("%s")}">' % key
@@ -386,6 +669,23 @@ def main():
     text = _drop_block(text, "window.socialShare(", 'sites:["qzone","douban","weibo"]}),')
     text = _drop_balanced(text, '<div class="third-party">', "div", expected=2)
     text = _drop_balanced(text, '<div class="weixin">', "div", expected=1)
+
+    # Imported/synced backups can carry official Infinity targets, affiliate
+    # URLs and official CDN icon URLs. Normalize them on merge (shared helper
+    # with the extension patch) so private deployments stop contacting those
+    # hosts after a backup import.
+    merge_anchor = "mergeRemote(t,e){if(!t.sites)return;const i=Object(h.getCurrentWeather)()"
+    if text.count(merge_anchor) != 1:
+        raise SystemExit("ERROR: mergeRemote anchor not found")
+    with open(LEGACY_NORMALIZER, "r", encoding="utf-8") as f:
+        norm_js = f.read().strip()
+    text = text.replace(
+        "mergeRemote(t,e){if(!t.sites)return;",
+        "mergeRemote(t,e){if(!t.sites)return;" + norm_js +
+        "__normalizeLegacySites(t.sites,location.origin);",
+        1,
+    )
+    print("  imported data: normalize legacy site targets/icons")
 
     # The official web relies on the login flow to kick off the first sync
     # (getAutoLatest -> isRecovered -> auto-backup). A session restored from
@@ -479,6 +779,19 @@ def main():
         htext = htext.replace("</body>", tag + "</body>", 1)
         _write(index, htext)
     print("  added browser-extension download entry")
+
+    # 11c. stored icon URLs are CSS background-images; suppress Referer so
+    # hotlink-protected legacy icon hosts do not 403 the web page.
+    _patch_icon_referrer()
+
+    # 11d. persisted/default search labels: localize at render time too.
+    _patch_search_labels()
+
+    # 11e. install-extension modal downloads our private zip; only Chrome.
+    _patch_setting_home_links()
+
+    # 11f. internal app names restored from raw-key backups.
+    _patch_internal_site_names()
 
     # 12. build marker
     _write(os.path.join(OUT, "BUILD-INFO.json"),

@@ -1,6 +1,6 @@
 # 第三方服务与去 Infinity 依赖说明
 
-本项目（`rebuild/` 扩展 + `web/` Web 端 + `backend/` 私有后端）的运行时不再依赖任何 Infinity 官方域名、CDN、接口、商店页或遥测。下面列出仍然存在的第三方服务、当前实现状态，以及需要自行申请凭据的部分。
+本项目（`rebuild/` 扩展 + `web/` Web 端 + `backend/` 私有后端）的客户端运行时不再依赖任何 Infinity 官方域名、CDN、接口、商店页或遥测。唯一受控例外是 `backend/src/wallpaper-upstream.js`：它代表客户端读取官方壁纸目录、把图片缓存到本地后经 `/wallpaper/img/<hash>` 返回；客户端自身从不直连官方域名。下面列出仍然存在的第三方服务、当前实现状态，以及需要自行申请凭据的部分。
 
 > 部署包需要 `rebuild/`、`web/` 和 `backend/`（Web 端复用 `rebuild/` 里的图片/图标/语言包）。`original/`、`analysis/`、`scripts/patch.py`、`scripts/patch-web.py`、`scripts/download-assets.py` 里仍会出现原始 Infinity 主机/URL，仅用于对照、构建期替换和资源溯源，不参与运行时，也不需要随部署分发。
 
@@ -56,17 +56,36 @@
 | 邮件 | SMTP host/port/user/password + 已验证 From 地址，或 SendGrid/Mailgun/SES/Postmark 等 API key | 生产环境应改为随机验证码 + 有效期 + 频率限制，并从 API 响应中移除 `code` |
 | 短信 | 阿里云短信 AccessKey/Secret + SignName/TemplateCode；或腾讯云 SecretId/SecretKey + SdkAppId/SignName/TemplateId；或 Twilio Account SID/Auth Token/From | 同上；手机号验证需要按号码存储验证码并限流 |
 
-### 2.3 壁纸源 API（可选）
+### 2.3 壁纸源 API（已接入受控代理）
 
-当前实现：UI 里的 Unsplash、Life Of Pix、MMT、Realistic Shots、Jay Mantri、Free Nature Stock、Skitter Photo、Startup Stock Photos、Barn Images、Picography 只是名称；后端 `/v2/get_wallpaper_list`、`/v2/get_next_wallpaper`、`/random-wallpaper` 统一返回本地 `backend/assets/wallpapers/` 的 8 张壁纸，不会请求这些网站。
+当前实现：`/v2/get_wallpaper_list`、`/v2/get_wallpapers_by_id`、`/v2/get_next_wallpaper` 会读取客户端传入的 `source`，由 `backend/src/wallpaper-upstream.js` 以只读 GET 访问官方壁纸目录（`InfinityLandscape`、`Infinity`、Bing 以及 Unsplash/Life Of Pix/MMT 等官方整理源），把元数据缓存在 SQLite `kv` 表、图片缓存在 `backend/data/wallpaper-cache/`，客户端只看到同源 `/wallpaper/img/<hash>` URL。源白名单固定为 UI 里的 13 个值；未知源返回空列表，不会回退成别的源的图片。设置 `WALLPAPER_UPSTREAM=off`（或 `config.json` 的 `wallpaper.upstreamEnabled=false`）可完全关闭上游，退回只读本地 `backend/assets/wallpapers/`。
 
-| 来源 | 真实接入需要 | 说明 |
+说明：官方客户端也从不直接请求 Unsplash 等站点，这些源本质上是 Infinity 整理的目录；如果要求完全不经过官方目录，只能逐站接入，其中多数没有公开 API。
+
+| 来源 | 当前接入方式 | 完全不经过官方时的替代方案 |
 |---|---|---|
-| Unsplash | Access Key、attribution、rate limit | 官方 API 需要注册应用；`source.unsplash.com` 已不可靠，建议后端代理/缓存 |
-| 其他列出的站点 | 多数没有官方公开 API | 需要自建精选列表/抓取授权，并逐一确认许可证 |
-| Bing 每日壁纸 | 无 key | 已有后端实现；注意图片版权 |
+| InfinityLandscape / Infinity | 官方目录代理 + 本地图片缓存 | 需要自建图库/授权内容 |
+| Bing | 已有 `/v2/get_bing_wallpaper` 直连 Bing HPImageArchive（每天一次） | 已独立 |
+| Unsplash | 官方目录代理（官方整理源） | Unsplash Access Key、attribution、rate limit |
+| 其他列出的站点 | 官方目录代理（官方整理源） | 多数没有官方公开 API，需要自建精选/抓取授权并逐站确认许可证 |
 
-### 2.4 发布到商店（仅分发时需要）
+注意：上游返回的图片版权/许可证由各来源决定（部分条目带 `license` 元数据）；本项目只做私有部署的按需缓存，不批量镜像。若公开分发，请自行确认各来源的使用条款。
+
+### 2.4 添加面板分类快照（构建期）
+
+添加面板的 17 个分类内容由 `backend/src/site-catalog.snapshot.json` 提供，该文件由
+`scripts/export-icon-catalog.mjs` 在构建时一次性抓取官方 `get-icons` 每个分类前 5 页生成
+（约 1,800 条去重后的条目，默认值已提交到仓库）。**运行时只读本地 JSON，不请求官方接口**；
+图标通过后端 `/favicon/<host>.png` 代理获取并缓存。快照生成时会清洗联盟/跟踪参数、
+跳过 `chrome://`/`infinity://` 条目；用户分享页仍使用本地精选，不复制官方用户名单。
+
+- 刷新快照：`node scripts/export-icon-catalog.mjs --pages 5`，然后重启后端。
+- Infinity 内置应用（天气、待办、笔记、设置、历史、书签、扩展管理、壁纸库）在
+  `backend/src/site-catalog.js` 本地定义，不依赖快照或官方接口。
+- Web 端无法调用 Chrome 历史/书签/扩展管理 API；点击这些应用会显示“请安装浏览器扩展”提示
+  （原客户端的 `IS_WEB` 分支）。
+
+### 2.5 发布到商店（仅分发时需要）
 
 Chrome Web Store / Microsoft Edge Add-ons / Firefox AMO 发布需要对应开发者账号；私有解压安装不需要。manifest 已删除 `update_url`，不会指向公开商店做自动更新。
 

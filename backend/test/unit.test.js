@@ -17,10 +17,11 @@ const { signJwt, verifyJwt, issueTokens, rotateRefreshToken, signFileToken, veri
 const db = require("../src/db");
 const { sendJson, envelope, errEnvelope, b64url, parseBody } = require("../src/http");
 const { wallpaperList, ENGINES, iconPool } = require("../src/content");
-const { siteCatalog, findSiteByHost } = require("../src/site-catalog");
+const { siteCatalog, iconCatalog, findSiteByHost } = require("../src/site-catalog");
 const { cfg } = require("../src/config");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("../src/captcha");
 const { createZip, crc32 } = require("../src/zip");
+const wallpaperUpstream = require("../src/wallpaper-upstream");
 
 after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
 
@@ -390,8 +391,7 @@ test("db: pruneBackups keeps newest 3 per type", () => {
   assert.equal(rows.length, 3);
   assert.deepEqual(rows.map((r) => r.id), ["1005", "1004", "1003"]);
 });
-test("content: wallpaperList", () => {
-  const list = wallpaperList();
+test("content: wallpaperList", () => {  const list = wallpaperList();
   assert.equal(list.length, 8);
   const ids = new Set(list.map((w) => w._id));
   assert.equal(ids.size, 8);
@@ -401,13 +401,108 @@ test("content: wallpaperList", () => {
     assert.ok(w.name.length > 0);
   }
 });
+test("content: internal app shortcuts are addable", () => {
+  const all = iconCatalog(cfg.base);
+  const byUrl = new Map(all.map((s) => [s.url, s]));
+  for (const [url, uid, kw] of [
+    ["infinity://weather", "eed2a9287b324510678cd5e714888e99", "天气"],
+    ["infinity://todos", "c09f31db43d7faca5bf659fadad3967c", "待办"],
+    ["infinity://notes", "ea5ac5d9e9e08c1d57ad413e9e38d376", "笔记"],
+    ["infinity://settings", "552fa3a378b29375843fa3d021cbe129", "设置"],
+    ["infinity://history", "4528cef4f8d66e661cb3143af733694e", "历史"],
+    ["infinity://bookmarks", "96646a13688f5bfd0aaf4811a579aee1", "书签"],
+    ["infinity://extension", "194dd7b46ac16ac93becf5386f14bcca", "扩展"],
+    ["infinity://wallpaper", "76e8e8a1cb47ef88dc9faaf52167aa9a", "壁纸"],
+  ]) {
+    const s = byUrl.get(url);
+    assert.ok(s, `missing ${url}`);
+    assert.equal(s.uid, uid);
+    assert.equal(s.source, "infinity");
+    assert.equal(s.internal, true);
+    assert.ok(s.types.includes("app"));
+    assert.ok(s.src.startsWith(cfg.base + "/cdn/"));
+    assert.ok(s.keywords.some((k) => String(k).includes(kw)));
+  }
+  const shopping = siteCatalog(cfg.base).filter((s) => s.types.includes("shopping"));
+  assert.ok(shopping.length > 0);
+  assert.ok(shopping.every((s) => s.keywords.includes("购物")));
+});
+test("site-catalog: official snapshot is loaded", () => {
+  const all = iconCatalog(cfg.base);
+  assert.ok(all.length > 500, `catalog too small: ${all.length}`);
+  const snapshot = all.filter((s) => s.snapshot);
+  assert.ok(snapshot.length > 500);
+  assert.ok(snapshot.every((s) => s.types.length > 0 || s.popularRank != null));
+  assert.ok(snapshot.every((s) => s.src.includes("/favicon/")));
+  const news = all.filter((s) => s.types.includes("news"));
+  assert.ok(news.length > 20);
+  const app = all.filter((s) => s.types.includes("app"));
+  assert.ok(app.length > 20);
+  assert.ok(app.some((s) => s.internal && s.url === "infinity://history"));
+  assert.ok(app.some((s) => !s.internal && /^https?:\/\//.test(s.url)));
+});
+test("site-catalog: snapshot has no affiliate/tracking URLs", () => {
+  const raw = JSON.parse(fs.readFileSync(
+    path.join(__dirname, "../src/site-catalog.snapshot.json"), "utf8"));
+  const bannedHosts = new Set([
+    "tracking." + "vcommission.com", "s.click." + "taobao.com",
+    "ai." + "taobao.com", "s.click." + "aliexpress.com",
+    "sovrn." + "co", "c." + "duomai.com", "redirect." + "viglink.com",
+    "union." + "dangdang.com", "click.union." + "vip.com",
+    "u.jd.com", "3.cn", "m.tb.cn", "tb.cn", "amzn.to", "ebay.us",
+    "bit.ly", "goo.gl", "t.cn", "url.cn", "dwz.cn", "suo.im",
+  ]);
+  const bannedParams = [
+    "utm_source", "spm", "scm", "fbclid", "gclid", "msclkid", "tuin",
+    "mref", "from_channel", "ref", "referer", "campid", "mkcid", "mkrid",
+    "aff_id", "affid", "affiliate_id", "partner_id", "clickid", "ADTAG",
+  ];
+  for (const entry of raw.entries) {
+    const u = new URL(entry.url);
+    assert.ok(!bannedHosts.has(u.hostname), `affiliate host: ${entry.url}`);
+    for (const p of bannedParams) {
+      assert.equal(u.searchParams.has(p), false,
+        `tracking parameter ${p}: ${entry.url}`);
+    }
+    if (/(^|\.)amazon\.[a-z.]+$/.test(u.hostname)) {
+      assert.equal(u.searchParams.has("tag"), false, `Amazon tag: ${entry.url}`);
+    }
+  }
+});
+test("wallpaper-upstream: allowlist and normalizer", () => {
+  assert.equal(wallpaperUpstream.allowedSource(""), true);
+  assert.equal(wallpaperUpstream.allowedSource("InfinityLandscape"), true);
+  assert.equal(wallpaperUpstream.allowedSource("Unsplash"), true);
+  assert.equal(wallpaperUpstream.allowedSource("evil"), false);
+  const raw = "https://infinitypro-img.infinitynewtab.com/findaphoto/bigLink/a.jpg";
+  const item = wallpaperUpstream.normalizeItem({
+    _id: "wp1", source: "InfinityLandscape", imgId: "a",
+    src: { rawSrc: raw }, colors: ["#fff"], like: 3, dimensions: "1x1",
+  }, "InfinityLandscape");
+  assert.ok(item);
+  assert.equal(item._id, "wp1");
+  assert.equal(item.source, "InfinityLandscape");
+  assert.equal(item.src.rawSrc, item.rawUrl);
+  assert.ok(item.rawUrl.startsWith(cfg.base + "/wallpaper/img/"));
+  assert.equal(item.like, 3);
+  const hash = wallpaperUpstream.hashUrl(raw);
+  assert.equal(db.getWallpaperImage(hash).url, raw);
+  assert.equal(wallpaperUpstream.normalizeItem({
+    _id: "x", src: { rawSrc: "https://example.com/a.jpg" },
+  }, ""), null);
+  assert.equal(wallpaperUpstream.cleanImageQuery("imageView2/2/w/600/format/webp/interlace/1"),
+    "imageView2/2/w/600/format/webp/interlace/1");
+  assert.equal(wallpaperUpstream.cleanImageQuery("<script>"), "");
+});
 test("content: ENGINES", () => {
   assert.equal(ENGINES.length, 8);
   const ids = new Set(ENGINES.map((e) => e.seId));
   assert.equal(ids.size, 8);
   for (const e of ENGINES) {
     assert.ok(e.name && e.seId && e.logo);
-    assert.ok(e.types.includes("web"));
+    assert.ok(e.searchUrl && /^https?:\/\//.test(e.searchUrl));
+    assert.ok(Array.isArray(e.types) && e.types.length === 1);
+    assert.ok(e.types[0].name && e.types[0].url === e.searchUrl);
   }
 });
 test("content: iconPool", () => {

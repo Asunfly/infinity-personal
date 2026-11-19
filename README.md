@@ -64,10 +64,10 @@ cd backend && ./stop.sh
 `python3 scripts/patch.py --base-url https://你的域名` 重新指向，
 再在 `chrome://extensions` 里点扩展的"重新加载"。部署步骤见 `backend/DEPLOY.md`。
 
-登录说明（扩展）：注册/登录页里邮箱验证码固定为 **123456**（图形验证码图上也是 123456）。
-注册任意邮箱即可；密码在客户端按原样 MD5 后传给服务端，服务端再用 scrypt 加盐哈希落库。
-第三方登录（Google/Facebook/QQ/微信/微博）点开后是私有服务的登录页，点"模拟授权成功"即完成登录。
-扫码登录不支持（会一直等到二维码过期），请用邮箱登录。
+登录说明（扩展）：扩展端与 Web 端使用**同一套账号+密码注册页**（`/user-register/index.html`），
+不再需要邮箱/图形验证码；注册成功自动登录并写入扩展的本地会话。
+第三方登录（Google/Facebook/QQ/微信/微博）已按 Web 端策略隐藏，扫码登录不支持，请用邮箱+密码登录。
+扩展侧边抽屉“我的”里有“关于”卡片（默认展开，显示版本号，无下载按钮）。
 
 ## 部署必填项：PUBLIC_BASE_URL
 
@@ -133,8 +133,9 @@ http://127.0.0.1:17841/
 http://127.0.0.1:17841/user-register/index.html
 ```
 
-- 注册页从登录弹窗的“现在注册”进入；注册成功会写好与 App 相同的本地会话
-  （localforage/IndexedDB 的 `store-user`），自动登录并立即上传首次备份。
+- 注册页从登录弹窗的“现在注册”进入；Web 与扩展共用同一个账号+密码页面，注册成功会写好各自的本地会话
+  （Web 为 localforage/IndexedDB 的 `store-user`，扩展为 localStorage 的 `store-user` 加 IndexedDB 的 `store-sync`），
+  自动登录并立即上传首次备份。
 - 登录弹窗仍是**账号（邮箱/手机号）+ 密码**；按当前决定暂时没有邮件、短信和第三方登录，
   登录弹窗里的第三方登录区块已移除。
 - 已有扩展备份的账号在 Web 端登录后会自动拉取并合并远端备份；Web 端的数据改动也会
@@ -158,7 +159,8 @@ cd backend && npm run test:web     # 或 node scripts/test-web.mjs
 
 ## 下载浏览器扩展（由后端按当前地址生成）
 
-Web 页面左下角有“下载浏览器扩展”入口，也可以直接访问：
+Web 端侧边抽屉“我的”里有一张默认展开的“关于”卡片，显示当前 Web 版本号和
+“下载浏览器扩展”按钮；也可以直接访问：
 
 ```text
 GET /extension/download   下载 zip
@@ -221,10 +223,16 @@ docker compose -f docker-compose.registry.yml up -d
 
 本分支已经按“私有化独立部署”清理过一轮：
 
-- **不再依赖任何 Infinity 官方域名/CDN/API/商店页/遥测**。扩展里残留的官方链接、ICP、QQ 群、捐赠、分享、关注、移动版二维码、评分入口、错误上报、uninstall URL、manifest `update_url` 都已移除或改到私有实现。
+- **不再依赖任何 Infinity 官方域名/CDN/API/商店页/遥测**（唯一受控例外：后端壁纸源目录代理，见
+  `THIRD-PARTY.md` §2.3；客户端仍然只访问本后端，图片经 `/wallpaper/img/<hash>` 本地缓存后返回）。
+  扩展里残留的官方链接、ICP、QQ 群、捐赠、分享、关注、移动版二维码、评分入口、错误上报、uninstall URL、manifest `update_url` 都已移除或改到私有实现。
 - **资源本地化**：favicon 改为后端 `/favicon/<host>.png` 代理；旧的 Infinity 壁纸/Bing 图片地址改为本地 `/assets/...`；缺的图标/教程/壁纸源预览已补到 `backend/assets/`。
 - **默认站点与搜索链接**：去掉了 Infinity Games/Infinitytab 和联盟/推广 ID；淘宝/京东/携程等默认站点改为干净官网；搜索 URL 去掉了 `isource=infinity` 等跟踪参数。
 - **第三方服务**：Bing 每日图、Open-Meteo、目标站 favicon/标题抓取等公共无 key 服务继续使用；需要独立申请 client id/secret 的 OAuth、邮件/短信、Unsplash 等列在 [`THIRD-PARTY.md`](THIRD-PARTY.md)。
+- **添加面板**：17 个分类的默认内容是构建期从官方 `get-icons` 抓取的前 5 页快照
+  （`backend/src/site-catalog.snapshot.json`，约 1,800 条），运行时只读本地；
+  天气/待办/笔记/设置/历史/书签/扩展管理/壁纸库等内置应用在本地目录里维护。
+  Web 端点历史/书签/扩展管理会提示安装浏览器扩展（原客户端的 `IS_WEB` 分支）。
 - **产品名保留**：按当前决定仍叫 Infinity Pro Tab，界面上的 “Infinity” 品牌文案保留；这次只去依赖/官方链接/遥测。
 
 校验：
@@ -251,7 +259,7 @@ bash scripts/regenerate-clean.sh
 - `/files/sync/...` 备份文件必须带 `/v2/sync/download_url` 签发的 `sig`（HMAC，绑定完整 key，1 小时有效）；无签名返回 403。上传的公开图片仍按原路径提供。
 - 密码落库改为 **scrypt 加盐哈希**（客户端仍按扩展原行为先传 MD5，服务端收到后再哈希）；旧库里的老密码在成功登录时自动升级为 scrypt，不需要用户改密。
 - 登录、注册、发码接口加了基础限流（登录 60 次/分钟/IP、注册 30 次/分钟/IP、发码 30 次/分钟/IP）。
-- `/v2/user/register` 同时支持两种注册：扩展端带固定验证码 `123456`，Web 端**账号+密码、不带验证码**（`scripts/test-web.mjs` 覆盖）。
+- `/v2/user/register` 的 Web 端与扩展端现在都走**账号+密码、不带验证码**（同一个注册页，`scripts/test-web.mjs` 覆盖）。
 - 仍是私有服务级、待继续成熟的部分：邮箱/短信验证码仍固定 `123456`、OAuth 为本地 mock、SQLite 单机；这些不影响多用户隔离和账密登录。
 
 ## 还原的办法（诚实版）
@@ -339,8 +347,10 @@ OAuth、邮件/短信、Unsplash 等需要独立申请的凭据见 [`THIRD-PARTY
   见 `analysis/api-map.md` §6；但 2026-11-13 已用真实注册页走通全流程（图形验证码→邮箱验证码→设密码→跳到设置昵称页），注册本身已验证。
 - `/verify/get_token_img` 返回的 `data` 字段名未在代码里完全展开，
   后端同时返回了 `img` / `url` / `src` / `token` / `code` 五个别名。
-- 壁纸是本地生成的 8 张渐变图，不是官方壁纸库的原图（官方图库需调列表接口，
-  后端返回的就是这 8 张）；图标、搜索引擎 logo、按钮等小图是原官方 CDN 素材的本地副本。
+- 壁纸源现在按 `source` 返回各自目录：`InfinityLandscape`/`Infinity`/Bing/Unsplash 等由后端代理上游目录，
+  图片下载到 `backend/data/wallpaper-cache/` 后经 `/wallpaper/img/<hash>` 返回；浏览器不会直连官方域名。
+  设置 `WALLPAPER_UPSTREAM=off` 可退回纯本地模式（全部源只读 `assets/wallpapers/`，命名源为空）。
+  图标、搜索引擎 logo、按钮等小图仍是原官方 CDN 素材的本地副本。
 - 天气使用 Open-Meteo 的 daily 数据，暂不含湿度/气压，天气详情里这两项显示“暂无数据”；
   如需完整展示，后续可改用 hourly 数据聚合。
 - 同步上传存在后端磁盘（`backend/data/uploads/`），换机器需连同

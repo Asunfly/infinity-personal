@@ -14,5 +14,13 @@
   "weather": {
     "defaultCity": "101010100",
     "defaultCityNote": "HeWeather cid used by /weather/city/locate. This is the configured default city, NOT IP geolocation: the service only listens on loopback, so there is no real client IP to locate from."
+  },
+  "wallpaper": {
+    "upstreamEnabled": true,
+    "listTtlMs": 21600000,
+    "staleTtlMs": 604800000,
+    "timeoutMs": 8000,
+    "imageQuotaMb": 1024,
+    "note": "Wallpaper source catalog proxy. The upstream base is defined in src/wallpaper-upstream.js (single audited location); set WALLPAPER_UPSTREAM=off to disable and use local assets/wallpapers only."
   }
 }

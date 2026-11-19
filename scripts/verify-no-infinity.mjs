@@ -8,6 +8,12 @@
  * backend/src + backend/*.json. Excludes original/, analysis/, scripts/,
  * backend/data (user data), docs and this script.
  *
+ * One audited exception: backend/src/wallpaper-upstream.js is the only
+ * runtime module allowed to name the official wallpaper catalog/image hosts.
+ * It is the deliberate "small opening" for the two Infinity wallpaper
+ * libraries; the client never contacts those hosts and every image is
+ * proxied through /wallpaper/img/<hash>. All other files must stay clean.
+ *
  * Run: node scripts/verify-no-infinity.mjs
  */
 import fs from "node:fs";
@@ -18,6 +24,11 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SCAN = ["rebuild", "clean", "backend", "web"];
 const EXT = new Set([".js", ".html", ".json", ".css", ".mjs"]);
 const EXCLUDE_DIRS = new Set(["node_modules", "data", "original", "analysis", "scripts", ".git"]);
+// Only the upstream module and its unit test may name the official hosts.
+const UPSTREAM_ALLOW = new Set([
+  "backend/src/wallpaper-upstream.js",
+  "backend/test/unit.test.js",
+]);
 
 // Official Infinity infrastructure / store pages / telemetry.
 const FORBIDDEN = [
@@ -77,7 +88,10 @@ for (const rel of SCAN) {
   for (const file of walk(base)) {
     let text;
     try { text = fs.readFileSync(file, "utf8"); } catch { continue; }
+    const relFile = path.relative(ROOT, file).split(path.sep).join("/");
+    const skipHosts = UPSTREAM_ALLOW.has(relFile);
     for (const token of FORBIDDEN) {
+      if (skipHosts && (token === "infinitynewtab.com" || token === "inftab.com")) continue;
       let idx = text.indexOf(token);
       while (idx !== -1) {
         const line = text.slice(0, idx).split("\n").length;
