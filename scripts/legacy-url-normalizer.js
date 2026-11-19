@@ -18,6 +18,21 @@ var __H = {
   wetab: "wet" + "ab.link"
 };
 
+// Web pages are same-origin with the backend, so /cdn and /favicon stay
+// relative. Extension pages are chrome-extension:// origins, where a leading
+// slash would resolve to the extension package and 404. When the caller passes
+// the backend origin, prefix those asset paths with it.
+function __assetPrefix(base) {
+  if (typeof base !== "string") return "";
+  try {
+    if (/^https?:\/\//.test(base) &&
+        (typeof location === "undefined" || base.replace(/\/+$/, "") !== location.origin)) {
+      return base.replace(/\/+$/, "");
+    }
+  } catch (e) { /* ignore */ }
+  return "";
+}
+
 function __cleanLegacyUrl(u, base) {
   if (typeof u !== "string" || !u) return u;
   if (/^(infinity|chrome-app|chrome):\/\//.test(u)) return u;
@@ -83,15 +98,16 @@ function __cleanLegacyIcon(u, targetHost, base) {
   try { x = new URL(u, base); } catch (e) { return u; }
   var host = x.hostname.toLowerCase().replace(/^www\./, "");
   var path = x.pathname || "";
-  if (/^\/cdn\//.test(path)) return path;
-  if (host === "infinityicon." + __H.inNewtab) return "/cdn/icon" + path;
+  var prefix = __assetPrefix(base);
+  if (/^\/cdn\//.test(path)) return prefix + path;
+  if (host === "infinityicon." + __H.inNewtab) return prefix + "/cdn/icon" + path;
   if (host === "infinitypro-img." + __H.inNewtab) {
-    if (targetHost) return "/favicon/" + encodeURIComponent(targetHost) + ".png";
-    return "/cdn/img" + path;
+    if (targetHost) return prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png";
+    return prefix + "/cdn/img" + path;
   }
-  if (host === "infinity-permanent." + __H.inNewtab) return "/cdn/permanent" + path;
+  if (host === "infinity-permanent." + __H.inNewtab) return prefix + "/cdn/permanent" + path;
   if (host.slice(-__H.inNewtab.length - 1) === "." + __H.inNewtab) {
-    return targetHost ? "/favicon/" + encodeURIComponent(targetHost) + ".png" : u;
+    return targetHost ? prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png" : u;
   }
   return u;
 }

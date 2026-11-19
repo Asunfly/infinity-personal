@@ -99,13 +99,13 @@
   "use strict";
 
   n.d(e, "t", function () {
-    return isNoWindow;
+    return i;
   }), n.d(e, "j", function () {
     return o;
   }), n.d(e, "q", function () {
-    return isProduction;
+    return a;
   }), n.d(e, "s", function () {
-    return isWebBuild;
+    return s;
   }), n.d(e, "h", function () {
     return c;
   }), n.d(e, "i", function () {
@@ -117,49 +117,49 @@
   }), n.d(e, "r", function () {
     return h;
   }), n.d(e, "e", function () {
-    return edition;
+    return p;
   }), n.d(e, "c", function () {
-    return browserName;
+    return d;
   }), n.d(e, "z", function () {
-    return extensionVersion;
+    return m;
   }), n.d(e, "d", function () {
-    return buildId;
+    return g;
   }), n.d(e, "l", function () {
     return y;
   }), n.d(e, "m", function () {
     return b;
   }), n.d(e, "o", function () {
-    return isMac;
+    return w;
   }), n.d(e, "p", function () {
     return v;
   }), n.d(e, "v", function () {
-    return tutorialCdnHost;
+    return _;
   }), n.d(e, "a", function () {
-    return iconCdnBase;
+    return E;
   }), n.d(e, "y", function () {
-    return apiBaseV2;
+    return x;
   }), n.d(e, "w", function () {
-    return apiBase;
+    return T;
   }), n.d(e, "u", function () {
-    return privacyUrl;
+    return I;
   }), n.d(e, "x", function () {
-    return legacyApiBase;
+    return O;
   }), n.d(e, "B", function () {
-    return siteOrigin;
+    return S;
   }), n.d(e, "A", function () {
-    return weatherApiBase;
+    return A;
   }), n.d(e, "f", function () {
-    return gmailUrl;
+    return N;
   }), n.d(e, "b", function () {
-    return baiduSuggestUrl;
+    return j;
   }), n.d(e, "g", function () {
-    return googleUrl;
+    return C;
   }), n.d(e, "G", function () {
-    return hasAbpExtension;
+    return k;
   }), n.d(e, "F", function () {
-    return formatLocale;
+    return R;
   }), n.d(e, "C", function () {
-    return environment;
+    return P;
   }), n.d(e, "D", function () {
     return F;
   }), n.d(e, "E", function () {
@@ -167,77 +167,77 @@
   });
   var r;
   n(19), n(64);
-  const isNoWindow = "object" != typeof window,
+  const i = "object" != typeof window,
     o = !1,
-    isProduction = !0,
-    isWebBuild = !1,
+    a = !0,
+    s = !1,
     c = !1,
     u = !0,
     l = !1,
     f = !1,
     h = !1,
-    edition = "pro",
-    browserName = "chrome",
-    extensionVersion = "11.0.41",
-    buildId = "1783058950124",
+    p = "pro",
+    d = "chrome",
+    m = "0.0.1",
+    g = "1783058950124",
     y = u || l || f || c || h,
     b = (u || l || f || h) && !c,
-    isMac = navigator.platform.indexOf("Mac") >= 0,
+    w = navigator.platform.indexOf("Mac") >= 0,
     v = !1,
-    tutorialCdnHost = isProduction ? "" : "",
-    iconCdnBase = "http://127.0.0.1:17841/cdn/icon/assets",
-    apiBaseV2 = isProduction ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
-    apiBase = isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    privacyUrl = "about:blank",
-    legacyApiBase = "http://127.0.0.1:17841/inf",
-    siteOrigin = isWebBuild ? location.origin : isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    weatherApiBase = "http://127.0.0.1:17841/weather",
-    gmailUrl = "https://mail.google.com",
-    baiduSuggestUrl = "https://suggestion.baidu.com",
-    googleUrl = "https://google.com",
-    supportedLocales = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
-    hasAbpExtension = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
-  function formatLocale(text = "", separator = "_") {
-    const parts = text.split(separator);
-    return 2 === parts.length ? (parts[0] = parts[0].toLowerCase(), parts[1] = parts[1].toUpperCase(), parts.join(separator)) : text;
+    _ = a ? "" : "",
+    E = "http://127.0.0.1:17841/cdn/icon/assets",
+    x = a ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
+    T = a ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
+    I = "about:blank",
+    O = "http://127.0.0.1:17841/inf",
+    S = s ? location.origin : a ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
+    A = "http://127.0.0.1:17841/weather",
+    N = "https://mail.google.com",
+    j = "https://suggestion.baidu.com",
+    C = "https://google.com",
+    D = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
+    k = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
+  function R(t = "", e = "_") {
+    const n = t.split(e);
+    return 2 === n.length ? (n[0] = n[0].toLowerCase(), n[1] = n[1].toUpperCase(), n.join(e)) : t;
   }
-  function resolveLocale(locale) {
-    const normalizedLocale = formatLocale(locale.replace("_", "-"), "-");
-    return supportedLocales.includes(normalizedLocale) ? normalizedLocale : "zh" === locale || 0 === normalizedLocale.indexOf("zh-") ? "zh-CN" : "en-US";
+  function L(t) {
+    const e = R(t.replace("_", "-"), "-");
+    return D.includes(e) ? e : "zh" === t || 0 === e.indexOf("zh-") ? "zh-CN" : "en-US";
   }
-  const environment = {
+  const P = {
     get lang() {
-      return isWebBuild ? function () {
-        if (!isNoWindow) {
-          const storedLang = localStorage.getItem("langCode");
-          if (null !== localStorage.getItem("setLangCode") && null !== storedLang) return storedLang;
+      return s ? function () {
+        if (!i) {
+          const t = localStorage.getItem("langCode");
+          if (null !== localStorage.getItem("setLangCode") && null !== t) return t;
         }
-        return resolveLocale(navigator.language || "en-us");
-      }() : resolveLocale(chrome.i18n.getUILanguage());
+        return L(navigator.language || "en-us");
+      }() : L(chrome.i18n.getUILanguage());
     },
     get extVersion() {
-      return isWebBuild ? "web" : chrome.runtime.getManifest().version;
+      return s ? "web" : chrome.runtime.getManifest().version;
     },
     get extId() {
-      return isWebBuild ? "web" : chrome.runtime.id;
+      return s ? "web" : chrome.runtime.id;
     },
     get platform() {
-      return isWebBuild ? "web" : "chrome";
+      return s ? "web" : "chrome";
     },
     get supportCookie() {
       return !h && "safari" !== this.runtimePlatform;
     },
     get runtimePlatform() {
-      return hasAbpExtension ? "360" : detectBrowser().broswer;
+      return k ? "360" : M().broswer;
     },
     get platformVersion() {
-      return detectBrowser().version;
+      return M().version;
     },
     get isZh() {
-      return "zh-CN" === environment.lang;
+      return "zh-CN" === P.lang;
     },
     get isEn() {
-      return /^(en|en-GB|en-US)$/.test(environment.lang);
+      return /^(en|en-GB|en-US)$/.test(P.lang);
     },
     get isWindows() {
       return /windows|win32/i.test(navigator.userAgent);
@@ -246,32 +246,32 @@
       return -1 !== navigator.platform.toLowerCase().indexOf("mac");
     },
     get vendor() {
-      let vendorName = browserName;
-      return "web" === browserName && (vendorName = detectBrowser().broswer), vendorName.charAt(0).toUpperCase() + vendorName.slice(1);
+      let t = d;
+      return "web" === d && (t = M().broswer), t.charAt(0).toUpperCase() + t.slice(1);
     }
   };
-  function detectBrowser() {
-    const versions = {},
-      lowerUserAgent = navigator.userAgent.toLowerCase();
-    let match;
-    return (match = lowerUserAgent.match(/edg\/([\d.]+)/i)) ? versions.edge = match[1] : (match = lowerUserAgent.match(/rv:([\d.]+)\) like gecko/)) || (match = lowerUserAgent.match(/msie ([\d.]+)/)) ? versions.ie = match[1] : (match = lowerUserAgent.match(/firefox\/([\d.]+)/)) ? versions.firefox = match[1] : (match = lowerUserAgent.match(/chrome\/([\d.]+)/)) ? versions.chrome = match[1] : (match = lowerUserAgent.match(/opera.([\d.]+)/)) ? versions.opera = match[1] : (match = lowerUserAgent.match(/version\/([\d.]+).*safari/)) && (versions.safari = match[1]), versions.edge ? {
+  function M() {
+    const t = {},
+      e = navigator.userAgent.toLowerCase();
+    let n;
+    return (n = e.match(/edg\/([\d.]+)/i)) ? t.edge = n[1] : (n = e.match(/rv:([\d.]+)\) like gecko/)) || (n = e.match(/msie ([\d.]+)/)) ? t.ie = n[1] : (n = e.match(/firefox\/([\d.]+)/)) ? t.firefox = n[1] : (n = e.match(/chrome\/([\d.]+)/)) ? t.chrome = n[1] : (n = e.match(/opera.([\d.]+)/)) ? t.opera = n[1] : (n = e.match(/version\/([\d.]+).*safari/)) && (t.safari = n[1]), t.edge ? {
       broswer: "edge",
-      version: versions.edge
-    } : versions.ie ? {
+      version: t.edge
+    } : t.ie ? {
       broswer: "ie",
-      version: versions.ie
-    } : versions.firefox ? {
+      version: t.ie
+    } : t.firefox ? {
       broswer: "firefox",
-      version: versions.firefox
-    } : versions.chrome ? {
+      version: t.firefox
+    } : t.chrome ? {
       broswer: "chrome",
-      version: versions.chrome
-    } : versions.opera ? {
+      version: t.chrome
+    } : t.opera ? {
       broswer: "opera",
-      version: versions.opera
-    } : versions.safari ? {
+      version: t.opera
+    } : t.safari ? {
       broswer: "safari",
-      version: versions.safari
+      version: t.safari
     } : {
       broswer: "none",
       version: "0"
@@ -320,7 +320,7 @@
           const {
             refreshToken: e
           } = t;
-          if (!e) return t.setOutdated(), f = !1, void h.forEach((t) => {
+          if (!e) return t.setOutdated(), f = !1, void h.forEach(t => {
             t.reject(new Error("no refreshtoken"));
           });
           const {
@@ -338,17 +338,17 @@
               token: e,
               refreshToken: n
             } = i.data;
-            t.setToken(i.data), t.setRefreshToken(n), f = !1, h.forEach((t) => {
+            t.setToken(i.data), t.setRefreshToken(n), f = !1, h.forEach(t => {
               t.resolve(e);
             });
           } else {
             if (200 !== r || 3010 !== i.code && 3012 !== i.code) throw new Error(null == i ? void 0 : i.message);
-            t.setOutdated(), f = !1, h.forEach((t) => {
+            t.setOutdated(), f = !1, h.forEach(t => {
               t.reject(i.message);
             });
           }
         } catch (t) {
-          f = !1, h.forEach((e) => {
+          f = !1, h.forEach(e => {
             e.reject(t);
           });
         }
@@ -356,21 +356,21 @@
     });
   var d = n(24);
   const m = ["params", "data", "_auth"],
-    g = async (t) => {
+    g = async t => {
       const {
           slave: e
         } = await n.e(9).then(n.bind(null, 161)),
         r = ((t, e = {}) => {
-          const n = Object.keys(e).map((t) => `${t}=${encodeURIComponent(e[t])}`);
+          const n = Object.keys(e).map(t => `${t}=${encodeURIComponent(e[t])}`);
           return n.length ? t.includes("?") ? t + n.join("&") : t + "?" + n.join("&") : t;
         })(t.url, t.params),
         {
           request: i,
           option: o
-        } = ((t) => {
+        } = (t => {
           const e = {},
             n = {};
-          return t.data && !e.body && (e.body = JSON.stringify(t.data)), Object.keys(t).forEach((r) => {
+          return t.data && !e.body && (e.body = JSON.stringify(t.data)), Object.keys(t).forEach(r => {
             m.includes(r) || (r.startsWith("_") ? n[r] = t[r] : e[r] = t[r]);
           }), {
             request: e,
@@ -387,23 +387,23 @@
     b = a.a.create({
       timeout: 6e4
     });
-  b.interceptors.response.use(null, (t) => (t.message = i18n("network_error"), i.a.reject(t)));
+  b.interceptors.response.use(null, t => (t.message = i18n("network_error"), i.a.reject(t)));
   const w = Object.create(null),
-    v = (t) => {
+    v = t => {
       w[t] && w[t]();
     },
-    _ = async (t) => {
+    _ = async t => {
       if (t._single) {
-        const e = ((t) => {
+        const e = (t => {
           let e;
           return e = !0 === t._single ? t.method + "-" + t.url.split("?")[0] : t._single, e;
         })(t);
-        w[e] && w[e](), t.cancelToken = new y((t) => {
+        w[e] && w[e](), t.cancelToken = new y(t => {
           w[e] = t;
         });
       }
       var e;
-      t._delay && (await (e = t._delay, new i.a((t) => {
+      t._delay && (await (e = t._delay, new i.a(t => {
         setTimeout(t, e);
       })));
       const r = {};
@@ -442,13 +442,13 @@
       }
       return a;
     };
-  ["get", "delete"].forEach((t) => {
+  ["get", "delete"].forEach(t => {
     _[t] = (e, n, r = {}) => _(Object.assign({
       url: e,
       params: n,
       method: t
     }, r));
-  }), ["post", "patch", "put"].forEach((t) => {
+  }), ["post", "patch", "put"].forEach(t => {
     _[t] = (e, n, r = {}) => _(Object.assign({
       url: e,
       data: n,
@@ -941,7 +941,7 @@
     static async deleteAllForLogout() {
       const t = Array.from(this.instanceKeyMapper.values());
       let e;
-      return (await o.a.all(t.map(async (t) => await t.deleteForLogout()))).some((t) => !!t.error && (e = t.error, !0)) ? {
+      return (await o.a.all(t.map(async t => await t.deleteForLogout()))).some(t => !!t.error && (e = t.error, !0)) ? {
         error: e
       } : {
         data: !0
@@ -973,7 +973,7 @@
           }
           if ("storage.local" === e) {
             return {
-              data: await new o.a((e, n) => chrome.storage.local.get(t, (r) => {
+              data: await new o.a((e, n) => chrome.storage.local.get(t, r => {
                 const i = chrome.runtime.lastError;
                 i && n(i), e(null == r ? void 0 : r[t]);
               }))
@@ -1022,7 +1022,7 @@
       };
       if (e && "object" == typeof e) {
         const n = {};
-        return t.forEach((t) => {
+        return t.forEach(t => {
           n[t] = e[t];
         }), await this.create(n);
       }
@@ -1084,7 +1084,7 @@
     }(r.storeSite, a.i ? "localstorage" : "idb"),
     b = new class extends p {
       constructor() {
-        super(...arguments), this.userStore = null, this.sendTabsSync = (t) => {
+        super(...arguments), this.userStore = null, this.sendTabsSync = t => {
           console.warn("SyncStorageManager ~ sync: need inject sendTabsSync", t);
         };
       }
@@ -1379,7 +1379,7 @@
         };
       }
     },
-    h = async (t) => {
+    h = async t => {
       try {
         return {
           data: (await l.a.get(u.A + "/forecast", {
@@ -1395,7 +1395,7 @@
         };
       }
     },
-    p = async (t) => {
+    p = async t => {
       try {
         return {
           data: await l.a.get(u.A + "/city/list", {
@@ -1417,8 +1417,8 @@
     g = n.n(m),
     y = n(306),
     b = n.n(y);
-  const w = async (t) => u.C.isZh ? u.h || u.s ? E(t) : T(t) : u.h || u.s ? x(t) : I(t),
-    v = async (t) => {
+  const w = async t => u.C.isZh ? u.h || u.s ? E(t) : T(t) : u.h || u.s ? x(t) : I(t),
+    v = async t => {
       let e = u.q ? 6e5 : 6e4;
       t || (e = 0);
       try {
@@ -1434,7 +1434,7 @@
           version: t || "" + Date.now()
         });
         if (0 === n.code) {
-          const t = n.data.map((t) => {
+          const t = n.data.map(t => {
             const e = {};
             return e.name = t.name, e.uuid = t.seId, e.logo = t.logo, e.desc = t.desc, e.types = t.types, e.hide = t.hide, e.searchParams = t.searchParams, e;
           });
@@ -1457,7 +1457,7 @@
       }
     },
     _ = d.a.getLastReqValue(l.a.jsonp),
-    E = async (t) => {
+    E = async t => {
       var e;
       try {
         const n = await _(u.b + "/su?ie=utf-8&p=3", {
@@ -1467,7 +1467,7 @@
           callbackParamName: "cb"
         });
         return {
-          data: (null === (e = null == n ? void 0 : n.s) || void 0 === e ? void 0 : e.map((t) => ({
+          data: (null === (e = null == n ? void 0 : n.s) || void 0 === e ? void 0 : e.map(t => ({
             text: t
           }))) || []
         };
@@ -1477,7 +1477,7 @@
         };
       }
     },
-    x = async (t) => {
+    x = async t => {
       var e;
       try {
         const n = await _(u.g + "/complete/search?client=chrome", {
@@ -1487,7 +1487,7 @@
           callbackParamName: "jsonp"
         });
         return {
-          data: (null == n ? void 0 : n.length) && (null === (e = n[1]) || void 0 === e ? void 0 : e.length) ? n[1].map((t) => ({
+          data: (null == n ? void 0 : n.length) && (null === (e = n[1]) || void 0 === e ? void 0 : e.length) ? n[1].map(t => ({
             text: t
           })) : []
         };
@@ -1497,7 +1497,7 @@
         };
       }
     },
-    T = async (t) => {
+    T = async t => {
       try {
         const e = await l.a.get(u.b + "/su?p=3&ie=UTF-8&cb=", {
             wd: t
@@ -1508,7 +1508,7 @@
           n = /s:(\[[\w\W]*\])/.exec(e),
           r = JSON.parse(n[1]);
         return {
-          data: r.map((t) => ({
+          data: r.map(t => ({
             text: t
           }))
         };
@@ -1518,7 +1518,7 @@
         };
       }
     },
-    I = async (t) => {
+    I = async t => {
       try {
         const e = await l.a.get(u.g + "/complete/search?client=chrome", {
           q: t
@@ -1560,7 +1560,7 @@
           _single: !0,
           _delay: 200
         });
-        if (i.success) return i.icons.forEach((t) => {
+        if (i.success) return i.icons.forEach(t => {
           if ("infinity" === t.source) switch ("infinity://wallpaper" === t.url && (t.name = "wallpaper_library"), t.url) {
             case "infinity://wallpaper":
             case "infinity://weather":
@@ -1585,7 +1585,7 @@
         };
       }
     },
-    C = async (t) => {
+    C = async t => {
       try {
         const e = await l.a.get(u.y + "/icon/title", {
           url: t
@@ -1607,11 +1607,11 @@
       }
     },
     D = /<title[^>]*>\s*(.*)\s*<\/title>/,
-    k = (t) => window.__INFINITY__.hasAllUrlPermission ? new A.a(async (e) => {
+    k = t => window.__INFINITY__.hasAllUrlPermission ? new A.a(async e => {
       let n = 0;
-      C(t).then((t) => {
+      C(t).then(t => {
         n += 1, t.error && 2 !== n || e(t);
-      }), (async (t) => {
+      }), (async t => {
         try {
           const e = await l.a.get(t, {}, {
               _single: "getUrlInfoFromFE",
@@ -1641,10 +1641,10 @@
             error: t
           };
         }
-      })(t).then((t) => {
+      })(t).then(t => {
         n += 1, t.error && 2 !== n || e(t);
       });
-    }) : new A.a(async (e) => {
+    }) : new A.a(async e => {
       e(await C(t));
     }),
     R = (t, e) => {
@@ -1653,12 +1653,12 @@
         r = [];
       return t.forEach((t, e) => {
         n.set(t, e);
-      }), e.forEach((t) => {
+      }), e.forEach(t => {
         const e = n.get(t);
         r[e] = t;
-      }), r.filter((t) => !!t);
+      }), r.filter(t => !!t);
     },
-    L = (t) => new A.a((e) => {
+    L = t => new A.a(e => {
       const n = () => {
           const e = R(t, o),
             n = R(t, a),
@@ -1670,7 +1670,7 @@
       const o = [],
         a = [],
         s = [];
-      t.forEach((t) => {
+      t.forEach(t => {
         const c = new Image();
         c.onload = function () {
           i += 1;
@@ -1689,7 +1689,7 @@
       }, 3e3);
     }),
     P = /\.(ico|png|jpg|jpeg|svg|webp)$/,
-    M = async (t) => {
+    M = async t => {
       var e;
       try {
         if (t.startsWith("infinity://")) return {
@@ -1747,7 +1747,7 @@
         };
       }
     },
-    F = async (t) => {
+    F = async t => {
       try {
         const {
             host: e
@@ -1758,7 +1758,7 @@
         return 0 !== n.code ? {
           error: n
         } : {
-          data: n.data.map((t) => t.url)
+          data: n.data.map(t => t.url)
         };
       } catch (t) {
         return {
@@ -1766,7 +1766,7 @@
         };
       }
     },
-    U = async (t) => {
+    U = async t => {
       try {
         const {
           host: e
@@ -1784,7 +1784,7 @@
         return 0 !== n.code ? {
           error: n
         } : {
-          data: n.data.map((t) => t.src)
+          data: n.data.map(t => t.src)
         };
       } catch (t) {
         return {
@@ -1979,7 +1979,7 @@
       return t;
     }
   }
-  const tt = async (t) => {
+  const tt = async t => {
       try {
         return await l.a.post(u.y + "/user/login_uid", t, {
           timeout: 1e4
@@ -1988,7 +1988,7 @@
         return t;
       }
     },
-    et = async (t) => {
+    et = async t => {
       try {
         return await l.a.post(u.y + "/user/v1_basic_login", t, {
           timeout: 1e4
@@ -2293,24 +2293,24 @@
         };
       }
     },
-    vt = async (t) => {},
-    _t = (t) => {
+    vt = async t => {},
+    _t = t => {
       const e = JSON.stringify(t),
         n = new TextEncoder().encode(e);
       return new Blob([n], {
         type: "application/json;charset=utf-8"
       });
     },
-    Et = (t) => {
+    Et = t => {
       const e = {};
-      return t.forEach((t) => {
+      return t.forEach(t => {
         const {
           platform: n
         } = t;
         e[n] ? e[n].push(t) : e[n] = [t];
       }), e;
     },
-    xt = (t) => {
+    xt = t => {
       const {
         _id: e,
         _platform: n = "pc"
@@ -2354,7 +2354,7 @@
         };
         const i = r.data;
         let o = {};
-        const a = await A.a.all(i.map((e) => l.a.get(e.url + "&timestampid=" + ("latest" === t ? Date.now() : t), {}, {
+        const a = await A.a.all(i.map(e => l.a.get(e.url + "&timestampid=" + ("latest" === t ? Date.now() : t), {}, {
           timeout: 18e4
         })));
         return i.forEach((t, n) => {
@@ -2382,7 +2382,7 @@
           error: r
         };
         const i = r.data;
-        await A.a.all(i.map((e) => {
+        await A.a.all(i.map(e => {
           const {
               url: n,
               key: r,
@@ -2416,7 +2416,7 @@
         };
       }
     },
-    St = async (t) => {
+    St = async t => {
       try {
         const e = await l.a.get(u.y + "/sync/token", {
           type: "manual",
@@ -2458,7 +2458,7 @@
         };
       }
     },
-    At = (t) => "pro" === t ? async function () {
+    At = t => "pro" === t ? async function () {
       try {
         const {
             data: {
@@ -3849,8 +3849,8 @@
     s = n(85),
     c = n(379),
     u = n(214);
-  const l = (t) => {
-      t && (o.s ? window.open(t, "_self") : window.chrome.tabs.getCurrent((e) => window.chrome.tabs.update(e.id, {
+  const l = t => {
+      t && (o.s ? window.open(t, "_self") : window.chrome.tabs.getCurrent(e => window.chrome.tabs.update(e.id, {
         url: t
       }, () => {
         chrome.runtime.lastError && (t.startsWith("http") ? window.open(t, "_self") : window.chrome.tabs.create({
@@ -3948,12 +3948,12 @@
       getTimestamp: async function () {
         return Date.now();
       },
-      parseJwt: (t) => {
+      parseJwt: t => {
         const e = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
-          n = decodeURIComponent(atob(e).split("").map((t) => "%" + ("00" + t.charCodeAt(0).toString(16)).slice(-2)).join(""));
+          n = decodeURIComponent(atob(e).split("").map(t => "%" + ("00" + t.charCodeAt(0).toString(16)).slice(-2)).join(""));
         return JSON.parse(n);
       },
-      compress: (t, e = 10, n) => new i.a((r) => {
+      compress: (t, e = 10, n) => new i.a(r => {
         const i = new Image(),
           o = document.createElement("canvas"),
           a = o.getContext("2d");
@@ -3966,7 +3966,7 @@
           result: e || [],
           isLocalEffective: !1
         };
-        const i = e.filter((t) => !!t),
+        const i = e.filter(t => !!t),
           o = Object.create(null);
         e.forEach((t, e) => {
           if (t[n]) {
@@ -3975,14 +3975,14 @@
           }
         });
         let a = !1;
-        return t.filter((t) => 0 !== t[r]).forEach((t) => {
+        return t.filter(t => 0 !== t[r]).forEach(t => {
           const e = t[n],
             s = o[e];
           if (void 0 !== s) {
             (i[s][r] || 0) < (t[r] || 0) && (i[s] = t, a = !0);
           } else a = !0, i.push(t);
         }), {
-          result: i.filter((t) => !!t),
+          result: i.filter(t => !!t),
           isLocalEffective: a
         };
       },
@@ -4006,12 +4006,12 @@
         };
       },
       setStyle: function (t, e = document.body) {
-        Object.keys(t).forEach((n) => {
+        Object.keys(t).forEach(n => {
           e.style.setProperty(n, t[n]);
         });
       },
-      isInputType: (t) => !!t && (!("INPUT" !== t.tagName || t.getAttribute("type") && "text" !== t.getAttribute("type") && "search" !== t.getAttribute("type")) || "TEXTAREA" === t.tagName || !!t.getAttribute("contenteditable") || void 0),
-      convertBase64ToBlob: (t) => {
+      isInputType: t => !!t && (!("INPUT" !== t.tagName || t.getAttribute("type") && "text" !== t.getAttribute("type") && "search" !== t.getAttribute("type")) || "TEXTAREA" === t.tagName || !!t.getAttribute("contenteditable") || void 0),
+      convertBase64ToBlob: t => {
         const e = t.split(",");
         let n = "",
           r = "";
@@ -4038,13 +4038,13 @@
       },
       async getSimilarColor(t) {
         const e = window.URL.createObjectURL(t),
-          n = await new i.a((t) => {
+          n = await new i.a(t => {
             const n = new Image();
             n.onload = () => t(n), n.src = e;
           }),
           r = new ColorThief().getColor(n),
           o = window.__INFINITY__.color_list,
-          a = o.map((t) => f.hexColorDelta(r, t)),
+          a = o.map(t => f.hexColorDelta(r, t)),
           s = Math.max.apply(null, a),
           c = o[a.indexOf(s)];
         return window.URL.revokeObjectURL(e), c;
@@ -4053,14 +4053,14 @@
         const t = a.IS_ZH ? "zh" : "en";
         return o.n ? `/privacy/${t}/privacy.html` : `${o.u}/${t}/privacy.html`;
       },
-      sleep: (t = 0) => new i.a((e) => {
+      sleep: (t = 0) => new i.a(e => {
         setTimeout(() => {
           e(null);
         }, t);
       }),
       checkImage() {
         let t;
-        return [(e) => new i.a((n, r) => {
+        return [e => new i.a((n, r) => {
           t = new Image(), t.onload = n, t.onerror = r, t.src = e;
         }), () => {
           t && (t.src = "");
@@ -4077,14 +4077,14 @@
         }
         return !0;
       },
-      chooseFile: (t, e) => (t = t || "image/jpg,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg", e = e || "readAsDataURL", new i.a((n) => {
+      chooseFile: (t, e) => (t = t || "image/jpg,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg", e = e || "readAsDataURL", new i.a(n => {
         try {
-          document.querySelectorAll(".choose-file").forEach((t) => {
+          document.querySelectorAll(".choose-file").forEach(t => {
             document.body.removeChild(t);
           });
         } catch (t) {}
         const r = document.createElement("input");
-        r.setAttribute("type", "file"), r.setAttribute("class", "choose-file"), r.setAttribute("accept", t), r.style.opacity = "0", r.style.width = "0", r.style.height = "0", r.value = "", r.addEventListener("change", (t) => {
+        r.setAttribute("type", "file"), r.setAttribute("class", "choose-file"), r.setAttribute("accept", t), r.style.opacity = "0", r.style.width = "0", r.style.height = "0", r.value = "", r.addEventListener("change", t => {
           const i = t.target.files[0],
             o = new FileReader();
           o[e](i), o.onload = function (t) {
@@ -4117,8 +4117,8 @@
       stopShowMenu(t) {
         if (!f.isInputType(t.target)) return t.stopPropagation(), t.preventDefault(), document.querySelector("i-menu").toHide(), !1;
       },
-      ctrlKeyStatus: (t) => o.o ? t.metaKey : t.ctrlKey,
-      getFavIconSrc: (t) => p(t) ? t : function (t) {
+      ctrlKeyStatus: t => o.o ? t.metaKey : t.ctrlKey,
+      getFavIconSrc: t => p(t) ? t : function (t) {
         try {
           return new c.a(t).host;
         } catch (e) {
@@ -4137,7 +4137,7 @@
           const a = n.randomId("req");
           e.push(a);
           const s = await t(r, i, o),
-            c = e.findIndex((t) => t === a),
+            c = e.findIndex(t => t === a),
             u = e.length;
           return e.splice(0, c + 1), c === u - 1 ? s : null;
         };
@@ -4414,7 +4414,7 @@
           } = t;
           if ("ext_send" === e) {
             const e = t;
-            return this.execSendTypeCb(e).catch((t) => {
+            return this.execSendTypeCb(e).catch(t => {
               if (console.warn("onMessage", e, t), e.needResponse && e.responseId) {
                 const n = {
                   type: "ext_response",
@@ -4432,7 +4432,7 @@
               n(null);
             }), !0;
           }
-          if ("ext_response" === e) return this.execResponseTypeCb(t).catch((e) => {
+          if ("ext_response" === e) return this.execResponseTypeCb(t).catch(e => {
             console.warn("onMessage", t, e);
           }).finally(() => {
             n(null);
@@ -4447,7 +4447,7 @@
         i = setTimeout(() => {
           this.responseListeners.delete(r), n(new Error("response timeout"));
         }, t.responseTimeout || this.responseTimeout);
-      return this.responseListeners.set(r, (t) => {
+      return this.responseListeners.set(r, t => {
         const {
           responseData: o,
           responseSuccess: a
@@ -5504,7 +5504,7 @@
   const a = {};
   const s = new class {
     constructor() {
-      this.request = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex((t) => "favicon" === t), 1), new i.a((n, r) => {
+      this.request = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex(t => "favicon" === t), 1), new i.a((n, r) => {
         if (o.s) return void r();
         let i = "";
         if (o.n) {
@@ -5514,14 +5514,14 @@
         chrome.permissions.request({
           permissions: t,
           origins: e
-        }, (t) => {
+        }, t => {
           o.n && a[i] && delete a[i], chrome.runtime.lastError ? r(chrome.runtime.lastError) : t ? n(!0) : r(new Error("REJECT"));
         });
-      })), this.has = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex((t) => "favicon" === t), 1), new i.a((n) => {
+      })), this.has = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex(t => "favicon" === t), 1), new i.a(n => {
         o.s ? n(!1) : chrome.permissions.contains({
           permissions: t,
           origins: e
-        }, (t) => {
+        }, t => {
           n(t);
         });
       }));
@@ -6490,7 +6490,7 @@
       if (this.raw = t, this.major = +n[1], this.minor = +n[2], this.patch = +n[3], this.major > o || this.major < 0) throw new TypeError("Invalid major version");
       if (this.minor > o || this.minor < 0) throw new TypeError("Invalid minor version");
       if (this.patch > o || this.patch < 0) throw new TypeError("Invalid patch version");
-      n[4] ? this.prerelease = n[4].split(".").map((t) => {
+      n[4] ? this.prerelease = n[4].split(".").map(t => {
         if (/^[0-9]+$/.test(t)) {
           const e = +t;
           if (e >= 0 && e < o) return e;
@@ -7584,7 +7584,7 @@
       if (t = window.chrome.runtime.getURL(t), null == e ? void 0 : e.isNewTab) return window.chrome.tabs.create({
         url: t
       });
-      window.chrome.tabs.getCurrent((e) => window.chrome.tabs.update(e.id, {
+      window.chrome.tabs.getCurrent(e => window.chrome.tabs.update(e.id, {
         url: t
       }, () => {
         chrome.runtime.lastError && t && (t.startsWith("http") ? window.open(t, "_self") : window.chrome.tabs.create({
@@ -7601,7 +7601,7 @@
       const {
         slave: t
       } = await n.e(9).then(n.bind(null, 161));
-      window.chrome.tabs.getCurrent((e) => {
+      window.chrome.tabs.getCurrent(e => {
         t.sendMessage("tabs-reload"), setTimeout(() => {
           window.chrome.tabs.remove(e.id);
         }, 16);
@@ -7624,10 +7624,10 @@
     }
   }
   async function f() {
-    const t = await new i.a((t) => chrome.bookmarks.getTree(t));
+    const t = await new i.a(t => chrome.bookmarks.getTree(t));
     if (o.n) {
-      const e = t[0].children.findIndex((t) => "unfiled_____" === t.id),
-        n = t[0].children.findIndex((t) => "toolbar_____" === t.id);
+      const e = t[0].children.findIndex(t => "unfiled_____" === t.id),
+        n = t[0].children.findIndex(t => "toolbar_____" === t.id);
       if (-1 !== e && -1 !== n) if (e > n) {
         const [r] = t[0].children.splice(e, 1),
           [i] = t[0].children.splice(n, 1);
@@ -7666,15 +7666,15 @@
     c = n(165);
   async function u(t) {
     let e;
-    return e = await fetch(t).then((t) => t.blob()), e;
+    return e = await fetch(t).then(t => t.blob()), e;
   }
-  const l = (t, e = 0) => new i.a((n) => {
+  const l = (t, e = 0) => new i.a(n => {
       let r = document.createElement("img");
       r.onload = () => n(!0), r.onerror = () => n(!1), r.src = t, e > 0 && setTimeout(() => {
         r.src = "", r = null, n(!1);
       }, e);
     }),
-    f = (t) => a.a.setItem(s.e, t);
+    f = t => a.a.setItem(s.e, t);
   function h() {
     return a.a.getItem(s.e);
   }
@@ -7682,7 +7682,7 @@
     return !["image/gif"].includes(t.type) && t.size > window.__INFINITY__.maxLocalFileSize;
   }
   function d(t, e = "cloud") {
-    return t.map((t) => ({
+    return t.map(t => ({
       type: e,
       id: t._id,
       url: t.url,
@@ -7693,7 +7693,7 @@
     }));
   }
   function m(t) {
-    return t.map((t) => {
+    return t.map(t => {
       const {
         content: e,
         url: n,
@@ -7819,7 +7819,7 @@
         };
       }
     },
-    f = async (t) => {
+    f = async t => {
       const {
         source: e
       } = t;
@@ -7831,7 +7831,7 @@
           {
             data: n
           } = e;
-        return n.forEach((t) => {
+        return n.forEach(t => {
           const {
             content: e,
             url: n,
@@ -7859,7 +7859,7 @@
       const {
         data: n
       } = e;
-      return n.list.forEach((t) => {
+      return n.list.forEach(t => {
         const {
           content: e,
           url: n,
@@ -7907,7 +7907,7 @@
         };
       }
     },
-    m = async (t) => {
+    m = async t => {
       try {
         const e = await i.a.post(r.y + "/add_custom_color", Object.assign(Object.assign({}, t), {
           newVer: !0
@@ -7922,7 +7922,7 @@
         };
       }
     },
-    g = async (t) => {
+    g = async t => {
       try {
         const e = await i.a.post(r.y + "/set_custom_color_items", t, {
           _auth: !0
@@ -7948,7 +7948,7 @@
         };
       }
     },
-    b = async (t) => {
+    b = async t => {
       try {
         const e = await i.a.post(r.y + "/remove_custom_color", {
           id: t,
@@ -7964,7 +7964,7 @@
         };
       }
     },
-    w = async (t) => {
+    w = async t => {
       try {
         const e = await i.a.post(r.y + "/upload_wallpaper", t, {
           headers: {
@@ -7981,7 +7981,7 @@
         };
       }
     },
-    v = async (t) => {
+    v = async t => {
       try {
         const e = await i.a.get(r.y + "/get_wallpapers_by_id", {
           id: t
@@ -7990,7 +7990,7 @@
         const {
           data: n
         } = e;
-        return n.forEach((t) => {
+        return n.forEach(t => {
           const {
             content: e,
             url: n,
@@ -8028,7 +8028,7 @@
     E = async () => await i.a.get(r.y + "/get_user_wallpaper_library", null, {
       _auth: !0
     }),
-    x = async (t) => {
+    x = async t => {
       try {
         return await i.a.get(r.y + "/has_wallpaper_library", {
           libraryId: t
@@ -8064,11 +8064,11 @@
         };
       }
     },
-    O = async (t) => {
+    O = async t => {
       const e = await i.a.get(r.y + "/get_user_wallpaper_library_items", {
         libraryId: t
       });
-      e.data.map((t) => {
+      e.data.map(t => {
         const {
           content: e,
           url: n,
@@ -8084,7 +8084,7 @@
         count: n.length
       }, e.data;
     },
-    S = async (t) => {
+    S = async t => {
       try {
         const e = await i.a.get(r.y + "/get_user_wallpaper_library_items_by_id", {
             libraryItemsId: t
@@ -8117,7 +8117,7 @@
         };
       }
     },
-    N = async (t) => {
+    N = async t => {
       try {
         return await i.a.post(r.y + "/remove_wallpaper_library", {
           libraryId: t
@@ -8178,7 +8178,7 @@
         } = k(s.rawUrl);
       return s.thumbnail = c, s.url = u, s.rawUrl = l, a;
     },
-    k = (t) => ({
+    k = t => ({
       rawUrl: t,
       url: `${t}?imageView2/2/w/${c.normalWidth}/${c.format}interlace/1`,
       content: `${t}?imageView2/2/w/${c.smallWidth}/${c.format}interlace/1`
@@ -8198,7 +8198,7 @@
   var r = n(215),
     i = n.n(r),
     o = (n(7), n(34));
-  const a = async (t) => {
+  const a = async t => {
       try {
         const e = "AUDIO_PLAYBACK";
         await f("off_screen/index.html", e), o.b.sendToRuntime({
@@ -8213,7 +8213,7 @@
         console.error(t);
       }
     },
-    s = async (t) => {
+    s = async t => {
       try {
         const e = "LOCAL_STORAGE";
         await f("off_screen/index.html", e);
@@ -8230,7 +8230,7 @@
         console.error(t);
       }
     },
-    c = async (t) => {
+    c = async t => {
       try {
         const e = "LOCAL_STORAGE";
         await f("off_screen/index.html", e), await o.b.sendToRuntime({
@@ -8278,7 +8278,7 @@
         {
           var n;
           const t = await i()(n = self.clients).call(n);
-          return await t.some((t) => t.url.includes(chrome.runtime.id));
+          return await t.some(t => t.url.includes(chrome.runtime.id));
         }
       }(t)) return;
       l ? await l : (l = chrome.offscreen.createDocument({
@@ -9765,10 +9765,10 @@
     constructor(t, e) {
       if (e = o(e), t instanceof r) return t.loose === !!e.loose && t.includePrerelease === !!e.includePrerelease ? t : new r(t.raw, e);
       if (t instanceof a) return this.raw = t.value, this.set = [[t]], this.format(), this;
-      if (this.options = e, this.loose = !!e.loose, this.includePrerelease = !!e.includePrerelease, this.raw = t.trim().split(/\s+/).join(" "), this.set = this.raw.split("||").map((t) => this.parseRange(t.trim())).filter((t) => t.length), !this.set.length) throw new TypeError("Invalid SemVer Range: " + this.raw);
+      if (this.options = e, this.loose = !!e.loose, this.includePrerelease = !!e.includePrerelease, this.raw = t.trim().split(/\s+/).join(" "), this.set = this.raw.split("||").map(t => this.parseRange(t.trim())).filter(t => t.length), !this.set.length) throw new TypeError("Invalid SemVer Range: " + this.raw);
       if (this.set.length > 1) {
         const t = this.set[0];
-        if (this.set = this.set.filter((t) => !g(t[0])), 0 === this.set.length) this.set = [t];else if (this.set.length > 1) for (const t of this.set) if (1 === t.length && y(t[0])) {
+        if (this.set = this.set.filter(t => !g(t[0])), 0 === this.set.length) this.set = [t];else if (this.set.length > 1) for (const t of this.set) if (1 === t.length && y(t[0])) {
           this.set = [t];
           break;
         }
@@ -9776,7 +9776,7 @@
       this.format();
     }
     format() {
-      return this.range = this.set.map((t) => t.join(" ").trim()).join("||").trim(), this.range;
+      return this.range = this.set.map(t => t.join(" ").trim()).join("||").trim(), this.range;
     }
     toString() {
       return this.range;
@@ -9788,10 +9788,10 @@
       const r = this.options.loose,
         o = r ? u[l.HYPHENRANGELOOSE] : u[l.HYPHENRANGE];
       t = t.replace(o, N(this.options.includePrerelease)), s("hyphen replace", t), t = t.replace(u[l.COMPARATORTRIM], f), s("comparator trim", t), t = t.replace(u[l.TILDETRIM], h), s("tilde trim", t), t = t.replace(u[l.CARETTRIM], p), s("caret trim", t);
-      let c = t.split(" ").map((t) => w(t, this.options)).join(" ").split(/\s+/).map((t) => A(t, this.options));
-      r && (c = c.filter((t) => (s("loose invalid filter", t, this.options), !!t.match(u[l.COMPARATORLOOSE])))), s("range list", c);
+      let c = t.split(" ").map(t => w(t, this.options)).join(" ").split(/\s+/).map(t => A(t, this.options));
+      r && (c = c.filter(t => (s("loose invalid filter", t, this.options), !!t.match(u[l.COMPARATORLOOSE])))), s("range list", c);
       const y = new Map(),
-        b = c.map((t) => new a(t, this.options));
+        b = c.map(t => new a(t, this.options));
       for (const t of b) {
         if (g(t)) return [t];
         y.set(t.value, t);
@@ -9802,7 +9802,7 @@
     }
     intersects(t, e) {
       if (!(t instanceof r)) throw new TypeError("a Range is required");
-      return this.set.some((n) => b(n, e) && t.set.some((t) => b(t, e) && n.every((n) => t.every((t) => n.intersects(t, e)))));
+      return this.set.some(n => b(n, e) && t.set.some(t => b(t, e) && n.every(n => t.every(t => n.intersects(t, e)))));
     }
     test(t) {
       if (!t) return !1;
@@ -9834,18 +9834,18 @@
       FLAG_INCLUDE_PRERELEASE: d,
       FLAG_LOOSE: m
     } = n(390),
-    g = (t) => "<0.0.0-0" === t.value,
-    y = (t) => "" === t.value,
+    g = t => "<0.0.0-0" === t.value,
+    y = t => "" === t.value,
     b = (t, e) => {
       let n = !0;
       const r = t.slice();
       let i = r.pop();
-      for (; n && r.length;) n = r.every((t) => i.intersects(t, e)), i = r.pop();
+      for (; n && r.length;) n = r.every(t => i.intersects(t, e)), i = r.pop();
       return n;
     },
     w = (t, e) => (s("comp", t, e), t = x(t, e), s("caret", t), t = _(t, e), s("tildes", t), t = I(t, e), s("xrange", t), t = S(t, e), s("stars", t), t),
-    v = (t) => !t || "x" === t.toLowerCase() || "*" === t,
-    _ = (t, e) => t.trim().split(/\s+/).map((t) => E(t, e)).join(" "),
+    v = t => !t || "x" === t.toLowerCase() || "*" === t,
+    _ = (t, e) => t.trim().split(/\s+/).map(t => E(t, e)).join(" "),
     E = (t, e) => {
       const n = e.loose ? u[l.TILDELOOSE] : u[l.TILDE];
       return t.replace(n, (e, n, r, i, o) => {
@@ -9853,7 +9853,7 @@
         return s("tilde", t, e, n, r, i, o), v(n) ? a = "" : v(r) ? a = `>=${n}.0.0 <${+n + 1}.0.0-0` : v(i) ? a = `>=${n}.${r}.0 <${n}.${+r + 1}.0-0` : o ? (s("replaceTilde pr", o), a = `>=${n}.${r}.${i}-${o} <${n}.${+r + 1}.0-0`) : a = `>=${n}.${r}.${i} <${n}.${+r + 1}.0-0`, s("tilde return", a), a;
       });
     },
-    x = (t, e) => t.trim().split(/\s+/).map((t) => T(t, e)).join(" "),
+    x = (t, e) => t.trim().split(/\s+/).map(t => T(t, e)).join(" "),
     T = (t, e) => {
       s("caret", t, e);
       const n = e.loose ? u[l.CARETLOOSE] : u[l.CARET],
@@ -9863,7 +9863,7 @@
         return s("caret", t, e, n, i, o, a), v(n) ? c = "" : v(i) ? c = `>=${n}.0.0${r} <${+n + 1}.0.0-0` : v(o) ? c = "0" === n ? `>=${n}.${i}.0${r} <${n}.${+i + 1}.0-0` : `>=${n}.${i}.0${r} <${+n + 1}.0.0-0` : a ? (s("replaceCaret pr", a), c = "0" === n ? "0" === i ? `>=${n}.${i}.${o}-${a} <${n}.${i}.${+o + 1}-0` : `>=${n}.${i}.${o}-${a} <${n}.${+i + 1}.0-0` : `>=${n}.${i}.${o}-${a} <${+n + 1}.0.0-0`) : (s("no pr"), c = "0" === n ? "0" === i ? `>=${n}.${i}.${o}${r} <${n}.${i}.${+o + 1}-0` : `>=${n}.${i}.${o}${r} <${n}.${+i + 1}.0-0` : `>=${n}.${i}.${o} <${+n + 1}.0.0-0`), s("caret return", c), c;
       });
     },
-    I = (t, e) => (s("replaceXRanges", t, e), t.split(/\s+/).map((t) => O(t, e)).join(" ")),
+    I = (t, e) => (s("replaceXRanges", t, e), t.split(/\s+/).map(t => O(t, e)).join(" ")),
     O = (t, e) => {
       t = t.trim();
       const n = e.loose ? u[l.XRANGELOOSE] : u[l.XRANGE];
@@ -9878,7 +9878,7 @@
     },
     S = (t, e) => (s("replaceStars", t, e), t.trim().replace(u[l.STAR], "")),
     A = (t, e) => (s("replaceGTE0", t, e), t.trim().replace(u[e.includePrerelease ? l.GTE0PRE : l.GTE0], "")),
-    N = (t) => (e, n, r, i, o, a, s, c, u, l, f, h, p) => `${n = v(r) ? "" : v(i) ? `>=${r}.0.0${t ? "-0" : ""}` : v(o) ? `>=${r}.${i}.0${t ? "-0" : ""}` : a ? ">=" + n : `>=${n}${t ? "-0" : ""}`} ${c = v(u) ? "" : v(l) ? `<${+u + 1}.0.0-0` : v(f) ? `<${u}.${+l + 1}.0-0` : h ? `<=${u}.${l}.${f}-${h}` : t ? `<${u}.${l}.${+f + 1}-0` : "<=" + c}`.trim(),
+    N = t => (e, n, r, i, o, a, s, c, u, l, f, h, p) => `${n = v(r) ? "" : v(i) ? `>=${r}.0.0${t ? "-0" : ""}` : v(o) ? `>=${r}.${i}.0${t ? "-0" : ""}` : a ? ">=" + n : `>=${n}${t ? "-0" : ""}`} ${c = v(u) ? "" : v(l) ? `<${+u + 1}.0.0-0` : v(f) ? `<${u}.${+l + 1}.0-0` : h ? `<=${u}.${l}.${f}-${h}` : t ? `<${u}.${l}.${+f + 1}-0` : "<=" + c}`.trim(),
     j = (t, e, n) => {
       for (let n = 0; n < t.length; n++) if (!t[n].test(e)) return !1;
       if (e.prerelease.length && !n.includePrerelease) {
@@ -11107,10 +11107,10 @@
   function o(t) {
     return fetch(function (t) {
       return r.f + "/mail/feed/atom?zx=" + encodeURIComponent(t);
-    }(t)).then((t) => {
+    }(t)).then(t => {
       if (!t.ok) throw new Error("response not ok");
       return t.text();
-    }).then(async (t) => {
+    }).then(async t => {
       const e = (await i.parseStringPromise(t)).feed;
       let n = e.title[0];
       if (n) try {
@@ -11120,7 +11120,7 @@
         o = e.entry || [],
         a = [];
       let s = -1;
-      return o.forEach((t) => {
+      return o.forEach(t => {
         const e = {
           id: t.id[0],
           issued: t.issued[0],
@@ -11137,7 +11137,7 @@
         lastIssuedTime: s,
         emails: a
       };
-    }).catch((t) => {
+    }).catch(t => {
       throw t;
     });
   }
@@ -11845,7 +11845,7 @@
       type: "app",
       target: "infinity://chatai"
     },
-    _ = (t) => [!a.a && i.l && v, w, {
+    _ = t => [!a.a && i.l && v, w, {
       name: Object(r.i18n)("todos"),
       uuid: "c09f31db43d7faca5bf659fadad3967c",
       bgType: "image",
@@ -11877,8 +11877,8 @@
         type: "app",
         target: "infinity://history"
       }]
-    }, ...(b[t] || b.default)].filter((t) => !!t).reduce((t, e, n) => {
-      e.id || (e.id = "siteId-" + e.uuid), e.updatetime = 0, e.children && e.children.forEach((t) => {
+    }, ...(b[t] || b.default)].filter(t => !!t).reduce((t, e, n) => {
+      e.id || (e.id = "siteId-" + e.uuid), e.updatetime = 0, e.children && e.children.forEach(t => {
         t.id = "siteId-" + t.uuid, t.updatetime = 0;
       });
       const r = Math.floor(n / 18);
@@ -11975,7 +11975,7 @@
   n(19);
   var r = n(255),
     i = n(0);
-  const o = (t, e = null) => `<svg\n      class="icon-svg"\n      preserveAspectRatio="xMinYMin meet"\n      viewBox="0,0,90,90"\n      style="${i.r ? "will-change:transform;" : ""}background-color:${t.bgColor || "transparent"};${null === e ? "border-radius: var(--svg-radius);" : `border-radius: ${e};`} display: block;width: 100%;height: 100%;"\n    >\n      <foreignObject width="100%" height="100%">\n          <div\n            style="width:90px;height:90px;display:flex;flex-direction: column;align-items: center;justify-content: center;"\n          >\n            ${t.bgText.split("\n").map((e) => `<p\n                style="line-height:1.1;margin:0;font-size:${t.bgFont}px;color:#ffffff;text-align:center;white-space: nowrap;min-height:4px;flex-shrink: 0;"\n              >\n              ${Object(r.a)(e)}\n              </p>`).join("")}\n        </div>\n      </foreignObject>\n    </svg> `;
+  const o = (t, e = null) => `<svg\n      class="icon-svg"\n      preserveAspectRatio="xMinYMin meet"\n      viewBox="0,0,90,90"\n      style="${i.r ? "will-change:transform;" : ""}background-color:${t.bgColor || "transparent"};${null === e ? "border-radius: var(--svg-radius);" : `border-radius: ${e};`} display: block;width: 100%;height: 100%;"\n    >\n      <foreignObject width="100%" height="100%">\n          <div\n            style="width:90px;height:90px;display:flex;flex-direction: column;align-items: center;justify-content: center;"\n          >\n            ${t.bgText.split("\n").map(e => `<p\n                style="line-height:1.1;margin:0;font-size:${t.bgFont}px;color:#ffffff;text-align:center;white-space: nowrap;min-height:4px;flex-shrink: 0;"\n              >\n              ${Object(r.a)(e)}\n              </p>`).join("")}\n        </div>\n      </foreignObject>\n    </svg> `;
 }, function (t, e, n) {
   "use strict";
 
@@ -11993,7 +11993,7 @@
       "--wallpaper-alpha": t / 100,
       "--wallpaper-filter": e / 5 + "px"
     };
-    Object.keys(n).forEach((t) => {
+    Object.keys(n).forEach(t => {
       document.body.style.setProperty(t, n[t]);
     });
   }
@@ -12001,7 +12001,7 @@
   function a(t) {
     o.style.backgroundImage && (o.style.backgroundImage = ""), o.style.backgroundColor = t;
   }
-  const s = (t) => {
+  const s = t => {
     o.style.backgroundColor && (o.style.backgroundColor = "");
     let e = t;
     r.f && (e = t.replace(r.g, "")), o.style.backgroundImage = `url(${e})`;
@@ -12092,7 +12092,7 @@
         e = await this.getErrorData(),
         n = await this.getDataRecord();
       let r = {};
-      o.s || (r = await new i.a((t) => chrome.storage.local.get(null, t)));
+      o.s || (r = await new i.a(t => chrome.storage.local.get(null, t)));
       return {
         oldData: t,
         errorData: e,
@@ -12104,7 +12104,7 @@
     async backupOldData(t, e) {
       try {
         const n = this.getLocalData(),
-          r = await new i.a((t) => chrome.storage.local.get(null, t));
+          r = await new i.a(t => chrome.storage.local.get(null, t));
         let a, c;
         t && (a = await this.getIndexedData()), e === o.D && o.i && "pro" === o.e && (c = await this.getBadVersionLocalData()), await s.a.setItem("old-data", {
           localData: n,
@@ -12121,7 +12121,7 @@
     async track(t, e) {
       if (t) try {
         const n = await s.a.getItem("error-data");
-        if (n && n.length > this.errorList.length && (this.errorList = n), this.errorList.some((e) => e.message === t)) return;
+        if (n && n.length > this.errorList.length && (this.errorList = n), this.errorList.some(e => e.message === t)) return;
         this.errorList.push({
           message: t,
           errMessage: null == e ? void 0 : e.message,
@@ -12134,12 +12134,12 @@
     async trackOnError(t) {
       let e = "";
       try {
-        const n = await new i.a((t) => chrome.storage.local.get("error-data", t));
+        const n = await new i.a(t => chrome.storage.local.get("error-data", t));
         Array.isArray(n["error-data"]) || (n["error-data"] = []), "string" == typeof t ? e = t : (t && "object" == typeof t || t instanceof Error) && (e = t.message), n["error-data"].push({
           message: "trackOnError",
           errMessage: e,
           time: new Date().toLocaleString()
-        }), await new i.a((t) => chrome.storage.local.set(n, t));
+        }), await new i.a(t => chrome.storage.local.set(n, t));
       } catch (t) {
         localStorage.setItem("error-data", JSON.stringify({
           message: "trackOnError",
@@ -13162,7 +13162,7 @@
   n.d(e, "a", function () {
     return r;
   });
-  const r = (t) => {
+  const r = t => {
     try {
       const e = localStorage.getItem(t);
       return JSON.parse(e);
@@ -13181,7 +13181,7 @@
   n.d(e, "a", function () {
     return r;
   });
-  const r = (t) => {
+  const r = t => {
       const e = i(t),
         n = o(t, e);
       return {
@@ -13199,7 +13199,7 @@
         iconsMargin: n.iconsMargin
       };
     },
-    i = (t) => {
+    i = t => {
       const {
         searchScale: e,
         innerHeight: n,
@@ -15584,7 +15584,7 @@
   let f = 0;
   const h = [["\\s", 1], ["\\d", o], ["[a-zA-Z0-9-]", i]],
     p = (t, e, n) => {
-      const r = ((t) => {
+      const r = (t => {
           for (const [e, n] of h) t = t.split(e + "*").join(`${e}{0,${n}}`).split(e + "+").join(`${e}{1,${n}}`);
           return t;
         })(e),
@@ -15626,7 +15626,7 @@
   async function u(t) {
     let e;
     var n;
-    return e = "string" == typeof t ? await (n = t, fetch(n).then((t) => t.blob())) : t, await new i.a((t, n) => {
+    return e = "string" == typeof t ? await (n = t, fetch(n).then(t => t.blob())) : t, await new i.a((t, n) => {
       const r = new FileReader();
       r.readAsDataURL(e), r.onload = () => {
         t(r.result);
@@ -15641,7 +15641,7 @@
   }
   async function f() {
     const t = await Object(s.getCustomColor)();
-    if (!t.error) return t.data.map((t) => (t.type = "color", t));
+    if (!t.error) return t.data.map(t => (t.type = "color", t));
     console.warn(t.error);
   }
 },,,,,, function (t, e) {
@@ -15926,7 +15926,7 @@
       loose: !0
     }),
     r = Object.freeze({});
-  t.exports = (t) => t ? "object" != typeof t ? n : t : r;
+  t.exports = t => t ? "object" != typeof t ? n : t : r;
 }, function (t, e, n) {
   const r = n(152);
   t.exports = (t, e, n) => {
@@ -15972,7 +15972,7 @@
       const r = e.set[n];
       let a = null,
         s = null;
-      if (r.forEach((t) => {
+      if (r.forEach(t => {
         t.semver === o && (t = new i(">=0.0.0")), a = a || t, s = s || t, p(t.semver, a.semver, h) ? a = t : m(t.semver, s.semver, h) && (s = t);
       }), a.operator === g || a.operator === y) return !1;
       if ((!s.operator || s.operator === g) && d(t, s.semver)) return !1;
@@ -15993,7 +15993,7 @@
     i = n(253),
     o = n(308);
   const a = (t, e = !1, n = !1, o = "4px") => "color" === t.bgType ? t.bgColorImage ? `\n      <img draggable="false"  ${t.bgColor && "transparent" !== t.bgColor ? `style="background-color:${t.bgColor};"` : ""} class="search-icon search-icon-img ${n ? "shortcut-drag" : ""}" ${e ? "data-uuid=" + t.uuid : ""} src="${Object(r.c)(t.bgColorImage)}" alt="" />\n    ` : ` <div class="search-icon search-icon-img ${n ? "shortcut-drag" : ""}" ${e ? "data-uuid=" + t.uuid : ""}>${Object(i.a)(t, o)}</div> ` : t.logo ? ` <img draggable="false" ${t.bgColor && "transparent" !== t.bgColor ? `style="background-color:${t.bgColor};"` : ""}  class="search-icon-img ${n ? "shortcut-drag" : ""}" ${e ? "data-uuid=" + t.uuid : ""} src="${Object(r.c)(t.logo)}" alt="" />` : "<div></div> ",
-    s = async (t) => {
+    s = async t => {
       const {
           hide: e,
           hideCategory: n,
@@ -16206,7 +16206,7 @@
       const n = Date.now() - e.now;
       return e.maxAge ? n > e.maxAge : t[c] && n > t[c];
     },
-    y = (t) => {
+    y = t => {
       if (t[o] > t[i]) for (let e = t[f].tail; t[o] > t[i] && null !== e;) {
         const n = e.prev;
         b(t, e), e = n;
@@ -16258,7 +16258,7 @@
       return this[c];
     }
     set lengthCalculator(t) {
-      "function" != typeof t && (t = d), t !== this[a] && (this[a] = t, this[o] = 0, this[f].forEach((t) => {
+      "function" != typeof t && (t = d), t !== this[a] && (this[a] = t, this[o] = 0, this[f].forEach(t => {
         t.length = this[a](t.value, t.key), this[o] += t.length;
       })), y(this);
     }
@@ -16286,20 +16286,20 @@
       }
     }
     keys() {
-      return this[f].toArray().map((t) => t.key);
+      return this[f].toArray().map(t => t.key);
     }
     values() {
-      return this[f].toArray().map((t) => t.value);
+      return this[f].toArray().map(t => t.value);
     }
     reset() {
-      this[u] && this[f] && this[f].length && this[f].forEach((t) => this[u](t.key, t.value)), this[h] = new Map(), this[f] = new r(), this[o] = 0;
+      this[u] && this[f] && this[f].length && this[f].forEach(t => this[u](t.key, t.value)), this[h] = new Map(), this[f] = new r(), this[o] = 0;
     }
     dump() {
-      return this[f].map((t) => !g(this, t) && {
+      return this[f].map(t => !g(this, t) && {
         k: t.key,
         v: t.value,
         e: t.now + (t.maxAge || 0)
-      }).toArray().filter((t) => t);
+      }).toArray().filter(t => t);
     }
     dumpLru() {
       return this[f];
@@ -16495,7 +16495,7 @@
   };
 }, function (t, e, n) {
   const r = n(211);
-  t.exports = (t, e) => new r(t, e).set.map((t) => t.map((t) => t.value).join(" ").trim().split(" "));
+  t.exports = (t, e) => new r(t, e).set.map(t => t.map(t => t.value).join(" ").trim().split(" "));
 }, function (t, e, n) {
   const r = n(152),
     i = n(211);
@@ -16508,7 +16508,7 @@
     } catch (t) {
       return null;
     }
-    return t.forEach((t) => {
+    return t.forEach(t => {
       s.test(t) && (o && -1 !== a.compare(t) || (o = t, a = new r(o, n)));
     }), o;
   };
@@ -16524,7 +16524,7 @@
     } catch (t) {
       return null;
     }
-    return t.forEach((t) => {
+    return t.forEach(t => {
       s.test(t) && (o && 1 !== a.compare(t) || (o = t, a = new r(o, n)));
     }), o;
   };
@@ -16541,7 +16541,7 @@
     for (let e = 0; e < t.set.length; ++e) {
       const i = t.set[e];
       let a = null;
-      i.forEach((t) => {
+      i.forEach(t => {
         const e = new r(t.semver.version);
         switch (t.operator) {
           case ">":
@@ -16692,57 +16692,57 @@
 
   n.r(e);
   n(7), n(6);
-  var promiseLib = n(5),
-    promiseModule = n.n(promiseLib),
-    stores = (n(563), n(13)),
-    wallpaperStyle = n(254),
+  var r = n(5),
+    i = n.n(r),
+    o = (n(563), n(13)),
+    a = n(254),
     s = n(36),
-    wallpaperImageUtils = n(164);
-  function loadFallbackWallpaper() {
-    const fallbackImages = [n(474), s.b];
-    return new promiseModule.a((e) => {
+    c = n(164);
+  function u() {
+    const t = [n(474), s.b];
+    return new i.a(e => {
       let n = !1;
-      fallbackImages.forEach((t) => {
+      t.forEach(t => {
         const r = new Image();
         r.addEventListener("load", async () => {
-          n || (n = !0, Object(wallpaperStyle.b)(t), e(t));
+          n || (n = !0, Object(a.b)(t), e(t));
         }), r.src = t;
       });
     });
   }
-  async function loadLocalWallpaper() {
-    const wallpaperBase64 = await Object(wallpaperImageUtils.c)();
-    if (wallpaperBase64) {
-      const wallpaperBlob = await Object(wallpaperImageUtils.a)(wallpaperBase64),
-        objectUrl = window.URL.createObjectURL(wallpaperBlob);
-      return Object(wallpaperStyle.b)(objectUrl), objectUrl;
+  async function l() {
+    const t = await Object(c.c)();
+    if (t) {
+      const e = await Object(c.a)(t),
+        n = window.URL.createObjectURL(e);
+      return Object(a.b)(n), n;
     }
     throw new Error("当前壁纸base64丢失");
   }
-  async function loadOnlineWallpaper(wallpaper) {
+  async function f(t) {
     const {
-      urlInUI: urlInUI
-    } = wallpaper;
-    return (await Object(wallpaperImageUtils.f)(urlInUI)) ? (Object(wallpaperStyle.b)(urlInUI), urlInUI) : await loadLocalWallpaper();
+      urlInUI: e
+    } = t;
+    return (await Object(c.f)(e)) ? (Object(a.b)(e), e) : await l();
   }
-  const initWallpaper = async () => {
-    const wallpaperRecord = await stores.n.read();
-    if (wallpaperRecord.error) return void (await loadFallbackWallpaper());
-    const wallpaperData = wallpaperRecord.data || {};
-    Object(wallpaperStyle.c)(wallpaperData.opacity, wallpaperData.blur);
+  const h = async () => {
+    const t = await o.n.read();
+    if (t.error) return void (await u());
+    const e = t.data || {};
+    Object(a.c)(e.opacity, e.blur);
     try {
-      switch (wallpaperData.type) {
+      switch (e.type) {
         case "local":
           {
-            const t = await loadLocalWallpaper();
-            wallpaperData.rawUrl = wallpaperData.urlInUI = t, await stores.n.create(wallpaperData);
+            const t = await l();
+            e.rawUrl = e.urlInUI = t, await o.n.create(e);
             break;
           }
         case "bing":
         case "cloud":
           {
-            const t = await loadOnlineWallpaper(wallpaperData);
-            wallpaperData.urlInUI = t, await stores.n.create(wallpaperData);
+            const t = await f(e);
+            e.urlInUI = t, await o.n.create(e);
             break;
           }
         case "color":
@@ -16751,28 +16751,28 @@
               color: e
             } = t;
             if (!e) throw new Error("纯色壁纸，颜色丢失");
-            Object(wallpaperStyle.a)(e);
-          }(wallpaperData);
+            Object(a.a)(e);
+          }(e);
           break;
         case "userLibraryAuto":
         case "cloudAuto":
           {
             const t = await async function (t) {
-              if ("when-newtab" !== t.switchType && t.timeEnd > Date.now()) return void (await loadOnlineWallpaper(t));
-              const e = await stores.m.read();
-              if (e.error) return void (await loadOnlineWallpaper(t));
-              if (null === e.data) return void (await loadOnlineWallpaper(t));
+              if ("when-newtab" !== t.switchType && t.timeEnd > Date.now()) return void (await f(t));
+              const e = await o.m.read();
+              if (e.error) return void (await f(t));
+              if (null === e.data) return void (await f(t));
               const n = e.data;
-              if (n.onlyOneItem) return void (await loadOnlineWallpaper(t));
-              if (!n.ready) return void (await loadOnlineWallpaper(t));
-              if (await Object(wallpaperImageUtils.f)(n.nextURL)) return Object(wallpaperStyle.b)(n.nextURL), n.ready = !1, await stores.m.create(n), {
+              if (n.onlyOneItem) return void (await f(t));
+              if (!n.ready) return void (await f(t));
+              if (await Object(c.f)(n.nextURL)) return Object(a.b)(n.nextURL), n.ready = !1, await o.m.create(n), {
                 url: n.nextURL,
                 id: n.nextId,
                 rawUrl: n.nextRawURL
               };
-              await loadOnlineWallpaper(t);
-            }(wallpaperData);
-            t && (wallpaperData.rawUrl = t.rawUrl, wallpaperData.urlInUI = t.url, wallpaperData.id = t.id, await stores.n.create(wallpaperData));
+              await f(t);
+            }(e);
+            t && (e.rawUrl = t.rawUrl, e.urlInUI = t.url, e.id = t.id, await o.n.create(e));
             break;
           }
         case "default":
@@ -16780,81 +16780,81 @@
             const {
               urlInUI: e
             } = t;
-            if (await Object(wallpaperImageUtils.f)(e)) return Object(wallpaperStyle.b)(e), e;
+            if (await Object(c.f)(e)) return Object(a.b)(e), e;
             throw new Error("默认壁纸url访问失败, url: " + e);
-          }(wallpaperData);
+          }(e);
           break;
         default:
           {
-            const t = await loadFallbackWallpaper();
-            wallpaperData.type = "default", wallpaperData.rawUrl = wallpaperData.urlInUI = t, await stores.n.create(wallpaperData);
+            const t = await u();
+            e.type = "default", e.rawUrl = e.urlInUI = t, await o.n.create(e);
           }
       }
     } catch (t) {
-      await loadFallbackWallpaper();
+      await u();
     }
   };
-  var storeReader = n(308),
+  var p = n(308),
     d = n(455),
-    config = n(0),
+    m = n(0),
     g = n(251),
-    htmlEscape = n(255),
-    imageUrlResolver = n(51),
-    iconSvgRenderer = n(253),
-    iconVisibilityFilter = n(418);
-  const renderCountBadge = (target, setting) => {
+    y = n(255),
+    b = n(51),
+    w = n(253),
+    v = n(418);
+  const _ = (t, e) => {
       var n, r, i;
       let o = 0;
-      if ("infinity://todos" === target && (null === (n = null == setting ? void 0 : setting.notice) || void 0 === n ? void 0 : n.todoNumber) && (o = Number(localStorage.getItem("todo-length"))), "infinity://gmail" === target && (null === (r = null == setting ? void 0 : setting.notice) || void 0 === r ? void 0 : r.gmailNumber)) {
+      if ("infinity://todos" === t && (null === (n = null == e ? void 0 : e.notice) || void 0 === n ? void 0 : n.todoNumber) && (o = Number(localStorage.getItem("todo-length"))), "infinity://gmail" === t && (null === (r = null == e ? void 0 : e.notice) || void 0 === r ? void 0 : r.gmailNumber)) {
         const t = localStorage.getItem("store-gmail");
         t && (o = null === (i = JSON.parse(t)) || void 0 === i ? void 0 : i.unreadEmailCount);
       }
       return Number(o) ? `<div class="red-tag"><span>${o > 99 ? "99+" : o}</span></div>` : "";
     },
-    renderSiteIconsHtml = (sites, setting, shouldRenderAI) => {
+    E = (t, e, n) => {
       const {
         shadow: r
-      } = setting.font;
-      return sites.filter((t) => t && Object(iconVisibilityFilter.a)(t, !1, shouldRenderAI)).map((t) => `<div class="icon"><div class="icon-content-box">\n  ${t.children && t.children.length ? ((t, e, n) => `<section class="icon-content folder" style="padding: var(--mini-icon-padding);">\n    <div class="mini-icon-box-pre">\n       ${t.children.filter((t) => Object(iconVisibilityFilter.a)(t, !1, n)).map((t, n) => n > 8 ? "" : t.target === g.p.target ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-size: 60% 60%;background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});"></div></div>` : "color" === t.bgType ? t.bgColorImage ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(imageUrlResolver.c)(t.bgColorImage)})"></div>${renderCountBadge(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="--svg-radius:var(--icon-radius);">\n             ${Object(iconSvgRenderer.a)(t)}\n                  ${Object(htmlEscape.a)(t.bgText)}\n                </text>\n              </svg>\n            </div>${renderCountBadge(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(imageUrlResolver.c)(t.bgImage)})"></div>${renderCountBadge(t.target, e)}</div>`).join("")}\n    </div>\n  </section>`)(t, setting, shouldRenderAI) : t.target === g.p.target ? ((t) => `<section class="icon-content" \n  style="background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});background-color:${t.bgColor};background-size: 60% 60%;will-change:transform;">\n</section>`)(t) : "image" === t.bgType ? ((t, e) => `<section class="icon-content" \n    style="background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});background-color:${t.bgColor || "transparent"};">\n    ${renderCountBadge(t.target, e)}\n  </section>`)(t, setting) : "color" === t.bgType ? ((t, e) => t.bgColorImage ? `<section class="icon-content" \n    style="background-image:url(${Object(imageUrlResolver.c)(t.bgColorImage)});background-color:${t.bgColor || "transparent"};">\n    ${renderCountBadge(t.target, e)}\n  </section>` : `<section class="icon-content" style="--svg-radius:var(--icon-radius);">\n  ${Object(iconSvgRenderer.a)(t)}\n      ${renderCountBadge(t.target, e)}\n  </section>`)(t, setting) : ""}\n  <section class="icon-name ${r ? "shadow" : ""}">\n    ${Object(htmlEscape.a)(t.name)}\n  </section>\n  </div></div>`).join("");
+      } = e.font;
+      return t.filter(t => t && Object(v.a)(t, !1, n)).map(t => `<div class="icon"><div class="icon-content-box">\n  ${t.children && t.children.length ? ((t, e, n) => `<section class="icon-content folder" style="padding: var(--mini-icon-padding);">\n    <div class="mini-icon-box-pre">\n       ${t.children.filter(t => Object(v.a)(t, !1, n)).map((t, n) => n > 8 ? "" : t.target === g.p.target ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-size: 60% 60%;background-image:url(${Object(b.c)(t.bgImage)});"></div></div>` : "color" === t.bgType ? t.bgColorImage ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(b.c)(t.bgColorImage)})"></div>${_(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="--svg-radius:var(--icon-radius);">\n             ${Object(w.a)(t)}\n                  ${Object(y.a)(t.bgText)}\n                </text>\n              </svg>\n            </div>${_(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(b.c)(t.bgImage)})"></div>${_(t.target, e)}</div>`).join("")}\n    </div>\n  </section>`)(t, e, n) : t.target === g.p.target ? (t => `<section class="icon-content" \n  style="background-image:url(${Object(b.c)(t.bgImage)});background-color:${t.bgColor};background-size: 60% 60%;will-change:transform;">\n</section>`)(t) : "image" === t.bgType ? ((t, e) => `<section class="icon-content" \n    style="background-image:url(${Object(b.c)(t.bgImage)});background-color:${t.bgColor || "transparent"};">\n    ${_(t.target, e)}\n  </section>`)(t, e) : "color" === t.bgType ? ((t, e) => t.bgColorImage ? `<section class="icon-content" \n    style="background-image:url(${Object(b.c)(t.bgColorImage)});background-color:${t.bgColor || "transparent"};">\n    ${_(t.target, e)}\n  </section>` : `<section class="icon-content" style="--svg-radius:var(--icon-radius);">\n  ${Object(w.a)(t)}\n      ${_(t.target, e)}\n  </section>`)(t, e) : ""}\n  <section class="icon-name ${r ? "shadow" : ""}">\n    ${Object(y.a)(t.name)}\n  </section>\n  </div></div>`).join("");
     },
-    renderSiteGrid = async (setting) => {
+    x = async t => {
       var e;
       const {
-          miniMode: miniMode
-        } = setting.icon,
+          miniMode: n
+        } = t.icon,
         {
-          pagin: showPagination
-        } = setting.view;
-      miniMode && document.querySelector(".site-box").classList.add("hide"), ((setting) => {
+          pagin: r
+        } = t.view;
+      n && document.querySelector(".site-box").classList.add("hide"), (t => {
         const {
-          miniMode: miniMode,
-          startAnimation: startAnimation
-        } = setting.icon;
-        !miniMode && startAnimation && (window.__INFINITY__.startAnimationEnd = !1, config.n ? document.querySelector(".site-box").classList.add("start-animate-firefox") : document.querySelector(".site-box").classList.add("start-animate"), "onanimationend" in document ? document.querySelector(".site-box").addEventListener("animationend", (t) => {
+          miniMode: e,
+          startAnimation: n
+        } = t.icon;
+        !e && n && (window.__INFINITY__.startAnimationEnd = !1, m.n ? document.querySelector(".site-box").classList.add("start-animate-firefox") : document.querySelector(".site-box").classList.add("start-animate"), "onanimationend" in document ? document.querySelector(".site-box").addEventListener("animationend", t => {
           "zoomShow" === t.animationName && (window.__INFINITY__.startAnimationEnd = !0);
         }) : setTimeout(() => {
           window.__INFINITY__.startAnimationEnd = !0;
         }, 600));
-      })(setting);
-      const siteStore = Object(storeReader.a)("store-site"),
-        userStore = Object(storeReader.a)("store-user"),
-        shouldRenderAI = !s.a || (null == userStore ? void 0 : userStore.isLogin) && (null === (e = null == userStore ? void 0 : userStore.userInfo) || void 0 === e ? void 0 : e.renderAI);
-      if (!siteStore) return;
-      const firstPageSites = siteStore.sites[0],
-        siteItemsEl = document.querySelector(".site-items"),
-        paginationEl = document.querySelector(".swiper-pagination"),
-        sitesHtml = `<div class="items-card${setting.icon.shadow ? " icon-shadow" : ""}">\n    ${renderSiteIconsHtml(firstPageSites || [], setting, shouldRenderAI)}\n</div>\n`;
-      siteItemsEl.innerHTML = sitesHtml, siteStore.sites.length > 1 && (paginationEl.innerHTML = siteStore.sites.map((t, e) => `<span class="dot${0 === e ? " active" : ""}"></span>`).join(""), paginationEl.classList.remove("hide")), showPagination && !miniMode && document.querySelector(".site-pagin").classList.remove("hide");
+      })(t);
+      const i = Object(p.a)("store-site"),
+        o = Object(p.a)("store-user"),
+        a = !s.a || (null == o ? void 0 : o.isLogin) && (null === (e = null == o ? void 0 : o.userInfo) || void 0 === e ? void 0 : e.renderAI);
+      if (!i) return;
+      const c = i.sites[0],
+        u = document.querySelector(".site-items"),
+        l = document.querySelector(".swiper-pagination"),
+        f = `<div class="items-card${t.icon.shadow ? " icon-shadow" : ""}">\n    ${E(c || [], t, a)}\n</div>\n`;
+      u.innerHTML = f, i.sites.length > 1 && (l.innerHTML = i.sites.map((t, e) => `<span class="dot${0 === e ? " active" : ""}"></span>`).join(""), l.classList.remove("hide")), r && !n && document.querySelector(".site-pagin").classList.remove("hide");
     },
-    revealTopBarButtons = async (setting, e) => {
+    T = async (t, e) => {
       var n, r;
       document.querySelector(".btn-setting").classList.remove("hide");
       const {
         windmill: i
-      } = setting.view || {};
-      setting.view.isShowHomepageBtn && config.s && document.querySelector(".btn-setting-home").classList.remove("hide"), s.a || setting.view.hideInfinityAI || !localStorage.getItem("pre-chatai") || document.querySelector(".btn-chatai").classList.remove("hide");
+      } = t.view || {};
+      t.view.isShowHomepageBtn && m.s && document.querySelector(".btn-setting-home").classList.remove("hide"), s.a || t.view.hideInfinityAI || !localStorage.getItem("pre-chatai") || document.querySelector(".btn-chatai").classList.remove("hide");
       const o = localStorage.getItem("langCode") || "";
-      "zh-CN" === o && config.s && !setting.view.isHideIcp && (null === (n = document.querySelector(".icp.zh")) || void 0 === n || n.classList.remove("hide")), o.startsWith("en") && !setting.view.isHideIcp && (null === (r = document.querySelector(".icp.en")) || void 0 === r || r.classList.remove("hide")), i && document.querySelector(".windmill-box").classList.remove("hide");
+      "zh-CN" === o && m.s && !t.view.isHideIcp && (null === (n = document.querySelector(".icp.zh")) || void 0 === n || n.classList.remove("hide")), o.startsWith("en") && !t.view.isHideIcp && (null === (r = document.querySelector(".icp.en")) || void 0 === r || r.classList.remove("hide")), i && document.querySelector(".windmill-box").classList.remove("hide");
       const a = localStorage.getItem("infinity-updater");
       if (a) try {
         const {
@@ -16864,47 +16864,47 @@
       } catch (t) {}
     };
   n(19);
-  var layoutCalculator = n(313),
-    defaultSettings = n(109);
-  var faviconUtils = n(24),
-    faviconFallback = n(460);
-  function renderFaviconImg(url) {
+  var I = n(313),
+    O = n(109);
+  var S = n(24),
+    A = n(460);
+  function N(t) {
     return ` <img style="margin: 0;" class="bookmark-icon" src="${function (t) {
-      if (config.n || config.h) {
-        return "http://127.0.0.1:17841/favicon/" + faviconUtils.a.getFavIconSrc(t) + ".png";
+      if (m.n || m.h) {
+        return "http://127.0.0.1:17841/favicon/" + S.a.getFavIconSrc(t) + ".png";
       }
-      return Object(faviconFallback.a)(t);
-    }(url)}" /> `;
+      return Object(A.a)(t);
+    }(t)}" /> `;
   }
-  function renderBookmarkItem(title, kind, url) {
-    return `\n      <div\n        class="bookmark-item"\n        style="display: inline-flex;"\n      >\n        ${"star" === kind ? ` <img class="bookmark-icon" src=${n(558)} /> ` : "folder" === kind ? ` <img style="margin: 0;" class="bookmark-icon" src=${n(475)} /> ` : ` ${renderFaviconImg(url)} `}\n        <span class="bookmark-text" style="${title ? "" : "margin-left: 0;"}">${title}</span>\n      </div>\n  `;
+  function j(t, e, r) {
+    return `\n      <div\n        class="bookmark-item"\n        style="display: inline-flex;"\n      >\n        ${"star" === e ? ` <img class="bookmark-icon" src=${n(558)} /> ` : "folder" === e ? ` <img style="margin: 0;" class="bookmark-icon" src=${n(475)} /> ` : ` ${N(r)} `}\n        <span class="bookmark-text" style="${t ? "" : "margin-left: 0;"}">${t}</span>\n      </div>\n  `;
   }
-  function renderTopBars(setting = defaultSettings.b, permission = {
+  function C(t = O.b, e = {
     topUseful: 0,
     topBookmark: 0
   }) {
-    const shouldShowBookmarks = setting.view.topBookmark && 1 === permission.topBookmark,
-      shouldShowTopSites = setting.view.topUseful && 1 === permission.topUseful,
-      bookmarkBarEl = document.querySelector(".top-bookmark");
-    if (shouldShowBookmarks) {
-      bookmarkBarEl.classList.remove("hide");
+    const r = t.view.topBookmark && 1 === e.topBookmark,
+      i = t.view.topUseful && 1 === e.topUseful,
+      o = document.querySelector(".top-bookmark");
+    if (r) {
+      o.classList.remove("hide");
       const t = document.createElement("style");
       t.textContent = "\n.top-bookmark{\n  display: flex;\n  align-items: center;\n\n  box-sizing: border-box;\n  padding: 4px 8px;\n  border-bottom: 1px solid rgb(226, 226, 226);\n  height: 36px;\n}\n\n.bookmark-split-line {\n  display: block;\n  width: 1px;\n  height: 50%;\n  background-color: #ccc;\n  margin: 0 6px;\n}\n\n.bookmark-items {\n  height: inherit;\n  flex: 1;\n  // overflow: hidden;\n  font-size: 0;\n\n  --topbar-bookmark-height: calc(30px + 6px);\n  display: block;\n  width: 100vw;\n  height: var(--topbar-bookmark-height);\n  background-color: rgb(255, 255, 255);\n  border-bottom: 1px solid rgb(226, 226, 226);\n  box-sizing: border-box;\n  padding: 4px 0;\n  position: relative;\n}\n\n.bookmark-item {\n  height: 100%;\n  width: auto;\n  max-width: 152px;\n  box-sizing: border-box;\n  padding: 2px 10px;\n  position: relative;\n  border-radius: calc(var(--topbar-bookmark-height) / 2);\n\n  flex-flow: row nowrap;\n  align-items: center;\n  list-style: none;\n}\n\n.bookmark-item:not(:first-child) {\n  margin-left: 3px;\n}\n.bookmark-item:last-child {\n  margin-left: 0;\n}\n\n.bookmark-dropdown-entry {\n  display: block;\n  width: 0;\n  height: 100%;\n  border-radius: 12px;\n  background-repeat: no-repeat;\n  background-size: 12px;\n  background-position: center;\n  margin-right: 3px;\n  padding: 2px 10px;\n}\n\n\n\n.bookmark-item .bookmark-icon {\n  width: 16px;\n  height: 16px;\n  vertical-align: top;\n}\n\n.bookmark-item .bookmark-text {\n  font-size: 12px;\n  color: #333;\n  margin-left: 7px;\n\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n\n  flex: 1;\n}\n\n.bookmark-item .item-folder-arrow {\n  width: 12px;\n  height: 12px;\n  vertical-align: top;\n}\n";
       const e = JSON.parse(localStorage.getItem("bookmarks")) || [];
       let r = "";
-      config.i && (r += renderBookmarkItem(i18n("bookmarks"), "star"));
+      m.i && (r += j(i18n("bookmarks"), "star"));
       for (let t = 0; t < e.length; t++) {
         const n = e[t];
-        r += renderBookmarkItem(n.title, Reflect.has(n, "children") ? "folder" : "item", n.url);
+        r += j(n.title, Reflect.has(n, "children") ? "folder" : "item", n.url);
       }
       const i = document.createElement("div");
-      i.className = "bookmark-items", i.innerHTML = r, i.appendChild(t), bookmarkBarEl.appendChild(i);
+      i.className = "bookmark-items", i.innerHTML = r, i.appendChild(t), o.appendChild(i);
       const a = document.createElement("i");
-      a.className = "bookmark-dropdown-entry", a.style.backgroundImage = `url(${n(559)})`, a.style.visibility = "hidden", bookmarkBarEl.appendChild(a);
+      a.className = "bookmark-dropdown-entry", a.style.backgroundImage = `url(${n(559)})`, a.style.visibility = "hidden", o.appendChild(a);
       const s = document.createElement("i");
-      s.className = "bookmark-split-line", bookmarkBarEl.appendChild(s);
+      s.className = "bookmark-split-line", o.appendChild(s);
       const c = document.createElement("div");
-      bookmarkBarEl.appendChild(c), c.outerHTML = renderBookmarkItem(i18n("other_bookmarks"), "folder", "").trim();
+      o.appendChild(c), c.outerHTML = j(i18n("other_bookmarks"), "folder", "").trim();
       const u = i.querySelectorAll(".bookmark-item");
       let l = !1;
       for (let t = u.length - 1; t >= 0; t--) {
@@ -16914,14 +16914,14 @@
       }
       l && (a.style.visibility = "");
     }
-    if (shouldShowTopSites) {
+    if (i) {
       const t = document.querySelector(".top-useful"),
         e = JSON.parse(localStorage.getItem("topSites")) || [];
-      t && (shouldShowBookmarks && (t.parentElement.style.top = "36px"), t.classList.remove("hide"));
+      t && (r && (t.parentElement.style.top = "36px"), t.classList.remove("hide"));
       let n = "";
       for (let t = 0; t < e.length; t++) {
         const r = e[t];
-        n += `\n<div class="item" title="${r.title}" style="max-width: 160px;min-width: 60px;">\n  <div class="icon">${renderFaviconImg(r.url)}</div>\n  <span>${r.title}</span>\n</div>\n    `;
+        n += `\n<div class="item" title="${r.title}" style="max-width: 160px;min-width: 60px;">\n  <div class="icon">${N(r.url)}</div>\n  <span>${r.title}</span>\n</div>\n    `;
       }
       const i = document.createElement("style");
       i.textContent = "\n    .top-useful {\n      width: 100%;\n      height: 36px;\n      box-sizing: border-box;\n    }\n\n    .top-useful  .flex {\n      display: flex;\n      align-items: center;\n      height: 100%;\n      font-size: 12px;\n      box-sizing: border-box;\n      padding: 4px 8px;\n      flex-flow: row wrap;\n      overflow: hidden;\n    }\n    .top-useful   .item:not(:last-child) {\n      margin-right: 5px;\n    }\n    .top-useful    .item {\n      display: inline-flex;\n      height: 100%;\n      align-items: center;\n      border-radius: 24px;\n      flex-shrink: 0;\n      position: relative;\n      box-sizing: border-box;\n      padding: 2px 10px;\n      cursor: pointer;\n    }\n    .top-useful  .item::before {\n      content: '';\n      position: absolute;\n      top: 0;\n      left: 0;\n      width: 100%;\n      height: 100%;\n      opacity: 0;\n      background-color: #151517;\n      border-radius: inherit;\n      transition: opacity 400ms;\n      pointer-events: none;\n      cursor: pointer;\n    }\n    .top-useful   .item:hover::before {\n      transition: opacity 200ms;\n      opacity: 0.12;\n    }\n\n    .top-useful  .icon {\n      width: 16px;\n      height: 16px;\n      box-sizing: border-box;\n      border-radius: 50%;\n      overflow: hidden;\n      flex-shrink: 0;\n    }\n    .top-useful    .icon img {\n      width: 100%;\n      height: 100%;\n    }\n    .top-useful  span {\n      margin-left: 6px;\n      color: #ececec;\n      text-decoration: none;\n      overflow: hidden;\n      text-overflow: ellipsis;\n      white-space: nowrap;\n    }\n    ";
@@ -16929,121 +16929,121 @@
       o.innerHTML = n, o.className = "flex", t.appendChild(i), t.appendChild(o);
     }
   }
-  const applyLayoutAndRenderFirstScreen = async () => {
+  const D = async () => {
     const {
-      setting: setting,
-      permission: permission
-    } = Object(storeReader.a)("store-setting") || {};
-    ((setting = defaultSettings.b, permission = {
+      setting: t,
+      permission: e
+    } = Object(p.a)("store-setting") || {};
+    ((t = O.b, e = {
       topUseful: 0,
       topBookmark: 0
     }) => {
       var n, r;
       const {
-          row: row,
-          col: col,
-          rowGap: rowGap,
-          colGap: colGap
-        } = setting.layout,
-        c = setting.view.topBookmark && 1 === permission.topBookmark,
-        u = setting.view.topUseful && 1 === permission.topUseful,
-        layoutInput = {
-          row: row,
-          col: col,
-          rowGap: rowGap,
-          colGap: colGap,
-          iconScale: setting.icon.scale,
-          searchScale: setting.search.scale,
+          row: i,
+          col: o,
+          rowGap: a,
+          colGap: s
+        } = t.layout,
+        c = t.view.topBookmark && 1 === e.topBookmark,
+        u = t.view.topUseful && 1 === e.topUseful,
+        l = {
+          row: i,
+          col: o,
+          rowGap: a,
+          colGap: s,
+          iconScale: t.icon.scale,
+          searchScale: t.search.scale,
           innerHeight: (null === (n = window.visualViewport) || void 0 === n ? void 0 : n.height) || window.innerHeight,
           innerWidth: (null === (r = window.visualViewport) || void 0 === r ? void 0 : r.width) || window.innerWidth,
-          miniMode: setting.icon.miniMode,
-          fontSize: setting.font.size,
+          miniMode: t.icon.miniMode,
+          fontSize: t.font.size,
           topUseful: u,
           topBookmark: c,
-          mainRatio: setting.view.scaleMain
+          mainRatio: t.view.scaleMain
         },
-        computedLayout = Object(layoutCalculator.a)(layoutInput);
-      let topBarHeight = 0;
-      c && (topBarHeight += 36);
-      const cssVars = {
-        "--search-height": computedLayout.searchHeight,
-        "--search-width": computedLayout.searchWidth,
-        "--search-margin-top": computedLayout.searchMarginTop,
-        "--search-margin-bottom": computedLayout.searchMarginBottom,
-        "--search-ratio": computedLayout.searchRatio,
-        "--icon-box-width": computedLayout.iconBoxWidth,
-        "--icon-box-height": computedLayout.iconBoxHeight,
-        "--icon-one-height": computedLayout.iconOneHeight,
-        "--icon-width": computedLayout.iconWidth,
-        "--mini-icon-padding": computedLayout.miniIconPadding,
-        "--icon-ratio": computedLayout.iconRatio,
-        "--icon-font-size": Math.ceil(Math.max(setting.font.size * setting.view.scaleMain, 12)) + "px",
-        "--icon-row": "" + row,
-        "--icon-col": "" + col,
-        "--icon-radius": Math.round(100 * setting.icon.radius) + "%",
-        "--icon-font-color": setting.font.color,
-        "--icon-opacity": setting.icon.opacity,
-        "--icon-visible": setting.icon.isHideIconName ? "hidden" : "visible",
-        "--search-radius": "" + setting.search.radius,
-        "--search-opacity": setting.search.opacity,
-        "--top-bar-height": topBarHeight + "px",
+        f = Object(I.a)(l);
+      let h = 0;
+      c && (h += 36);
+      const p = {
+        "--search-height": f.searchHeight,
+        "--search-width": f.searchWidth,
+        "--search-margin-top": f.searchMarginTop,
+        "--search-margin-bottom": f.searchMarginBottom,
+        "--search-ratio": f.searchRatio,
+        "--icon-box-width": f.iconBoxWidth,
+        "--icon-box-height": f.iconBoxHeight,
+        "--icon-one-height": f.iconOneHeight,
+        "--icon-width": f.iconWidth,
+        "--mini-icon-padding": f.miniIconPadding,
+        "--icon-ratio": f.iconRatio,
+        "--icon-font-size": Math.ceil(Math.max(t.font.size * t.view.scaleMain, 12)) + "px",
+        "--icon-row": "" + i,
+        "--icon-col": "" + o,
+        "--icon-radius": Math.round(100 * t.icon.radius) + "%",
+        "--icon-font-color": t.font.color,
+        "--icon-opacity": t.icon.opacity,
+        "--icon-visible": t.icon.isHideIconName ? "hidden" : "visible",
+        "--search-radius": "" + t.search.radius,
+        "--search-opacity": t.search.opacity,
+        "--top-bar-height": h + "px",
         "--icon-padding-top": "10px",
-        "--main-icons-margin": computedLayout.iconsMargin,
-        "--search-btn-bgcolor": "pro" === config.e ? "#18140E" : "#00ce6d",
+        "--main-icons-margin": f.iconsMargin,
+        "--search-btn-bgcolor": "pro" === m.e ? "#18140E" : "#00ce6d",
         "--settings-icon-top-offset": u ? "46px" : "20px",
-        "--side-ratio": setting.view.scaleSide
+        "--side-ratio": t.view.scaleSide
       };
-      Object.keys(cssVars).forEach((t) => {
-        document.body.style.setProperty(t, cssVars[t]);
+      Object.keys(p).forEach(t => {
+        document.body.style.setProperty(t, p[t]);
       });
-    })(setting, permission);
-    setting && (await promiseModule.a.all([renderSiteGrid(setting), renderTopBars(setting, permission), Object(d.b)(setting), revealTopBarButtons(setting)]));
+    })(t, e);
+    t && (await i.a.all([x(t), C(t, e), Object(d.b)(t), T(t)]));
   };
-  var localForageModule = n(23),
-    localForage = n.n(localForageModule);
-  const legacyStoreKeys = ["store-site", "store-setting", "store-search", "store-todo", "store-notes", "store-weather", "store-wallpaper", "infinity-icons", "infinity-settings", "infinity-searchs", "infinity-todos", "infinity-notes", "infinity-weather"];
-  async function readIndexedDbStores() {
-    const collectedStores = {};
+  var k = n(23),
+    R = n.n(k);
+  const L = ["store-site", "store-setting", "store-search", "store-todo", "store-notes", "store-weather", "store-wallpaper", "infinity-icons", "infinity-settings", "infinity-searchs", "infinity-todos", "infinity-notes", "infinity-weather"];
+  async function P() {
+    const t = {};
     try {
-      return await localForage.a.iterate((e, n) => {
-        legacyStoreKeys.includes(n) && e && (collectedStores[n] = e);
-      }), collectedStores;
+      return await R.a.iterate((e, n) => {
+        L.includes(n) && e && (t[n] = e);
+      }), t;
     } catch (t) {
       return {};
     }
   }
-  async function readLocalStorageStores() {
-    const collectedStores = {};
-    return legacyStoreKeys.forEach((e) => {
+  async function M() {
+    const t = {};
+    return L.forEach(e => {
       const n = localStorage.getItem(e);
-      n && (collectedStores[e] = n);
-    }), collectedStores;
+      n && (t[e] = n);
+    }), t;
   }
-  var semverModule = n(167),
-    semver = n.n(semverModule);
-  const migrateHook10063 = {
+  var F = n(167),
+    U = n.n(F);
+  const B = {
       name: "hook10063",
-      checkNeedUpdate: (t) => !config.i && semver.a.lt(t, "10.0.63"),
+      checkNeedUpdate: t => !m.i && U.a.lt(t, "10.0.63"),
       async onUpdate() {
-        const t = [stores.g.key, stores.h.key, stores.i.key, stores.l.key];
-        return await promiseModule.a.all(t.map(async (t) => {
+        const t = [o.g.key, o.h.key, o.i.key, o.l.key];
+        return await i.a.all(t.map(async t => {
           const e = localStorage.getItem(t);
           if (e) {
             try {
               const n = JSON.parse(e),
-                r = stores.a.getInstanceFromKey(t);
+                r = o.a.getInstanceFromKey(t);
               await r.create(n);
             } catch (t) {}
-            t === stores.l.key && localStorage.removeItem(t);
+            t === o.l.key && localStorage.removeItem(t);
           }
         })), {
           dataVersion: "10.0.63"
         };
       }
     },
-    migrateHook10070 = {
+    $ = {
       name: "hook10070",
-      checkNeedUpdate: (t) => semver.a.lt(t, "10.0.70"),
+      checkNeedUpdate: t => U.a.lt(t, "10.0.70"),
       async onUpdate(t) {
         const [e] = t.split(".");
         if (10 === e) {
@@ -17051,53 +17051,53 @@
             onlyOneItem: !1,
             ready: !1
           };
-          await stores.m.create(t), await localForage.a.removeItem(s.d), await stores.n.delete("storage.local");
+          await o.m.create(t), await R.a.removeItem(s.d), await o.n.delete("storage.local");
         }
         return {
           dataVersion: "10.0.70"
         };
       }
     };
-  var dataMigration = n(256),
-    legacyDataReader = n(163),
-    wallpaperDataHelper = n(384);
-  function plainTextSnippet(html) {
+  var q = n(256),
+    G = n(163),
+    W = n(384);
+  function V(t) {
     const e = document.createElement("div");
-    e.innerHTML = html;
+    e.innerHTML = t;
     const n = e.firstChild;
     return (null == n ? void 0 : n.textContent) ? n.textContent.substring(0, 20) : e.textContent.substring(0, 20);
   }
-  const defaultV2Settings = {
+  const z = {
       searchSuggest: !0,
       startAnimation: !1,
       isHideIconName: !1
     },
-    migrateV1IconsToSites = async (v1IconPages) => ({
-      sites: (v1IconPages || []).map((t) => (t || []).map((t) => function t(v1Icon) {
+    Y = async t => ({
+      sites: (t || []).map(t => (t || []).map(t => function t(e) {
         var n;
-        const v2Icon = {
-          name: v1Icon.name,
-          uuid: v1Icon.uid,
-          updatetime: v1Icon.updateTime || Date.now(),
-          id: v1Icon.id
+        const r = {
+          name: e.name,
+          uuid: e.uid,
+          updatetime: e.updateTime || Date.now(),
+          id: e.id
         };
-        return v1Icon.items ? v2Icon.children = v1Icon.items.map((e) => t(e)) : (v2Icon.target = v1Icon.url || "", v2Icon.type = 0 === (null === (n = v1Icon.url) || void 0 === n ? void 0 : n.indexOf("infinity://")) ? "app" : "web", v2Icon.bgImage = v1Icon.src, v2Icon.bgType = v1Icon.imageType || "color", v2Icon.bgFont = v1Icon.fontSize || 30, v2Icon.bgText = v1Icon.showText || "", v2Icon.bgColor = "image" === v1Icon.imageType && "transparent" === v1Icon.bgColor ? void 0 : v1Icon.bgColor), v2Icon.target === g.p.target && (v2Icon.bgColor = g.p.bgColor, v2Icon.bgImage = g.p.bgImage, v2Icon.name = g.p.name), v2Icon;
+        return e.items ? r.children = e.items.map(e => t(e)) : (r.target = e.url || "", r.type = 0 === (null === (n = e.url) || void 0 === n ? void 0 : n.indexOf("infinity://")) ? "app" : "web", r.bgImage = e.src, r.bgType = e.imageType || "color", r.bgFont = e.fontSize || 30, r.bgText = e.showText || "", r.bgColor = "image" === e.imageType && "transparent" === e.bgColor ? void 0 : e.bgColor), r.target === g.p.target && (r.bgColor = g.p.bgColor, r.bgImage = g.p.bgImage, r.name = g.p.name), r;
       }(t)))
     });
   n(64);
-  const migrateV1DataToV2Stores = async ({
-      data: v1Data,
-      icon: v1Icons,
-      wallpaper: v1Wallpaper
+  const H = async ({
+      data: t,
+      icon: e,
+      wallpaper: n
     }) => {
       const r = {};
-      if (v1Data["infinity-settings"]) {
-        v1Data["infinity-settings"]._v2Setting = v1Data["infinity-settings"]._v2Setting || {}, v1Data["infinity-settings"]._v2Setting = Object.assign(Object.assign({}, defaultV2Settings), v1Data["infinity-settings"]._v2Setting), r[stores.h.key] = await (async (t) => {
+      if (t["infinity-settings"]) {
+        t["infinity-settings"]._v2Setting = t["infinity-settings"]._v2Setting || {}, t["infinity-settings"]._v2Setting = Object.assign(Object.assign({}, z), t["infinity-settings"]._v2Setting), r[o.h.key] = await (async t => {
           function e(t) {
             return Number((t / 100).toFixed(2));
           }
           let n = !0;
-          const r = Object(defaultSettings.a)(t.column, t.row);
+          const r = Object(O.a)(t.column, t.row);
           r && r.rowGap === e(t.iconMarginY) && r.colGap === e(t.iconMarginX) && (n = !1);
           const {
             _v2Setting: i
@@ -17173,37 +17173,37 @@
               }
             }
           };
-        })(v1Data["infinity-settings"]);
-        const e = !!v1Data["infinity-settings"].isAutoSync;
-        r[stores.j.key] = {
+        })(t["infinity-settings"]);
+        const e = !!t["infinity-settings"].isAutoSync;
+        r[o.j.key] = {
           isOpenSync: e
         };
       }
-      return v1Data["infinity-notes"] && (r[stores.d.key] = await (async (t, e) => {
+      return t["infinity-notes"] && (r[o.d.key] = await (async (t, e) => {
         var n;
         return {
-          list: t.map((t) => {
+          list: t.map(t => {
             var n;
             return {
               content: t.text,
               id: t.id,
               time: t.time,
-              title: t._title || plainTextSnippet(t.text),
+              title: t._title || V(t.text),
               updatetime: Date.now(),
               fontSize: null !== (n = parseInt(null == e ? void 0 : e.notesFontSize)) && void 0 !== n ? n : 14
             };
           }),
           checkedId: (null == t ? void 0 : t.length) ? null === (n = t[0]) || void 0 === n ? void 0 : n.id : ""
         };
-      })(v1Data["infinity-notes"], v1Data["infinity-settings"])), v1Data["infinity-todos"] && (r[stores.k.key] = await (async (t) => ({
-        todoList: t.map((t) => ({
+      })(t["infinity-notes"], t["infinity-settings"])), t["infinity-todos"] && (r[o.k.key] = await (async t => ({
+        todoList: t.map(t => ({
           done: !!t.done,
           text: t.text,
           time: t.time,
           todoId: t.id,
           updatetime: Date.now()
         }))
-      }))(v1Data["infinity-todos"])), v1Data["infinity-searchs"] && (r[stores.g.key] = await (async (t) => {
+      }))(t["infinity-todos"])), t["infinity-searchs"] && (r[o.g.key] = await (async t => {
         function e(t) {
           const e = {
             uuid: t.seId,
@@ -17218,21 +17218,21 @@
         return {
           searchEngine: {
             current: n,
-            all: ((null == t ? void 0 : t.all) || []).map((t) => {
+            all: ((null == t ? void 0 : t.all) || []).map(t => {
               const n = e(t);
               return t.isCustom ? n.target = t.types[0].url : n.types = t.types, n;
             }),
-            addList: ((null == t ? void 0 : t.additions) || []).map((t) => {
+            addList: ((null == t ? void 0 : t.additions) || []).map(t => {
               const n = e(t);
               return n.target = t.url, n;
             }),
-            custom: ((null == t ? void 0 : t.customEngines) || []).map((t) => {
+            custom: ((null == t ? void 0 : t.customEngines) || []).map(t => {
               const n = e(t);
               return n.target = t.types[0].url, n;
             })
           }
         };
-      })(v1Data["infinity-searchs"])), v1Icons && (r[stores.i.key] = await migrateV1IconsToSites(v1Icons)), v1Wallpaper && (r[stores.n.key] = await (async (t, e) => {
+      })(t["infinity-searchs"])), e && (r[o.i.key] = await Y(e)), n && (r[o.n.key] = await (async (t, e) => {
         const {
             wallpaperSource: n = {
               value: ""
@@ -17275,19 +17275,19 @@
           e.test(i.url) || (i.url = `${t}${i.url}`), delete i.rawUrl, delete i.urlInUI;
         }
         return "default" === i.type && (i.urlInUI = `${i.url}?imageView2/2/w/${screen.width}/format/webp/interlace/1`), "bing" === t.type && (i.wpSource = "bing"), i;
-      })(v1Wallpaper, v1Data["infinity-settings"] || {})), r;
+      })(n, t["infinity-settings"] || {})), r;
     },
-    readV1Data = async () => {
-      const t = await new promiseModule.a((t) => {
-          chrome.storage.local.get(null, (storageItems) => {
+    X = async () => {
+      const t = await new i.a(t => {
+          chrome.storage.local.get(null, e => {
             try {
-              const wallpaperData = JSON.parse(storageItems["infinity-wallpaper"] || null),
-                bingData = JSON.parse(storageItems["infinity-bing-wallpaper-md5"] || null),
-                wallpaperInfo = {
-                  src: null == wallpaperData ? void 0 : wallpaperData.originalSrc,
-                  bing: null == bingData ? void 0 : bingData.md5
+              const n = JSON.parse(e["infinity-wallpaper"] || null),
+                r = JSON.parse(e["infinity-bing-wallpaper-md5"] || null),
+                i = {
+                  src: null == n ? void 0 : n.originalSrc,
+                  bing: null == r ? void 0 : r.md5
                 };
-              t(wallpaperInfo);
+              t(i);
             } catch (e) {
               t({
                 src: "",
@@ -17296,63 +17296,63 @@
             }
           });
         }),
-        e = await Object(legacyDataReader.b)("infinity-bg");
+        e = await Object(G.b)("infinity-bg");
       return e && Object.assign(t, e), {
         data: {
-          "infinity-settings": await Object(legacyDataReader.b)("infinity-settings"),
-          "infinity-notes": await Object(legacyDataReader.b)("infinity-notes"),
-          "infinity-todos": await Object(legacyDataReader.b)("infinity-todos"),
-          "infinity-searchs": await Object(legacyDataReader.b)("infinity-searchs")
+          "infinity-settings": await Object(G.b)("infinity-settings"),
+          "infinity-notes": await Object(G.b)("infinity-notes"),
+          "infinity-todos": await Object(G.b)("infinity-todos"),
+          "infinity-searchs": await Object(G.b)("infinity-searchs")
         },
-        icon: await Object(legacyDataReader.b)("infinity-icons"),
+        icon: await Object(G.b)("infinity-icons"),
         wallpaper: t
       };
     },
-    writeV2Stores = async (v2Records) => {
-      v2Records[stores.n.key] && (v2Records[stores.n.key] = await (async (t) => ("local" === t.type ? await Object(wallpaperImageUtils.g)(t.url) : await Object(wallpaperImageUtils.g)(await Object(wallpaperDataHelper.d)(t.url)), t.wpExt = void 0, t))(v2Records[stores.n.key]));
-      const storeKeys = Object.keys(v2Records);
-      await promiseModule.a.all(storeKeys.map(async (e) => {
-        const n = stores.a.getInstanceFromKey(e);
-        n ? await n.create(v2Records[e]) : console.error("setLocalData ~ key", e);
+    K = async t => {
+      t[o.n.key] && (t[o.n.key] = await (async t => ("local" === t.type ? await Object(c.g)(t.url) : await Object(c.g)(await Object(W.d)(t.url)), t.wpExt = void 0, t))(t[o.n.key]));
+      const e = Object.keys(t);
+      await i.a.all(e.map(async e => {
+        const n = o.a.getInstanceFromKey(e);
+        n ? await n.create(t[e]) : console.error("setLocalData ~ key", e);
       }));
     };
-  var apiClient = n(22);
-  async function saveUserStore(loginData) {
-    await stores.l.create({
-      isLogin: loginData.isLogin,
-      refreshToken: loginData.refreshToken,
-      token: loginData.token,
-      userInfo: loginData.user,
+  var J = n(22);
+  async function Q(t) {
+    await o.l.create({
+      isLogin: t.isLogin,
+      refreshToken: t.refreshToken,
+      token: t.token,
+      userInfo: t.user,
       _flag: {}
     });
   }
-  const restoreLoginSession = async () => {
+  const Z = async () => {
     const t = await async function () {
-        const v1User = await Object(legacyDataReader.b)("infinity-user");
-        if (!(null == v1User ? void 0 : v1User.isLogin)) return;
-        const loginResult = await apiClient.f.loginWithUid(v1User);
-        return 0 === loginResult.code ? loginResult.data : void 0;
+        const t = await Object(G.b)("infinity-user");
+        if (!(null == t ? void 0 : t.isLogin)) return;
+        const e = await J.f.loginWithUid(t);
+        return 0 === e.code ? e.data : void 0;
       }(),
-      e = await Object(legacyDataReader.b)("infinity-mobile-uid");
-    t ? (t.user.mobileuid = e, await saveUserStore(Object.assign(Object.assign({}, t), {
+      e = await Object(G.b)("infinity-mobile-uid");
+    t ? (t.user.mobileuid = e, await Q(Object.assign(Object.assign({}, t), {
       isLogin: !0
-    }))) : await saveUserStore({
+    }))) : await Q({
       isLogin: !1
     });
   };
-  async function refreshWeatherStore() {
-    const savedCityNames = await async function () {
+  async function tt() {
+    const t = await async function () {
         var t;
-        const e = await Object(legacyDataReader.b)("infinity-weather");
+        const e = await Object(G.b)("infinity-weather");
         if (null === (t = null == e ? void 0 : e.citys) || void 0 === t ? void 0 : t.length) {
-          return e.citys.map((t) => t.data.name);
+          return e.citys.map(t => t.data.name);
         }
         return [];
       }(),
-      cityIds = await async function (t) {
-        return (null == t ? void 0 : t.length) ? await promiseModule.a.all(t.map(async (t) => {
+      e = await async function (t) {
+        return (null == t ? void 0 : t.length) ? await i.a.all(t.map(async t => {
           var e, n;
-          const r = await apiClient.h.getCityList(t);
+          const r = await J.h.getCityList(t);
           if (null === (n = null === (e = null == r ? void 0 : r.data) || void 0 === e ? void 0 : e.cities) || void 0 === n ? void 0 : n.length) {
             const {
               cid: t,
@@ -17364,59 +17364,59 @@
             };
           }
         })) : [];
-      }(savedCityNames),
-      forecasts = await async function (t) {
-        return (null == t ? void 0 : t.length) ? await promiseModule.a.all(t.map(async (t) => {
-          const e = await apiClient.h.getForecastWeather(t.cid);
+      }(t),
+      n = await async function (t) {
+        return (null == t ? void 0 : t.length) ? await i.a.all(t.map(async t => {
+          const e = await J.h.getForecastWeather(t.cid);
           if (null == e ? void 0 : e.data) {
             return Object.assign(Object.assign({}, e.data), {
               name: t.city
             });
           }
         })) : [];
-      }(cityIds),
-      localCity = await async function () {
-        return await apiClient.h.getLocalCity();
+      }(e),
+      r = await async function () {
+        return await J.h.getLocalCity();
       }(),
-      v1Settings = await Object(legacyDataReader.b)("infinity-settings"),
-      tempUnit = v1Settings ? v1Settings.tempUnitC ? "celsius" : "fahrenheit" : "celsius";
-    await stores.o.create({
+      a = await Object(G.b)("infinity-settings"),
+      s = a ? a.tempUnitC ? "celsius" : "fahrenheit" : "celsius";
+    await o.o.create({
       _flag: {},
       lastUpdated: +new Date(),
-      unit: tempUnit,
-      list: forecasts,
-      localData: localCity
+      unit: s,
+      list: n,
+      localData: r
     });
   }
-  const migratePreV10Data = async (storedDataVersion) => {
-      const majorVersion = storedDataVersion.split(".")[0];
-      if (storedDataVersion !== config.D && (await dataMigration.a.clearAllData()), Number(majorVersion) < 10) {
-        await dataMigration.a.backupOldData(!1, storedDataVersion), await (async () => {
-          const t = await readV1Data(),
-            e = await migrateV1DataToV2Stores(t);
-          await writeV2Stores(e);
+  const et = async t => {
+      const e = t.split(".")[0];
+      if (t !== m.D && (await q.a.clearAllData()), Number(e) < 10) {
+        await q.a.backupOldData(!1, t), await (async () => {
+          const t = await X(),
+            e = await H(t);
+          await K(e);
         })();
-        let shouldRestoreLogin = !0;
+        let e = !0;
         if (localStorage.getItem("updating-manual")) try {
           const {
-            data: userData,
-            error: readError
-          } = await stores.l.read();
-          if (readError) throw readError;
-          (null == userData ? void 0 : userData.isLogin) && (shouldRestoreLogin = !1);
+            data: t,
+            error: n
+          } = await o.l.read();
+          if (n) throw n;
+          (null == t ? void 0 : t.isLogin) && (e = !1);
         } catch (t) {}
-        return shouldRestoreLogin && (await restoreLoginSession()), void (await refreshWeatherStore());
+        return e && (await Z()), void (await tt());
       }
-      await dataMigration.a.backupOldData(!0, storedDataVersion);
+      await q.a.backupOldData(!0, t);
     },
-    migrateHook10 = {
+    nt = {
       name: "hook10",
-      checkNeedUpdate: (t) => semver.a.lt(t, "10.0.0"),
+      checkNeedUpdate: t => U.a.lt(t, "10.0.0"),
       async onUpdate(t) {
-        await migratePreV10Data(t);
+        await et(t);
         try {
           await (async () => {
-            ["infinity-bg", "infinity-weather", "infinity-default-search-engines", "infinity-mobile-uid", "infinity-user", "infinity-settings", "infinity-searchs", "infinity-todos", "infinity-notes", "infinity-icons"].forEach((t) => {
+            ["infinity-bg", "infinity-weather", "infinity-default-search-engines", "infinity-mobile-uid", "infinity-user", "infinity-settings", "infinity-searchs", "infinity-todos", "infinity-notes", "infinity-icons"].forEach(t => {
               localStorage.removeItem(t);
             });
           })();
@@ -17426,122 +17426,122 @@
         };
       }
     },
-    migrateHook1036 = {
+    rt = {
       name: "hook1036",
-      checkNeedUpdate: (t) => semver.a.lt(t, "10.0.36"),
+      checkNeedUpdate: t => U.a.lt(t, "10.0.36"),
       async onUpdate() {
         window.updateFromThirtyFiveStatus = !0;
         try {
-          const t = await Object(wallpaperDataHelper.c)(),
+          const t = await Object(W.c)(),
             {
               data: e,
               error: n
-            } = await stores.n.read();
-          !n && e && (e.customColorItems = t.map((t) => ("type" in t || (t.type = "color"), t)), await stores.n.create(e));
+            } = await o.n.read();
+          !n && e && (e.customColorItems = t.map(t => ("type" in t || (t.type = "color"), t)), await o.n.create(e));
         } catch (t) {}
         return window.updateFromThirtyFiveStatus = !1, {
           dataVersion: "10.0.36"
         };
       }
     },
-    migrateHook1040 = {
+    it = {
       name: "hook1040",
-      checkNeedUpdate: (t) => semver.a.lt(t, "10.0.40"),
+      checkNeedUpdate: t => U.a.lt(t, "10.0.40"),
       async onUpdate() {
-        const t = localStorage.getItem(stores.o.key);
-        return t && (await stores.o.create(JSON.parse(t))), {
+        const t = localStorage.getItem(o.o.key);
+        return t && (await o.o.create(JSON.parse(t))), {
           dataVersion: "10.0.40"
         };
       }
     },
-    runDataMigrations = async (fromVersion, toVersion) => {
-      await (async (version) => {
-        version = version || "0.0.0";
-        let snapshotStore = await localForage.a.getItem("data-record");
-        if (snapshotStore || (snapshotStore = {}), snapshotStore[version]) return;
-        const [indexedData, localData] = await promiseModule.a.all([readIndexedDbStores(), readLocalStorageStores()]),
-          snapshotRecord = {
-            indexedData: indexedData,
-            localData: localData,
+    ot = async (t, e) => {
+      await (async t => {
+        t = t || "0.0.0";
+        let e = await R.a.getItem("data-record");
+        if (e || (e = {}), e[t]) return;
+        const [n, r] = await i.a.all([P(), M()]),
+          o = {
+            indexedData: n,
+            localData: r,
             time: Date.now(),
-            version: config.z,
-            dataVersion: version
+            version: m.z,
+            dataVersion: t
           };
-        snapshotStore[version] = snapshotRecord, Object.keys(snapshotStore).forEach((n) => {
-          n !== version && Date.now() - snapshotStore[n].time > 2592e6 && delete snapshotStore[n];
-        }), await localForage.a.setItem("data-record", snapshotStore);
-      })(fromVersion);
-      const runHook = ((t, e) => async (hook) => {
+        e[t] = o, Object.keys(e).forEach(n => {
+          n !== t && Date.now() - e[n].time > 2592e6 && delete e[n];
+        }), await R.a.setItem("data-record", e);
+      })(t);
+      const n = ((t, e) => async n => {
         try {
           if (!t || !e || "string" != typeof t || "string" != typeof e) return;
-          if (hook.checkNeedUpdate(t, e)) {
-            await dataMigration.a.track(`begin ${hook.name} from ${t} to ${e}`);
-            const updateResult = await hook.onUpdate(t, e);
-            (null == updateResult ? void 0 : updateResult.dataVersion) && localStorage.setItem("data-version", updateResult.dataVersion), await dataMigration.a.track(`success ${hook.name} from ${t} to ${e}`);
+          if (n.checkNeedUpdate(t, e)) {
+            await q.a.track(`begin ${n.name} from ${t} to ${e}`);
+            const r = await n.onUpdate(t, e);
+            (null == r ? void 0 : r.dataVersion) && localStorage.setItem("data-version", r.dataVersion), await q.a.track(`success ${n.name} from ${t} to ${e}`);
           }
         } catch (r) {
-          throw await dataMigration.a.track(`failed ${hook.name} from ${t} to ${e}`, r), r;
+          throw await q.a.track(`failed ${n.name} from ${t} to ${e}`, r), r;
         }
-      })(fromVersion, toVersion);
-      await runHook(migrateHook10), await runHook(migrateHook1036), await runHook(migrateHook1040), await runHook(migrateHook10063), await runHook(migrateHook10070);
+      })(t, e);
+      await n(nt), await n(rt), await n(it), await n(B), await n($);
     };
-  const runTabUpdater = async () => {
-    let storedDataVersion = localStorage.getItem("data-version");
-    if (storedDataVersion !== config.z && localStorage.getItem("user-checkout-repair") !== config.z) {
-      if (!storedDataVersion && (storedDataVersion = localStorage.getItem("version"), !storedDataVersion)) {
-        localStorage.getItem("infinity-icons") && (storedDataVersion = "9.9.9");
+  const at = async () => {
+    let t = localStorage.getItem("data-version");
+    if (t !== m.z && localStorage.getItem("user-checkout-repair") !== m.z) {
+      if (!t && (t = localStorage.getItem("version"), !t)) {
+        localStorage.getItem("infinity-icons") && (t = "9.9.9");
       }
-      var updaterLockName, doUpdate;
-      if (storedDataVersion && semver.a.valid(storedDataVersion) === storedDataVersion) try {
-        await (updaterLockName = "tabUpdater", doUpdate = async () => {
-          const currentVersion = localStorage.getItem("data-version") || storedDataVersion;
-          if (currentVersion !== config.z) {
-            console.info("begin ~ tabUpdater:", currentVersion, config.z);
+      var e, n;
+      if (t && U.a.valid(t) === t) try {
+        await (e = "tabUpdater", n = async () => {
+          const e = localStorage.getItem("data-version") || t;
+          if (e !== m.z) {
+            console.info("begin ~ tabUpdater:", e, m.z);
             try {
-              await runDataMigrations(currentVersion, config.z), localStorage.setItem("data-version", config.z);
+              await ot(e, m.z), localStorage.setItem("data-version", m.z);
             } catch (t) {
               console.error("--\x3e> ~ updater error:", t);
             }
           }
-        }, navigator.locks ? new promiseModule.a((t, r) => {
+        }, navigator.locks ? new i.a((t, r) => {
           const i = new AbortController();
           setTimeout(() => {
             r(new Error("timeout")), i.abort();
-          }, 2e4), navigator.locks.request(updaterLockName, {
+          }, 2e4), navigator.locks.request(e, {
             signal: i.signal
-          }, async (e) => {
+          }, async e => {
             try {
-              const r = await doUpdate(e);
+              const r = await n(e);
               t(r);
             } catch (t) {
               r(t);
             }
           });
-        }) : (console.warn("navigator.locks is not supported"), doUpdate(null)));
+        }) : (console.warn("navigator.locks is not supported"), n(null)));
       } catch (t) {
         console.error("--\x3e> ~ tabUpdater error:", t);
-      } else localStorage.setItem("data-version", config.z);
+      } else localStorage.setItem("data-version", m.z);
     }
   };
   (async () => {
-    if (console.time("updater"), await runTabUpdater(), console.timeEnd("updater"), console.time("i18n"), config.r) {
+    if (console.time("updater"), await at(), console.timeEnd("updater"), console.time("i18n"), m.r) {
       const {
-        initI18n: initI18n
+        initI18n: t
       } = await Promise.resolve().then(n.bind(null, 6));
-      await initI18n();
+      await t();
     }
-    console.timeEnd("i18n"), document.title = i18n("new_tab"), window.globalThis = window.globalThis || window, window.__INFINITY__ = {}, window.__INFINITY__.scrollbar_width = 6, window.__INFINITY__.startAnimationEnd = !0, window.__INFINITY__.wpId = "__wp__", window.__INFINITY__.wpColorId = "__wp_color__", window.__INFINITY__.wpLibraryId = "__wp_library__", window.__INFINITY__.wpLibraryItemId = "__wp_library_item__", window.__INFINITY__.color_list = g.i, window.__INFINITY__.wallpaper_sources = g.o, window.__INFINITY__.isZh = config.C.isZh, window.__ANIMATION__ = {}, window.__ANIMATION__.aniSideTime = 200, window.__ANIMATION__.aniSideFn = "cubic-bezier(0.42, 0, 0.58, 1)", window.__ANIMATION__.aniFolderTime = 100, window.__ANIMATION__.aniFolderFn = "cubic-bezier(0.42, 0, 0.58, 1)", window.__ANIMATION__.aniFolderBgTime = 200, window.__ANIMATION__.aniFolderBgFn = "cubic-bezier(0.42, 0, 0.58, 1)", await new promiseModule.a(async (resolve) => {
-      if (console.time("pre-render"), localStorage.getItem("data-version") !== config.z && localStorage.getItem("user-checkout-repair") !== config.z) try {
+    console.timeEnd("i18n"), document.title = i18n("new_tab"), window.globalThis = window.globalThis || window, window.__INFINITY__ = {}, window.__INFINITY__.scrollbar_width = 6, window.__INFINITY__.startAnimationEnd = !0, window.__INFINITY__.wpId = "__wp__", window.__INFINITY__.wpColorId = "__wp_color__", window.__INFINITY__.wpLibraryId = "__wp_library__", window.__INFINITY__.wpLibraryItemId = "__wp_library_item__", window.__INFINITY__.color_list = g.i, window.__INFINITY__.wallpaper_sources = g.o, window.__INFINITY__.isZh = m.C.isZh, window.__ANIMATION__ = {}, window.__ANIMATION__.aniSideTime = 200, window.__ANIMATION__.aniSideFn = "cubic-bezier(0.42, 0, 0.58, 1)", window.__ANIMATION__.aniFolderTime = 100, window.__ANIMATION__.aniFolderFn = "cubic-bezier(0.42, 0, 0.58, 1)", window.__ANIMATION__.aniFolderBgTime = 200, window.__ANIMATION__.aniFolderBgFn = "cubic-bezier(0.42, 0, 0.58, 1)", await new i.a(async t => {
+      if (console.time("pre-render"), localStorage.getItem("data-version") !== m.z && localStorage.getItem("user-checkout-repair") !== m.z) try {
         await Promise.all([n.e(0), n.e(3), n.e(30)]).then(n.bind(null, 809)), document.body.classList.remove("hide-opacity"), document.querySelector("i-updating").classList.remove("hide"), document.querySelector("i-updating").showError();
       } catch (t) {
         console.error(t);
       }
-      await promiseModule.a.all([initWallpaper(), applyLayoutAndRenderFirstScreen()]), document.body.classList.remove("hide-opacity"), console.timeEnd("pre-render"), setTimeout(resolve, 0);
-    }), config.r && (await n.e(34).then(n.bind(null, 808)));
+      await i.a.all([h(), D()]), document.body.classList.remove("hide-opacity"), console.timeEnd("pre-render"), setTimeout(t, 0);
+    }), m.r && (await n.e(34).then(n.bind(null, 808)));
     const {
-      level1: runLevel1,
-      level2: runLevel2
+      level1: t,
+      level2: e
     } = await Promise.all([n.e(0), n.e(1), n.e(2), n.e(3), n.e(14)]).then(n.bind(null, 811));
-    await runLevel1(), await runLevel2();
+    await t(), await e();
   })();
 }]);

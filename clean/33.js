@@ -1,46 +1,46 @@
 (window.webpackJsonp = window.webpackJsonp || []).push([[33, 9], {
-  161: function (e, t, require) {
+  161: function (e, t, s) {
     "use strict";
 
-    require.r(t), require.d(t, "slave", function () {
-      return slave;
+    s.r(t), s.d(t, "slave", function () {
+      return o;
     });
-    require(7);
-    var promiseModule = require(5),
-      promiseInterop = require.n(promiseModule),
-      messageSchedulerModule = require(315),
-      runtimeEnv = require(50);
-    const slave = new class {
+    s(7);
+    var n = s(5),
+      a = s.n(n),
+      i = s(315),
+      r = s(50);
+    const o = new class {
       constructor() {
-        if (this.channel = null, this.initResolve = [], this.initReject = [], this.messageScheduler = new messageSchedulerModule.a(), this.initChannel = () => {
-          "serviceworker" === runtimeEnv.b ? this.initServiceworker() : "background" === runtimeEnv.b && this.initBackground();
-        }, this.awaitChannel = () => new promiseInterop.a(async (e, t) => {
-          "serviceworker" === runtimeEnv.b ? this.channel ? (await this.channel.active, await this.channel.controlling, e(null)) : (this.initResolve.push(e), this.initReject.push(t)) : "background" === runtimeEnv.b && e(null);
+        if (this.channel = null, this.initResolve = [], this.initReject = [], this.messageScheduler = new i.a(), this.initChannel = () => {
+          "serviceworker" === r.b ? this.initServiceworker() : "background" === r.b && this.initBackground();
+        }, this.awaitChannel = () => new a.a(async (e, t) => {
+          "serviceworker" === r.b ? this.channel ? (await this.channel.active, await this.channel.controlling, e(null)) : (this.initResolve.push(e), this.initReject.push(t)) : "background" === r.b && e(null);
         }), this.initServiceworker = async () => {
           try {
             const {
                 createWorkBox: e
-              } = await require.e(10).then(require.bind(null, 603)),
+              } = await s.e(10).then(s.bind(null, 603)),
               t = await e();
             if (!t) return;
-            t.addEventListener("message", (e) => {
+            t.addEventListener("message", e => {
               const {
                 type: t,
                 payload: s = {}
               } = e.data;
               "master:bordcast-message" === t && this.messageScheduler.execTask(s.type, s.payload);
-            }), await t.active, await t.controlling, this.channel = t, this.initResolve.forEach((e) => {
+            }), await t.active, await t.controlling, this.channel = t, this.initResolve.forEach(e => {
               e();
             }), this.channel.postTask = this.channel.messageSW;
           } catch (e) {
-            console.log("slave初始化错误：", e), this.initReject.forEach((e) => {
+            console.log("slave初始化错误：", e), this.initReject.forEach(e => {
               e();
             });
           }
         }, this.initBackground = () => {
           this.channel = {
-            postTask: (e) => new promiseInterop.a((t, s) => {
-              chrome.runtime.sendMessage(e, (e) => {
+            postTask: e => new a.a((t, s) => {
+              chrome.runtime.sendMessage(e, e => {
                 chrome.runtime.lastError && s(chrome.runtime.lastError), t(e);
               });
             })
@@ -49,19 +49,19 @@
             payload: t,
             ignoreId: s
           }) => {
-            "master:bordcast-message" === e ? chrome.tabs.getCurrent((e) => {
+            "master:bordcast-message" === e ? chrome.tabs.getCurrent(e => {
               e && s !== e.id && this.messageScheduler.execTask(t.type, t.payload);
             }) : "slave:bordcast-message" === e && this.messageScheduler.execTask(t.data.type, t.data.payload);
           });
-        }, runtimeEnv.a) throw new Error("it's not page");
+        }, r.a) throw new Error("it's not page");
         this.initChannel();
       }
       postTask(e, t, s) {
-        return new promiseInterop.a(async (n, a) => {
+        return new a.a(async (n, a) => {
           let i = !1;
           await this.awaitChannel();
-          const o = Object.assign(Object.assign(Object.assign({}, runtimeEnv.d), {
-            taskId: Object(runtimeEnv.c)()
+          const o = Object.assign(Object.assign(Object.assign({}, r.d), {
+            taskId: Object(r.c)()
           }), s);
           o.timeout && setTimeout(() => {
             i || n({
@@ -94,13 +94,13 @@
       }
     }();
   },
-  315: function (e, t, require) {
+  315: function (e, t, s) {
     "use strict";
 
-    require.d(t, "a", function () {
-      return MessageScheduler;
+    s.d(t, "a", function () {
+      return n;
     });
-    class MessageScheduler {
+    class n {
       constructor() {
         this._events = new Map();
       }
@@ -117,26 +117,26 @@
       }
     }
   },
-  50: function (e, t, require) {
+  50: function (e, t, s) {
     "use strict";
 
-    require.d(t, "b", function () {
-      return runtimeContext;
-    }), require.d(t, "a", function () {
-      return isPage;
-    }), require.d(t, "d", function () {
-      return defaultTaskOptions;
-    }), require.d(t, "c", function () {
-      return generateTaskId;
+    s.d(t, "b", function () {
+      return n;
+    }), s.d(t, "a", function () {
+      return a;
+    }), s.d(t, "d", function () {
+      return i;
+    }), s.d(t, "c", function () {
+      return r;
     });
-    require(19);
-    const runtimeContext = require(0).s ? "serviceworker" : "background";
-    let isPage = !1;
-    "background" === runtimeContext ? isPage = "function" == typeof ServiceWorkerGlobalScope && "object" == typeof chrome : "serviceworker" === runtimeContext && (isPage = "function" == typeof ServiceWorkerGlobalScope);
-    const defaultTaskOptions = {
+    s(19);
+    const n = s(0).s ? "serviceworker" : "background";
+    let a = !1;
+    "background" === n ? a = "function" == typeof ServiceWorkerGlobalScope && "object" == typeof chrome : "serviceworker" === n && (a = "function" == typeof ServiceWorkerGlobalScope);
+    const i = {
         timeout: 0,
         taskId: ""
       },
-      generateTaskId = () => ("" + Date.now() / 1e3 / 1e5).split(".")[1].substr(0, 8) + ("" + Math.random()).split(".")[1].substr(0, 8).padEnd(8, "0");
+      r = () => ("" + Date.now() / 1e3 / 1e5).split(".")[1].substr(0, 8) + ("" + Math.random()).split(".")[1].substr(0, 8).padEnd(8, "0");
   }
 }]);

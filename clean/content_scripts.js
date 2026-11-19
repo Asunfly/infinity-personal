@@ -43,18 +43,18 @@
   }, n.p = "/", n(n.s = 560);
 }({
   560: function (e, r) {
-    window.addEventListener("message", function relayLoginMessage(messageEvent) {
-      if (messageEvent.source !== window || !messageEvent.data || !messageEvent.data.key) return;
+    window.addEventListener("message", function e(r) {
+      if (r.source !== window || !r.data || !r.data.key) return;
       const {
-        key: messageKey,
-        message: messageData
-      } = messageEvent.data;
+        key: n,
+        message: t
+      } = r.data;
       chrome.runtime.sendMessage({
-        key: messageKey,
-        data: messageData
+        key: n,
+        data: t
       }, () => {
         chrome.runtime.lastError && console.warn("sendMessage: ", chrome.runtime.lastError.message);
-      }), window.removeEventListener("message", relayLoginMessage, !1), window.close();
+      }), window.removeEventListener("message", e, !1), window.close();
     }, !1), window.onbeforeunload = () => {
       chrome.runtime.sendMessage({
         key: "cancelLogin"

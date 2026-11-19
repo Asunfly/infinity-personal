@@ -107,13 +107,13 @@
   "use strict";
 
   n.d(e, "t", function () {
-    return isNoWindow;
+    return i;
   }), n.d(e, "j", function () {
     return o;
   }), n.d(e, "q", function () {
-    return isProduction;
+    return s;
   }), n.d(e, "s", function () {
-    return isWebBuild;
+    return a;
   }), n.d(e, "h", function () {
     return c;
   }), n.d(e, "i", function () {
@@ -125,49 +125,49 @@
   }), n.d(e, "r", function () {
     return p;
   }), n.d(e, "e", function () {
-    return edition;
+    return d;
   }), n.d(e, "c", function () {
-    return browserName;
+    return f;
   }), n.d(e, "z", function () {
-    return extensionVersion;
+    return g;
   }), n.d(e, "d", function () {
-    return buildId;
+    return y;
   }), n.d(e, "l", function () {
     return m;
   }), n.d(e, "m", function () {
     return b;
   }), n.d(e, "o", function () {
-    return isMac;
+    return v;
   }), n.d(e, "p", function () {
     return w;
   }), n.d(e, "v", function () {
-    return tutorialCdnHost;
+    return x;
   }), n.d(e, "a", function () {
-    return iconCdnBase;
+    return _;
   }), n.d(e, "y", function () {
-    return apiBaseV2;
+    return O;
   }), n.d(e, "w", function () {
-    return apiBase;
+    return T;
   }), n.d(e, "u", function () {
-    return privacyUrl;
+    return S;
   }), n.d(e, "x", function () {
-    return legacyApiBase;
+    return E;
   }), n.d(e, "B", function () {
-    return siteOrigin;
+    return j;
   }), n.d(e, "A", function () {
-    return weatherApiBase;
+    return k;
   }), n.d(e, "f", function () {
-    return gmailUrl;
+    return A;
   }), n.d(e, "b", function () {
-    return baiduSuggestUrl;
+    return C;
   }), n.d(e, "g", function () {
-    return googleUrl;
+    return I;
   }), n.d(e, "G", function () {
-    return hasAbpExtension;
+    return D;
   }), n.d(e, "F", function () {
-    return formatLocale;
+    return R;
   }), n.d(e, "C", function () {
-    return environment;
+    return L;
   }), n.d(e, "D", function () {
     return B;
   }), n.d(e, "E", function () {
@@ -175,77 +175,77 @@
   });
   var r;
   n(19), n(64);
-  const isNoWindow = "object" != typeof window,
+  const i = "object" != typeof window,
     o = !1,
-    isProduction = !0,
-    isWebBuild = !1,
+    s = !0,
+    a = !1,
     c = !1,
     u = !0,
     l = !1,
     h = !1,
     p = !1,
-    edition = "pro",
-    browserName = "chrome",
-    extensionVersion = "11.0.41",
-    buildId = "1783058950124",
+    d = "pro",
+    f = "chrome",
+    g = "0.0.1",
+    y = "1783058950124",
     m = u || l || h || c || p,
     b = (u || l || h || p) && !c,
-    isMac = navigator.platform.indexOf("Mac") >= 0,
+    v = navigator.platform.indexOf("Mac") >= 0,
     w = !1,
-    tutorialCdnHost = isProduction ? "" : "",
-    iconCdnBase = "http://127.0.0.1:17841/cdn/icon/assets",
-    apiBaseV2 = isProduction ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
-    apiBase = isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    privacyUrl = "about:blank",
-    legacyApiBase = "http://127.0.0.1:17841/inf",
-    siteOrigin = isWebBuild ? location.origin : isProduction ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
-    weatherApiBase = "http://127.0.0.1:17841/weather",
-    gmailUrl = "https://mail.google.com",
-    baiduSuggestUrl = "https://suggestion.baidu.com",
-    googleUrl = "https://google.com",
-    supportedLocales = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
-    hasAbpExtension = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
-  function formatLocale(text = "", separator = "_") {
-    const parts = text.split(separator);
-    return 2 === parts.length ? (parts[0] = parts[0].toLowerCase(), parts[1] = parts[1].toUpperCase(), parts.join(separator)) : text;
+    x = s ? "" : "",
+    _ = "http://127.0.0.1:17841/cdn/icon/assets",
+    O = s ? "http://127.0.0.1:17841/v2" : "http://127.0.0.1:17841/v2",
+    T = s ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
+    S = "about:blank",
+    E = "http://127.0.0.1:17841/inf",
+    j = a ? location.origin : s ? "http://127.0.0.1:17841" : "http://127.0.0.1:17841",
+    k = "http://127.0.0.1:17841/weather",
+    A = "https://mail.google.com",
+    C = "https://suggestion.baidu.com",
+    I = "https://google.com",
+    P = ["cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "es-419", "fi", "fr", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"],
+    D = !!(null === (r = globalThis.chrome) || void 0 === r ? void 0 : r.abp);
+  function R(t = "", e = "_") {
+    const n = t.split(e);
+    return 2 === n.length ? (n[0] = n[0].toLowerCase(), n[1] = n[1].toUpperCase(), n.join(e)) : t;
   }
-  function resolveLocale(locale) {
-    const normalizedLocale = formatLocale(locale.replace("_", "-"), "-");
-    return supportedLocales.includes(normalizedLocale) ? normalizedLocale : "zh" === locale || 0 === normalizedLocale.indexOf("zh-") ? "zh-CN" : "en-US";
+  function N(t) {
+    const e = R(t.replace("_", "-"), "-");
+    return P.includes(e) ? e : "zh" === t || 0 === e.indexOf("zh-") ? "zh-CN" : "en-US";
   }
-  const environment = {
+  const L = {
     get lang() {
-      return isWebBuild ? function () {
-        if (!isNoWindow) {
-          const storedLang = localStorage.getItem("langCode");
-          if (null !== localStorage.getItem("setLangCode") && null !== storedLang) return storedLang;
+      return a ? function () {
+        if (!i) {
+          const t = localStorage.getItem("langCode");
+          if (null !== localStorage.getItem("setLangCode") && null !== t) return t;
         }
-        return resolveLocale(navigator.language || "en-us");
-      }() : resolveLocale(chrome.i18n.getUILanguage());
+        return N(navigator.language || "en-us");
+      }() : N(chrome.i18n.getUILanguage());
     },
     get extVersion() {
-      return isWebBuild ? "web" : chrome.runtime.getManifest().version;
+      return a ? "web" : chrome.runtime.getManifest().version;
     },
     get extId() {
-      return isWebBuild ? "web" : chrome.runtime.id;
+      return a ? "web" : chrome.runtime.id;
     },
     get platform() {
-      return isWebBuild ? "web" : "chrome";
+      return a ? "web" : "chrome";
     },
     get supportCookie() {
       return !p && "safari" !== this.runtimePlatform;
     },
     get runtimePlatform() {
-      return hasAbpExtension ? "360" : detectBrowser().broswer;
+      return D ? "360" : M().broswer;
     },
     get platformVersion() {
-      return detectBrowser().version;
+      return M().version;
     },
     get isZh() {
-      return "zh-CN" === environment.lang;
+      return "zh-CN" === L.lang;
     },
     get isEn() {
-      return /^(en|en-GB|en-US)$/.test(environment.lang);
+      return /^(en|en-GB|en-US)$/.test(L.lang);
     },
     get isWindows() {
       return /windows|win32/i.test(navigator.userAgent);
@@ -254,32 +254,32 @@
       return -1 !== navigator.platform.toLowerCase().indexOf("mac");
     },
     get vendor() {
-      let vendorName = browserName;
-      return "web" === browserName && (vendorName = detectBrowser().broswer), vendorName.charAt(0).toUpperCase() + vendorName.slice(1);
+      let t = f;
+      return "web" === f && (t = M().broswer), t.charAt(0).toUpperCase() + t.slice(1);
     }
   };
-  function detectBrowser() {
-    const versions = {},
-      lowerUserAgent = navigator.userAgent.toLowerCase();
-    let match;
-    return (match = lowerUserAgent.match(/edg\/([\d.]+)/i)) ? versions.edge = match[1] : (match = lowerUserAgent.match(/rv:([\d.]+)\) like gecko/)) || (match = lowerUserAgent.match(/msie ([\d.]+)/)) ? versions.ie = match[1] : (match = lowerUserAgent.match(/firefox\/([\d.]+)/)) ? versions.firefox = match[1] : (match = lowerUserAgent.match(/chrome\/([\d.]+)/)) ? versions.chrome = match[1] : (match = lowerUserAgent.match(/opera.([\d.]+)/)) ? versions.opera = match[1] : (match = lowerUserAgent.match(/version\/([\d.]+).*safari/)) && (versions.safari = match[1]), versions.edge ? {
+  function M() {
+    const t = {},
+      e = navigator.userAgent.toLowerCase();
+    let n;
+    return (n = e.match(/edg\/([\d.]+)/i)) ? t.edge = n[1] : (n = e.match(/rv:([\d.]+)\) like gecko/)) || (n = e.match(/msie ([\d.]+)/)) ? t.ie = n[1] : (n = e.match(/firefox\/([\d.]+)/)) ? t.firefox = n[1] : (n = e.match(/chrome\/([\d.]+)/)) ? t.chrome = n[1] : (n = e.match(/opera.([\d.]+)/)) ? t.opera = n[1] : (n = e.match(/version\/([\d.]+).*safari/)) && (t.safari = n[1]), t.edge ? {
       broswer: "edge",
-      version: versions.edge
-    } : versions.ie ? {
+      version: t.edge
+    } : t.ie ? {
       broswer: "ie",
-      version: versions.ie
-    } : versions.firefox ? {
+      version: t.ie
+    } : t.firefox ? {
       broswer: "firefox",
-      version: versions.firefox
-    } : versions.chrome ? {
+      version: t.firefox
+    } : t.chrome ? {
       broswer: "chrome",
-      version: versions.chrome
-    } : versions.opera ? {
+      version: t.chrome
+    } : t.opera ? {
       broswer: "opera",
-      version: versions.opera
-    } : versions.safari ? {
+      version: t.opera
+    } : t.safari ? {
       broswer: "safari",
-      version: versions.safari
+      version: t.safari
     } : {
       broswer: "none",
       version: "0"
@@ -332,9 +332,9 @@
       const t = i.currentNode;
       for (t.previousSibling === h && (h = null), e.has(t) && (l.push(t), null === h && (h = t)), null !== h && u++; void 0 !== s && s.index === c;) s.index = null !== h ? -1 : s.index - u, o = a(r, o), s = r[o];
     }
-    l.forEach((t) => t.parentNode.removeChild(t));
+    l.forEach(t => t.parentNode.removeChild(t));
   }
-  const s = (t) => {
+  const s = t => {
       let e = 11 === t.nodeType ? 0 : 1;
       const n = document.createTreeWalker(t, 133, null, !1);
       for (; n.nextNode();) e++;
@@ -367,7 +367,7 @@
   const p = (t, e) => `${t}--${e}`;
   let d = !0;
   void 0 === window.ShadyCSS ? d = !1 : void 0 === window.ShadyCSS.prepareTemplateDom && (console.warn("Incompatible ShadyCSS version detected. Please update to at least @webcomponents/webcomponentsjs@2.0.2 and @webcomponents/shadycss@1.3.1."), d = !1);
-  const f = (t) => (e) => {
+  const f = t => e => {
       const n = p(e.type, t);
       let r = u.a.get(n);
       void 0 === r && (r = {
@@ -398,17 +398,17 @@
         const e = i[t];
         e.parentNode.removeChild(e), l.textContent += e.textContent;
       }
-      ((t) => {
-        g.forEach((e) => {
+      (t => {
+        g.forEach(e => {
           const n = u.a.get(p(e, t));
-          void 0 !== n && n.keyString.forEach((t) => {
+          void 0 !== n && n.keyString.forEach(t => {
             const {
                 element: {
                   content: e
                 }
               } = t,
               n = new Set();
-            Array.from(e.querySelectorAll("style")).forEach((t) => {
+            Array.from(e.querySelectorAll("style")).forEach(t => {
               n.add(t);
             }), o(t, n);
           });
@@ -550,7 +550,7 @@
       return (r && r.toAttribute || w.toAttribute)(t, n);
     }
     initialize() {
-      this._updateState = 0, this._updatePromise = new v.a((t) => this._enableUpdatingResolver = t), this._changedProperties = new Map(), this._saveInstanceProperties(), this.requestUpdateInternal();
+      this._updateState = 0, this._updatePromise = new v.a(t => this._enableUpdatingResolver = t), this._changedProperties = new Map(), this._saveInstanceProperties(), this.requestUpdateInternal();
     }
     _saveInstanceProperties() {
       this.constructor._classProperties.forEach((t, e) => {
@@ -663,7 +663,7 @@
    * subject to an additional IP rights grant found at
    * http://polymer.github.io/PATENTS.txt
    */
-  const T = (t) => (e) => "function" == typeof e ? ((t, e) => (window.customElements.define(t, e), e))(t, e) : ((t, e) => {
+  const T = t => e => "function" == typeof e ? ((t, e) => (window.customElements.define(t, e), e))(t, e) : ((t, e) => {
       const {
         kind: n,
         elements: r
@@ -792,7 +792,7 @@
     }
   }
   const B = (t, ...e) => {
-    const n = e.reduce((e, n, r) => e + ((t) => {
+    const n = e.reduce((e, n, r) => e + (t => {
       if (t instanceof M) return t.cssText;
       if ("number" == typeof t) return t;
       throw new Error(`Value passed to 'css' function must be a 'css' function result: ${t}. Use 'unsafeCSS' to pass non-literal values, but\n            take care to ensure page security.`);
@@ -825,9 +825,9 @@
         const e = (t, n) => t.reduceRight((t, n) => Array.isArray(n) ? e(n, t) : (t.add(n), t), n),
           n = e(t, new Set()),
           r = [];
-        n.forEach((t) => r.unshift(t)), this._styles = r;
+        n.forEach(t => r.unshift(t)), this._styles = r;
       } else this._styles = void 0 === t ? [] : [t];
-      this._styles = this._styles.map((t) => {
+      this._styles = this._styles.map(t => {
         if (t instanceof CSSStyleSheet && !N) {
           const e = Array.prototype.slice.call(t.cssRules).reduce((t, e) => t + e.cssText, "");
           return new M(String(e), L);
@@ -843,7 +843,7 @@
     }
     adoptStyles() {
       const t = this.constructor._styles;
-      0 !== t.length && (void 0 === window.ShadyCSS || window.ShadyCSS.nativeShadow ? N ? this.renderRoot.adoptedStyleSheets = t.map((t) => t instanceof CSSStyleSheet ? t : t.styleSheet) : this._needsShimAdoptedStyleSheets = !0 : window.ShadyCSS.ScopingShim.prepareAdoptedCssText(t.map((t) => t.cssText), this.localName));
+      0 !== t.length && (void 0 === window.ShadyCSS || window.ShadyCSS.nativeShadow ? N ? this.renderRoot.adoptedStyleSheets = t.map(t => t instanceof CSSStyleSheet ? t : t.styleSheet) : this._needsShimAdoptedStyleSheets = !0 : window.ShadyCSS.ScopingShim.prepareAdoptedCssText(t.map(t => t.cssText), this.localName));
     }
     connectedCallback() {
       super.connectedCallback(), this.hasUpdated && void 0 !== window.ShadyCSS && window.ShadyCSS.styleElement(this);
@@ -853,7 +853,7 @@
       super.update(t), e !== U && this.constructor.render(e, this.renderRoot, {
         scopeName: this.localName,
         eventContext: this
-      }), this._needsShimAdoptedStyleSheets && (this._needsShimAdoptedStyleSheets = !1, this.constructor._styles.forEach((t) => {
+      }), this._needsShimAdoptedStyleSheets && (this._needsShimAdoptedStyleSheets = !1, this.constructor._styles.forEach(t => {
         const e = document.createElement("style");
         e.textContent = t.cssText, this.renderRoot.appendChild(e);
       }));
@@ -3088,7 +3088,7 @@
           const {
             refreshToken: e
           } = t;
-          if (!e) return t.setOutdated(), h = !1, void p.forEach((t) => {
+          if (!e) return t.setOutdated(), h = !1, void p.forEach(t => {
             t.reject(new Error("no refreshtoken"));
           });
           const {
@@ -3106,17 +3106,17 @@
               token: e,
               refreshToken: n
             } = i.data;
-            t.setToken(i.data), t.setRefreshToken(n), h = !1, p.forEach((t) => {
+            t.setToken(i.data), t.setRefreshToken(n), h = !1, p.forEach(t => {
               t.resolve(e);
             });
           } else {
             if (200 !== r || 3010 !== i.code && 3012 !== i.code) throw new Error(null == i ? void 0 : i.message);
-            t.setOutdated(), h = !1, p.forEach((t) => {
+            t.setOutdated(), h = !1, p.forEach(t => {
               t.reject(i.message);
             });
           }
         } catch (t) {
-          h = !1, p.forEach((e) => {
+          h = !1, p.forEach(e => {
             e.reject(t);
           });
         }
@@ -3124,21 +3124,21 @@
     });
   var f = n(24);
   const g = ["params", "data", "_auth"],
-    y = async (t) => {
+    y = async t => {
       const {
           slave: e
         } = await n.e(9).then(n.bind(null, 161)),
         r = ((t, e = {}) => {
-          const n = Object.keys(e).map((t) => `${t}=${encodeURIComponent(e[t])}`);
+          const n = Object.keys(e).map(t => `${t}=${encodeURIComponent(e[t])}`);
           return n.length ? t.includes("?") ? t + n.join("&") : t + "?" + n.join("&") : t;
         })(t.url, t.params),
         {
           request: i,
           option: o
-        } = ((t) => {
+        } = (t => {
           const e = {},
             n = {};
-          return t.data && !e.body && (e.body = JSON.stringify(t.data)), Object.keys(t).forEach((r) => {
+          return t.data && !e.body && (e.body = JSON.stringify(t.data)), Object.keys(t).forEach(r => {
             g.includes(r) || (r.startsWith("_") ? n[r] = t[r] : e[r] = t[r]);
           }), {
             request: e,
@@ -3155,23 +3155,23 @@
     b = s.a.create({
       timeout: 6e4
     });
-  b.interceptors.response.use(null, (t) => (t.message = i18n("network_error"), i.a.reject(t)));
+  b.interceptors.response.use(null, t => (t.message = i18n("network_error"), i.a.reject(t)));
   const v = Object.create(null),
-    w = (t) => {
+    w = t => {
       v[t] && v[t]();
     },
-    x = async (t) => {
+    x = async t => {
       if (t._single) {
-        const e = ((t) => {
+        const e = (t => {
           let e;
           return e = !0 === t._single ? t.method + "-" + t.url.split("?")[0] : t._single, e;
         })(t);
-        v[e] && v[e](), t.cancelToken = new m((t) => {
+        v[e] && v[e](), t.cancelToken = new m(t => {
           v[e] = t;
         });
       }
       var e;
-      t._delay && (await (e = t._delay, new i.a((t) => {
+      t._delay && (await (e = t._delay, new i.a(t => {
         setTimeout(t, e);
       })));
       const r = {};
@@ -3210,13 +3210,13 @@
       }
       return s;
     };
-  ["get", "delete"].forEach((t) => {
+  ["get", "delete"].forEach(t => {
     x[t] = (e, n, r = {}) => x(Object.assign({
       url: e,
       params: n,
       method: t
     }, r));
-  }), ["post", "patch", "put"].forEach((t) => {
+  }), ["post", "patch", "put"].forEach(t => {
     x[t] = (e, n, r = {}) => x(Object.assign({
       url: e,
       data: n,
@@ -3709,7 +3709,7 @@
     static async deleteAllForLogout() {
       const t = Array.from(this.instanceKeyMapper.values());
       let e;
-      return (await o.a.all(t.map(async (t) => await t.deleteForLogout()))).some((t) => !!t.error && (e = t.error, !0)) ? {
+      return (await o.a.all(t.map(async t => await t.deleteForLogout()))).some(t => !!t.error && (e = t.error, !0)) ? {
         error: e
       } : {
         data: !0
@@ -3741,7 +3741,7 @@
           }
           if ("storage.local" === e) {
             return {
-              data: await new o.a((e, n) => chrome.storage.local.get(t, (r) => {
+              data: await new o.a((e, n) => chrome.storage.local.get(t, r => {
                 const i = chrome.runtime.lastError;
                 i && n(i), e(null == r ? void 0 : r[t]);
               }))
@@ -3790,7 +3790,7 @@
       };
       if (e && "object" == typeof e) {
         const n = {};
-        return t.forEach((t) => {
+        return t.forEach(t => {
           n[t] = e[t];
         }), await this.create(n);
       }
@@ -3852,7 +3852,7 @@
     }(r.storeSite, s.i ? "localstorage" : "idb"),
     b = new class extends d {
       constructor() {
-        super(...arguments), this.userStore = null, this.sendTabsSync = (t) => {
+        super(...arguments), this.userStore = null, this.sendTabsSync = t => {
           console.warn("SyncStorageManager ~ sync: need inject sendTabsSync", t);
         };
       }
@@ -4147,7 +4147,7 @@
         };
       }
     },
-    p = async (t) => {
+    p = async t => {
       try {
         return {
           data: (await l.a.get(u.A + "/forecast", {
@@ -4163,7 +4163,7 @@
         };
       }
     },
-    d = async (t) => {
+    d = async t => {
       try {
         return {
           data: await l.a.get(u.A + "/city/list", {
@@ -4185,8 +4185,8 @@
     y = n.n(g),
     m = n(306),
     b = n.n(m);
-  const v = async (t) => u.C.isZh ? u.h || u.s ? _(t) : T(t) : u.h || u.s ? O(t) : S(t),
-    w = async (t) => {
+  const v = async t => u.C.isZh ? u.h || u.s ? _(t) : T(t) : u.h || u.s ? O(t) : S(t),
+    w = async t => {
       let e = u.q ? 6e5 : 6e4;
       t || (e = 0);
       try {
@@ -4202,7 +4202,7 @@
           version: t || "" + Date.now()
         });
         if (0 === n.code) {
-          const t = n.data.map((t) => {
+          const t = n.data.map(t => {
             const e = {};
             return e.name = t.name, e.uuid = t.seId, e.logo = t.logo, e.desc = t.desc, e.types = t.types, e.hide = t.hide, e.searchParams = t.searchParams, e;
           });
@@ -4225,7 +4225,7 @@
       }
     },
     x = f.a.getLastReqValue(l.a.jsonp),
-    _ = async (t) => {
+    _ = async t => {
       var e;
       try {
         const n = await x(u.b + "/su?ie=utf-8&p=3", {
@@ -4235,7 +4235,7 @@
           callbackParamName: "cb"
         });
         return {
-          data: (null === (e = null == n ? void 0 : n.s) || void 0 === e ? void 0 : e.map((t) => ({
+          data: (null === (e = null == n ? void 0 : n.s) || void 0 === e ? void 0 : e.map(t => ({
             text: t
           }))) || []
         };
@@ -4245,7 +4245,7 @@
         };
       }
     },
-    O = async (t) => {
+    O = async t => {
       var e;
       try {
         const n = await x(u.g + "/complete/search?client=chrome", {
@@ -4255,7 +4255,7 @@
           callbackParamName: "jsonp"
         });
         return {
-          data: (null == n ? void 0 : n.length) && (null === (e = n[1]) || void 0 === e ? void 0 : e.length) ? n[1].map((t) => ({
+          data: (null == n ? void 0 : n.length) && (null === (e = n[1]) || void 0 === e ? void 0 : e.length) ? n[1].map(t => ({
             text: t
           })) : []
         };
@@ -4265,7 +4265,7 @@
         };
       }
     },
-    T = async (t) => {
+    T = async t => {
       try {
         const e = await l.a.get(u.b + "/su?p=3&ie=UTF-8&cb=", {
             wd: t
@@ -4276,7 +4276,7 @@
           n = /s:(\[[\w\W]*\])/.exec(e),
           r = JSON.parse(n[1]);
         return {
-          data: r.map((t) => ({
+          data: r.map(t => ({
             text: t
           }))
         };
@@ -4286,7 +4286,7 @@
         };
       }
     },
-    S = async (t) => {
+    S = async t => {
       try {
         const e = await l.a.get(u.g + "/complete/search?client=chrome", {
           q: t
@@ -4328,7 +4328,7 @@
           _single: !0,
           _delay: 200
         });
-        if (i.success) return i.icons.forEach((t) => {
+        if (i.success) return i.icons.forEach(t => {
           if ("infinity" === t.source) switch ("infinity://wallpaper" === t.url && (t.name = "wallpaper_library"), t.url) {
             case "infinity://wallpaper":
             case "infinity://weather":
@@ -4353,7 +4353,7 @@
         };
       }
     },
-    I = async (t) => {
+    I = async t => {
       try {
         const e = await l.a.get(u.y + "/icon/title", {
           url: t
@@ -4375,11 +4375,11 @@
       }
     },
     P = /<title[^>]*>\s*(.*)\s*<\/title>/,
-    D = (t) => window.__INFINITY__.hasAllUrlPermission ? new k.a(async (e) => {
+    D = t => window.__INFINITY__.hasAllUrlPermission ? new k.a(async e => {
       let n = 0;
-      I(t).then((t) => {
+      I(t).then(t => {
         n += 1, t.error && 2 !== n || e(t);
-      }), (async (t) => {
+      }), (async t => {
         try {
           const e = await l.a.get(t, {}, {
               _single: "getUrlInfoFromFE",
@@ -4409,10 +4409,10 @@
             error: t
           };
         }
-      })(t).then((t) => {
+      })(t).then(t => {
         n += 1, t.error && 2 !== n || e(t);
       });
-    }) : new k.a(async (e) => {
+    }) : new k.a(async e => {
       e(await I(t));
     }),
     R = (t, e) => {
@@ -4421,12 +4421,12 @@
         r = [];
       return t.forEach((t, e) => {
         n.set(t, e);
-      }), e.forEach((t) => {
+      }), e.forEach(t => {
         const e = n.get(t);
         r[e] = t;
-      }), r.filter((t) => !!t);
+      }), r.filter(t => !!t);
     },
-    N = (t) => new k.a((e) => {
+    N = t => new k.a(e => {
       const n = () => {
           const e = R(t, o),
             n = R(t, s),
@@ -4438,7 +4438,7 @@
       const o = [],
         s = [],
         a = [];
-      t.forEach((t) => {
+      t.forEach(t => {
         const c = new Image();
         c.onload = function () {
           i += 1;
@@ -4457,7 +4457,7 @@
       }, 3e3);
     }),
     L = /\.(ico|png|jpg|jpeg|svg|webp)$/,
-    M = async (t) => {
+    M = async t => {
       var e;
       try {
         if (t.startsWith("infinity://")) return {
@@ -4515,7 +4515,7 @@
         };
       }
     },
-    B = async (t) => {
+    B = async t => {
       try {
         const {
             host: e
@@ -4526,7 +4526,7 @@
         return 0 !== n.code ? {
           error: n
         } : {
-          data: n.data.map((t) => t.url)
+          data: n.data.map(t => t.url)
         };
       } catch (t) {
         return {
@@ -4534,7 +4534,7 @@
         };
       }
     },
-    U = async (t) => {
+    U = async t => {
       try {
         const {
           host: e
@@ -4552,7 +4552,7 @@
         return 0 !== n.code ? {
           error: n
         } : {
-          data: n.data.map((t) => t.src)
+          data: n.data.map(t => t.src)
         };
       } catch (t) {
         return {
@@ -4747,7 +4747,7 @@
       return t;
     }
   }
-  const tt = async (t) => {
+  const tt = async t => {
       try {
         return await l.a.post(u.y + "/user/login_uid", t, {
           timeout: 1e4
@@ -4756,7 +4756,7 @@
         return t;
       }
     },
-    et = async (t) => {
+    et = async t => {
       try {
         return await l.a.post(u.y + "/user/v1_basic_login", t, {
           timeout: 1e4
@@ -5061,24 +5061,24 @@
         };
       }
     },
-    wt = async (t) => {},
-    xt = (t) => {
+    wt = async t => {},
+    xt = t => {
       const e = JSON.stringify(t),
         n = new TextEncoder().encode(e);
       return new Blob([n], {
         type: "application/json;charset=utf-8"
       });
     },
-    _t = (t) => {
+    _t = t => {
       const e = {};
-      return t.forEach((t) => {
+      return t.forEach(t => {
         const {
           platform: n
         } = t;
         e[n] ? e[n].push(t) : e[n] = [t];
       }), e;
     },
-    Ot = (t) => {
+    Ot = t => {
       const {
         _id: e,
         _platform: n = "pc"
@@ -5122,7 +5122,7 @@
         };
         const i = r.data;
         let o = {};
-        const s = await k.a.all(i.map((e) => l.a.get(e.url + "&timestampid=" + ("latest" === t ? Date.now() : t), {}, {
+        const s = await k.a.all(i.map(e => l.a.get(e.url + "&timestampid=" + ("latest" === t ? Date.now() : t), {}, {
           timeout: 18e4
         })));
         return i.forEach((t, n) => {
@@ -5150,7 +5150,7 @@
           error: r
         };
         const i = r.data;
-        await k.a.all(i.map((e) => {
+        await k.a.all(i.map(e => {
           const {
               url: n,
               key: r,
@@ -5184,7 +5184,7 @@
         };
       }
     },
-    jt = async (t) => {
+    jt = async t => {
       try {
         const e = await l.a.get(u.y + "/sync/token", {
           type: "manual",
@@ -5226,7 +5226,7 @@
         };
       }
     },
-    kt = (t) => "pro" === t ? async function () {
+    kt = t => "pro" === t ? async function () {
       try {
         const {
             data: {
@@ -6617,8 +6617,8 @@
     a = n(85),
     c = n(379),
     u = n(214);
-  const l = (t) => {
-      t && (o.s ? window.open(t, "_self") : window.chrome.tabs.getCurrent((e) => window.chrome.tabs.update(e.id, {
+  const l = t => {
+      t && (o.s ? window.open(t, "_self") : window.chrome.tabs.getCurrent(e => window.chrome.tabs.update(e.id, {
         url: t
       }, () => {
         chrome.runtime.lastError && (t.startsWith("http") ? window.open(t, "_self") : window.chrome.tabs.create({
@@ -6716,12 +6716,12 @@
       getTimestamp: async function () {
         return Date.now();
       },
-      parseJwt: (t) => {
+      parseJwt: t => {
         const e = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
-          n = decodeURIComponent(atob(e).split("").map((t) => "%" + ("00" + t.charCodeAt(0).toString(16)).slice(-2)).join(""));
+          n = decodeURIComponent(atob(e).split("").map(t => "%" + ("00" + t.charCodeAt(0).toString(16)).slice(-2)).join(""));
         return JSON.parse(n);
       },
-      compress: (t, e = 10, n) => new i.a((r) => {
+      compress: (t, e = 10, n) => new i.a(r => {
         const i = new Image(),
           o = document.createElement("canvas"),
           s = o.getContext("2d");
@@ -6734,7 +6734,7 @@
           result: e || [],
           isLocalEffective: !1
         };
-        const i = e.filter((t) => !!t),
+        const i = e.filter(t => !!t),
           o = Object.create(null);
         e.forEach((t, e) => {
           if (t[n]) {
@@ -6743,14 +6743,14 @@
           }
         });
         let s = !1;
-        return t.filter((t) => 0 !== t[r]).forEach((t) => {
+        return t.filter(t => 0 !== t[r]).forEach(t => {
           const e = t[n],
             a = o[e];
           if (void 0 !== a) {
             (i[a][r] || 0) < (t[r] || 0) && (i[a] = t, s = !0);
           } else s = !0, i.push(t);
         }), {
-          result: i.filter((t) => !!t),
+          result: i.filter(t => !!t),
           isLocalEffective: s
         };
       },
@@ -6774,12 +6774,12 @@
         };
       },
       setStyle: function (t, e = document.body) {
-        Object.keys(t).forEach((n) => {
+        Object.keys(t).forEach(n => {
           e.style.setProperty(n, t[n]);
         });
       },
-      isInputType: (t) => !!t && (!("INPUT" !== t.tagName || t.getAttribute("type") && "text" !== t.getAttribute("type") && "search" !== t.getAttribute("type")) || "TEXTAREA" === t.tagName || !!t.getAttribute("contenteditable") || void 0),
-      convertBase64ToBlob: (t) => {
+      isInputType: t => !!t && (!("INPUT" !== t.tagName || t.getAttribute("type") && "text" !== t.getAttribute("type") && "search" !== t.getAttribute("type")) || "TEXTAREA" === t.tagName || !!t.getAttribute("contenteditable") || void 0),
+      convertBase64ToBlob: t => {
         const e = t.split(",");
         let n = "",
           r = "";
@@ -6806,13 +6806,13 @@
       },
       async getSimilarColor(t) {
         const e = window.URL.createObjectURL(t),
-          n = await new i.a((t) => {
+          n = await new i.a(t => {
             const n = new Image();
             n.onload = () => t(n), n.src = e;
           }),
           r = new ColorThief().getColor(n),
           o = window.__INFINITY__.color_list,
-          s = o.map((t) => h.hexColorDelta(r, t)),
+          s = o.map(t => h.hexColorDelta(r, t)),
           a = Math.max.apply(null, s),
           c = o[s.indexOf(a)];
         return window.URL.revokeObjectURL(e), c;
@@ -6821,14 +6821,14 @@
         const t = s.IS_ZH ? "zh" : "en";
         return o.n ? `/privacy/${t}/privacy.html` : `${o.u}/${t}/privacy.html`;
       },
-      sleep: (t = 0) => new i.a((e) => {
+      sleep: (t = 0) => new i.a(e => {
         setTimeout(() => {
           e(null);
         }, t);
       }),
       checkImage() {
         let t;
-        return [(e) => new i.a((n, r) => {
+        return [e => new i.a((n, r) => {
           t = new Image(), t.onload = n, t.onerror = r, t.src = e;
         }), () => {
           t && (t.src = "");
@@ -6845,14 +6845,14 @@
         }
         return !0;
       },
-      chooseFile: (t, e) => (t = t || "image/jpg,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg", e = e || "readAsDataURL", new i.a((n) => {
+      chooseFile: (t, e) => (t = t || "image/jpg,image/jpeg,image/png,image/gif,image/bmp,image/webp,image/svg", e = e || "readAsDataURL", new i.a(n => {
         try {
-          document.querySelectorAll(".choose-file").forEach((t) => {
+          document.querySelectorAll(".choose-file").forEach(t => {
             document.body.removeChild(t);
           });
         } catch (t) {}
         const r = document.createElement("input");
-        r.setAttribute("type", "file"), r.setAttribute("class", "choose-file"), r.setAttribute("accept", t), r.style.opacity = "0", r.style.width = "0", r.style.height = "0", r.value = "", r.addEventListener("change", (t) => {
+        r.setAttribute("type", "file"), r.setAttribute("class", "choose-file"), r.setAttribute("accept", t), r.style.opacity = "0", r.style.width = "0", r.style.height = "0", r.value = "", r.addEventListener("change", t => {
           const i = t.target.files[0],
             o = new FileReader();
           o[e](i), o.onload = function (t) {
@@ -6885,8 +6885,8 @@
       stopShowMenu(t) {
         if (!h.isInputType(t.target)) return t.stopPropagation(), t.preventDefault(), document.querySelector("i-menu").toHide(), !1;
       },
-      ctrlKeyStatus: (t) => o.o ? t.metaKey : t.ctrlKey,
-      getFavIconSrc: (t) => d(t) ? t : function (t) {
+      ctrlKeyStatus: t => o.o ? t.metaKey : t.ctrlKey,
+      getFavIconSrc: t => d(t) ? t : function (t) {
         try {
           return new c.a(t).host;
         } catch (e) {
@@ -6905,7 +6905,7 @@
           const s = n.randomId("req");
           e.push(s);
           const a = await t(r, i, o),
-            c = e.findIndex((t) => t === s),
+            c = e.findIndex(t => t === s),
             u = e.length;
           return e.splice(0, c + 1), c === u - 1 ? a : null;
         };
@@ -7182,7 +7182,7 @@
           } = t;
           if ("ext_send" === e) {
             const e = t;
-            return this.execSendTypeCb(e).catch((t) => {
+            return this.execSendTypeCb(e).catch(t => {
               if (console.warn("onMessage", e, t), e.needResponse && e.responseId) {
                 const n = {
                   type: "ext_response",
@@ -7200,7 +7200,7 @@
               n(null);
             }), !0;
           }
-          if ("ext_response" === e) return this.execResponseTypeCb(t).catch((e) => {
+          if ("ext_response" === e) return this.execResponseTypeCb(t).catch(e => {
             console.warn("onMessage", t, e);
           }).finally(() => {
             n(null);
@@ -7215,7 +7215,7 @@
         i = setTimeout(() => {
           this.responseListeners.delete(r), n(new Error("response timeout"));
         }, t.responseTimeout || this.responseTimeout);
-      return this.responseListeners.set(r, (t) => {
+      return this.responseListeners.set(r, t => {
         const {
           responseData: o,
           responseSuccess: s
@@ -8228,7 +8228,7 @@
       const n = t.length - e.length;
       return n >= 0 && t.slice(n) === e;
     },
-    u = (t) => -1 !== t.index,
+    u = t => -1 !== t.index,
     l = () => document.createComment(""),
     h = /([ \x09\x0a\x0c\x0d])([^\0-\x1F\x7F-\x9F "'>=/]+)([ \x09\x0a\x0c\x0d]*=[ \x09\x0a\x0c\x0d]*(?:[^ \x09\x0a\x0c\x0d"'`<>=]*|"[^"]*|'[^']*))$/;
 }, function (t, e) {
@@ -8394,7 +8394,7 @@
   const s = {};
   const a = new class {
     constructor() {
-      this.request = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex((t) => "favicon" === t), 1), new i.a((n, r) => {
+      this.request = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex(t => "favicon" === t), 1), new i.a((n, r) => {
         if (o.s) return void r();
         let i = "";
         if (o.n) {
@@ -8404,14 +8404,14 @@
         chrome.permissions.request({
           permissions: t,
           origins: e
-        }, (t) => {
+        }, t => {
           o.n && s[i] && delete s[i], chrome.runtime.lastError ? r(chrome.runtime.lastError) : t ? n(!0) : r(new Error("REJECT"));
         });
-      })), this.has = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex((t) => "favicon" === t), 1), new i.a((n) => {
+      })), this.has = (t, e) => ((o.n || o.h) && t.includes("favicon") && (t = Array.from(new Set(t))).length > 1 && t.splice(t.findIndex(t => "favicon" === t), 1), new i.a(n => {
         o.s ? n(!1) : chrome.permissions.contains({
           permissions: t,
           origins: e
-        }, (t) => {
+        }, t => {
           n(t);
         });
       }));
@@ -8511,8 +8511,8 @@
    * subject to an additional IP rights grant found at
    * http://polymer.github.io/PATENTS.txt
    */
-  const u = (t) => null === t || !("object" == typeof t || "function" == typeof t),
-    l = (t) => Array.isArray(t) || !(!t || !t[Symbol.iterator]);
+  const u = t => null === t || !("object" == typeof t || "function" == typeof t),
+    l = t => Array.isArray(t) || !(!t || !t[Symbol.iterator]);
   class h {
     constructor(t, e, n) {
       this.dirty = !0, this.element = t, this.name = e, this.strings = n, this.parts = [];
@@ -8665,7 +8665,7 @@
   })();
   class b {
     constructor(t, e, n) {
-      this.value = void 0, this.__pendingValue = void 0, this.element = t, this.eventName = e, this.eventContext = n, this.__boundHandleEvent = (t) => this.handleEvent(t);
+      this.value = void 0, this.__pendingValue = void 0, this.element = t, this.eventName = e, this.eventContext = n, this.__boundHandleEvent = t => this.handleEvent(t);
     }
     setValue(t) {
       this.__pendingValue = t;
@@ -8686,7 +8686,7 @@
       "function" == typeof this.value ? this.value.call(this.eventContext || this.element, t) : this.value.handleEvent(t);
     }
   }
-  const v = (t) => t && (m ? {
+  const v = t => t && (m ? {
     capture: t.capture,
     passive: t.passive,
     once: t.once
@@ -10769,24 +10769,24 @@
             } = await n.e(10).then(n.bind(null, 603)),
             e = await t();
           if (!e) return;
-          e.addEventListener("message", (t) => {
+          e.addEventListener("message", t => {
             const {
               type: e,
               payload: n = {}
             } = t.data;
             "master:bordcast-message" === e && this.messageScheduler.execTask(n.type, n.payload);
-          }), await e.active, await e.controlling, this.channel = e, this.initResolve.forEach((t) => {
+          }), await e.active, await e.controlling, this.channel = e, this.initResolve.forEach(t => {
             t();
           }), this.channel.postTask = this.channel.messageSW;
         } catch (t) {
-          console.log("slave初始化错误：", t), this.initReject.forEach((t) => {
+          console.log("slave初始化错误：", t), this.initReject.forEach(t => {
             t();
           });
         }
       }, this.initBackground = () => {
         this.channel = {
-          postTask: (t) => new i.a((e, n) => {
-            chrome.runtime.sendMessage(t, (t) => {
+          postTask: t => new i.a((e, n) => {
+            chrome.runtime.sendMessage(t, t => {
               chrome.runtime.lastError && n(chrome.runtime.lastError), e(t);
             });
           })
@@ -10795,7 +10795,7 @@
           payload: e,
           ignoreId: n
         }) => {
-          "master:bordcast-message" === t ? chrome.tabs.getCurrent((t) => {
+          "master:bordcast-message" === t ? chrome.tabs.getCurrent(t => {
             t && n !== t.id && this.messageScheduler.execTask(e.type, e.payload);
           }) : "slave:bordcast-message" === t && this.messageScheduler.execTask(e.data.type, e.data.payload);
         });
@@ -10997,7 +10997,7 @@
         };
       }
     },
-    h = async (t) => {
+    h = async t => {
       const {
         source: e
       } = t;
@@ -11009,7 +11009,7 @@
           {
             data: n
           } = e;
-        return n.forEach((t) => {
+        return n.forEach(t => {
           const {
             content: e,
             url: n,
@@ -11037,7 +11037,7 @@
       const {
         data: n
       } = e;
-      return n.list.forEach((t) => {
+      return n.list.forEach(t => {
         const {
           content: e,
           url: n,
@@ -11085,7 +11085,7 @@
         };
       }
     },
-    g = async (t) => {
+    g = async t => {
       try {
         const e = await i.a.post(r.y + "/add_custom_color", Object.assign(Object.assign({}, t), {
           newVer: !0
@@ -11100,7 +11100,7 @@
         };
       }
     },
-    y = async (t) => {
+    y = async t => {
       try {
         const e = await i.a.post(r.y + "/set_custom_color_items", t, {
           _auth: !0
@@ -11126,7 +11126,7 @@
         };
       }
     },
-    b = async (t) => {
+    b = async t => {
       try {
         const e = await i.a.post(r.y + "/remove_custom_color", {
           id: t,
@@ -11142,7 +11142,7 @@
         };
       }
     },
-    v = async (t) => {
+    v = async t => {
       try {
         const e = await i.a.post(r.y + "/upload_wallpaper", t, {
           headers: {
@@ -11159,7 +11159,7 @@
         };
       }
     },
-    w = async (t) => {
+    w = async t => {
       try {
         const e = await i.a.get(r.y + "/get_wallpapers_by_id", {
           id: t
@@ -11168,7 +11168,7 @@
         const {
           data: n
         } = e;
-        return n.forEach((t) => {
+        return n.forEach(t => {
           const {
             content: e,
             url: n,
@@ -11206,7 +11206,7 @@
     _ = async () => await i.a.get(r.y + "/get_user_wallpaper_library", null, {
       _auth: !0
     }),
-    O = async (t) => {
+    O = async t => {
       try {
         return await i.a.get(r.y + "/has_wallpaper_library", {
           libraryId: t
@@ -11242,11 +11242,11 @@
         };
       }
     },
-    E = async (t) => {
+    E = async t => {
       const e = await i.a.get(r.y + "/get_user_wallpaper_library_items", {
         libraryId: t
       });
-      e.data.map((t) => {
+      e.data.map(t => {
         const {
           content: e,
           url: n,
@@ -11262,7 +11262,7 @@
         count: n.length
       }, e.data;
     },
-    j = async (t) => {
+    j = async t => {
       try {
         const e = await i.a.get(r.y + "/get_user_wallpaper_library_items_by_id", {
             libraryItemsId: t
@@ -11295,7 +11295,7 @@
         };
       }
     },
-    A = async (t) => {
+    A = async t => {
       try {
         return await i.a.post(r.y + "/remove_wallpaper_library", {
           libraryId: t
@@ -11356,7 +11356,7 @@
         } = D(a.rawUrl);
       return a.thumbnail = c, a.url = u, a.rawUrl = l, s;
     },
-    D = (t) => ({
+    D = t => ({
       rawUrl: t,
       url: `${t}?imageView2/2/w/${c.normalWidth}/${c.format}interlace/1`,
       content: `${t}?imageView2/2/w/${c.smallWidth}/${c.format}interlace/1`
@@ -11376,7 +11376,7 @@
   var r = n(215),
     i = n.n(r),
     o = (n(7), n(34));
-  const s = async (t) => {
+  const s = async t => {
       try {
         const e = "AUDIO_PLAYBACK";
         await h("off_screen/index.html", e), o.b.sendToRuntime({
@@ -11391,7 +11391,7 @@
         console.error(t);
       }
     },
-    a = async (t) => {
+    a = async t => {
       try {
         const e = "LOCAL_STORAGE";
         await h("off_screen/index.html", e);
@@ -11408,7 +11408,7 @@
         console.error(t);
       }
     },
-    c = async (t) => {
+    c = async t => {
       try {
         const e = "LOCAL_STORAGE";
         await h("off_screen/index.html", e), await o.b.sendToRuntime({
@@ -11456,7 +11456,7 @@
         {
           var n;
           const t = await i()(n = self.clients).call(n);
-          return await t.some((t) => t.url.includes(chrome.runtime.id));
+          return await t.some(t => t.url.includes(chrome.runtime.id));
         }
       }(t)) return;
       l ? await l : (l = chrome.offscreen.createDocument({
@@ -13052,11 +13052,11 @@
    * http://polymer.github.io/PATENTS.txt
    */
   const r = new WeakMap(),
-    i = (t) => (...e) => {
+    i = t => (...e) => {
       const n = t(...e);
       return r.set(n, !0), n;
     },
-    o = (t) => "function" == typeof t && r.has(t);
+    o = t => "function" == typeof t && r.has(t);
 }, function (t, e, n) {
   "use strict";
 
@@ -14186,10 +14186,10 @@
   function o(t) {
     return fetch(function (t) {
       return r.f + "/mail/feed/atom?zx=" + encodeURIComponent(t);
-    }(t)).then((t) => {
+    }(t)).then(t => {
       if (!t.ok) throw new Error("response not ok");
       return t.text();
-    }).then(async (t) => {
+    }).then(async t => {
       const e = (await i.parseStringPromise(t)).feed;
       let n = e.title[0];
       if (n) try {
@@ -14199,7 +14199,7 @@
         o = e.entry || [],
         s = [];
       let a = -1;
-      return o.forEach((t) => {
+      return o.forEach(t => {
         const e = {
           id: t.id[0],
           issued: t.issued[0],
@@ -14216,7 +14216,7 @@
         lastIssuedTime: a,
         emails: s
       };
-    }).catch((t) => {
+    }).catch(t => {
       throw t;
     });
   }
@@ -14274,7 +14274,7 @@
    * http://polymer.github.io/PATENTS.txt
    */
   const o = window.trustedTypes && trustedTypes.createPolicy("lit-html", {
-      createHTML: (t) => t
+      createHTML: t => t
     }),
     s = ` ${i.f} `;
   class a {
@@ -14320,7 +14320,7 @@
   n(19);
   var r = n(255),
     i = n(0);
-  const o = (t, e = null) => `<svg\n      class="icon-svg"\n      preserveAspectRatio="xMinYMin meet"\n      viewBox="0,0,90,90"\n      style="${i.r ? "will-change:transform;" : ""}background-color:${t.bgColor || "transparent"};${null === e ? "border-radius: var(--svg-radius);" : `border-radius: ${e};`} display: block;width: 100%;height: 100%;"\n    >\n      <foreignObject width="100%" height="100%">\n          <div\n            style="width:90px;height:90px;display:flex;flex-direction: column;align-items: center;justify-content: center;"\n          >\n            ${t.bgText.split("\n").map((e) => `<p\n                style="line-height:1.1;margin:0;font-size:${t.bgFont}px;color:#ffffff;text-align:center;white-space: nowrap;min-height:4px;flex-shrink: 0;"\n              >\n              ${Object(r.a)(e)}\n              </p>`).join("")}\n        </div>\n      </foreignObject>\n    </svg> `;
+  const o = (t, e = null) => `<svg\n      class="icon-svg"\n      preserveAspectRatio="xMinYMin meet"\n      viewBox="0,0,90,90"\n      style="${i.r ? "will-change:transform;" : ""}background-color:${t.bgColor || "transparent"};${null === e ? "border-radius: var(--svg-radius);" : `border-radius: ${e};`} display: block;width: 100%;height: 100%;"\n    >\n      <foreignObject width="100%" height="100%">\n          <div\n            style="width:90px;height:90px;display:flex;flex-direction: column;align-items: center;justify-content: center;"\n          >\n            ${t.bgText.split("\n").map(e => `<p\n                style="line-height:1.1;margin:0;font-size:${t.bgFont}px;color:#ffffff;text-align:center;white-space: nowrap;min-height:4px;flex-shrink: 0;"\n              >\n              ${Object(r.a)(e)}\n              </p>`).join("")}\n        </div>\n      </foreignObject>\n    </svg> `;
 },, function (t, e, n) {
   "use strict";
 
@@ -15417,7 +15417,7 @@
     a = new Set();
   class c {
     constructor() {
-      this.firstSync = !1, this.syncTabTime = 0, this._lockRollback = !1, this.isRollbackFromStorage = !1, this.backupFileKey = "", this.backupValueKeys = [], this.rollbackFromStorage = () => null, this.stopToStorageReaction = () => {}, this.stopAutoBackupReaction = () => {}, this.convertBackupEquals = (t) => t;
+      this.firstSync = !1, this.syncTabTime = 0, this._lockRollback = !1, this.isRollbackFromStorage = !1, this.backupFileKey = "", this.backupValueKeys = [], this.rollbackFromStorage = () => null, this.stopToStorageReaction = () => {}, this.stopAutoBackupReaction = () => {}, this.convertBackupEquals = t => t;
     }
     async initSyncStore(t, e, n = {}, o = 20) {
       const a = t.key;
@@ -15425,7 +15425,7 @@
       s[a] = this, 0 !== e.length && (this.rollbackFromStorage = async () => {
         let i = !1;
         const s = Object.create(null);
-        Object.keys(n).forEach((t) => {
+        Object.keys(n).forEach(t => {
           e.includes(t) && (s[t] = n[t]);
         });
         try {
@@ -15435,9 +15435,9 @@
           } = await t.read();
           if (r) throw r;
           const o = n ? Object.keys(n) : [];
-          n && o.forEach((t) => {
+          n && o.forEach(t => {
             e.includes(t) && (s[t] = n[t]);
-          }), this.firstSync || n && !e.some((t) => !o.includes(t)) || (i = !0);
+          }), this.firstSync || n && !e.some(t => !o.includes(t)) || (i = !0);
         } catch (t) {
           console.error("storageSync", t);
         }
@@ -15446,10 +15446,10 @@
           this.firstSync || (this.firstSync = !0);
         }), this.restartAutoBackupReaction(), this.stopToStorageReaction = Object(r.h)(() => {
           const t = {};
-          return e.forEach((e) => {
+          return e.forEach(e => {
             t[e] = Object(r.j)(this[e]);
           }), t;
-        }, (e) => {
+        }, e => {
           this.isRollbackFromStorage = !1, t.create(e).then(() => {
             Object(r.i)(() => {
               this.syncTabTime = Date.now();
@@ -15460,7 +15460,7 @@
           delay: o,
           fireImmediately: i
         });
-      }, await this.rollbackFromStorage(), Object(r.h)(() => this.syncTabTime, (t) => {
+      }, await this.rollbackFromStorage(), Object(r.h)(() => this.syncTabTime, t => {
         t && i.slave.sendMessage("tabs-sync", a);
       }, {
         delay: 60
@@ -15469,10 +15469,10 @@
     restartAutoBackupReaction(t = !1) {
       this.stopAutoBackupReaction(), this.stopAutoBackupReaction = Object(r.h)(() => {
         const t = {};
-        return this.backupValueKeys.forEach((e) => {
+        return this.backupValueKeys.forEach(e => {
           t[e] = Object(r.j)(this[e]);
         }), t;
-      }, (t) => {
+      }, t => {
         (async (t, e) => {
           try {
             const {
@@ -15499,13 +15499,13 @@
     }
     async getBackupData() {
       const t = {};
-      return this.backupValueKeys.forEach((e) => {
+      return this.backupValueKeys.forEach(e => {
         t[e] = Object(r.j)(this[e]);
       }), t;
     }
   }
   o([r.g], c.prototype, "firstSync", void 0), o([r.g], c.prototype, "syncTabTime", void 0), o([r.b], c.prototype, "initSyncStore", null);
-  const u = (t) => {
+  const u = t => {
     const e = s[t];
     (null == e ? void 0 : e._lockRollback) || e.rollbackFromStorage();
   };
@@ -15569,14 +15569,14 @@
           t = !1;
         }
         return t;
-      }, this.sendPageView = async (t) => {
+      }, this.sendPageView = async t => {
         if (!(await this.getPermission())) return;
         const e = this.ga.getPageviewUrl(t);
         i.b.sendLog(e);
       }, this.sendEvent = async (t, e = !1) => {
-        (await this.getPermission()) && Object.keys(t).forEach((n) => {
+        (await this.getPermission()) && Object.keys(t).forEach(n => {
           const r = t[n];
-          if ("object" == typeof r) Object.keys(r).forEach((t) => {
+          if ("object" == typeof r) Object.keys(r).forEach(t => {
             const o = r[t],
               s = this.ga.getEventUrl({
                 category: n,
@@ -15613,7 +15613,7 @@
   n.d(e, "a", function () {
     return r;
   });
-  const r = (t) => {
+  const r = t => {
       const e = i(t),
         n = o(t, e);
       return {
@@ -15631,7 +15631,7 @@
         iconsMargin: n.iconsMargin
       };
     },
-    i = (t) => {
+    i = t => {
       const {
         searchScale: e,
         innerHeight: n,
@@ -16095,9 +16095,9 @@
   }(r || (r = {}));
   const i = new class {
     constructor() {
-      this.postIframeMessage = (t) => {
+      this.postIframeMessage = t => {
         this.$chatai && this.$chatai.contentWindow.postMessage(t, "*");
-      }, this.updateIframe = (t) => {
+      }, this.updateIframe = t => {
         this.$chatai = t;
       };
     }
@@ -18068,12 +18068,12 @@
     commit() {
       if (this.changed) {
         let t = "";
-        this.classes.forEach((e) => t += e + " "), this.element.setAttribute("class", t);
+        this.classes.forEach(e => t += e + " "), this.element.setAttribute("class", t);
       }
     }
   }
   const o = new WeakMap(),
-    s = Object(r.e)((t) => (e) => {
+    s = Object(r.e)(t => e => {
       if (!(e instanceof r.a) || e instanceof r.c || "class" !== e.committer.name || e.committer.parts.length > 1) throw new Error("The `classMap` directive must be used in the `class` attribute and must be the only part in the attribute.");
       const {
           committer: n
@@ -18084,7 +18084,7 @@
       let a = o.get(e);
       void 0 === a && (s.setAttribute("class", n.strings.join(" ")), o.set(e, a = new Set()));
       const c = s.classList || new i(s);
-      a.forEach((e) => {
+      a.forEach(e => {
         e in t || (c.remove(e), a.delete(e));
       });
       for (const e in t) {
@@ -18129,10 +18129,10 @@
       this.currenetState = t;
     }
     get needNotificationPermission() {
-      return this.todoList.some((t) => !!t.dueDate);
+      return this.todoList.some(t => !!t.dueDate);
     }
     diffRemote(t) {
-      const e = (t) => {
+      const e = t => {
           if (null == t ? void 0 : t.updatetime) {
             const e = {
               updatetime: void 0
@@ -18155,12 +18155,12 @@
       }
     }
     edit(t) {
-      this.todoList = this.todoList.map((e) => e.todoId === t ? Object.assign(Object.assign({}, e), {
+      this.todoList = this.todoList.map(e => e.todoId === t ? Object.assign(Object.assign({}, e), {
         edit: !e.edit
       }) : e);
     }
     get hasDoneTodo() {
-      return this.todoList.filter((t) => t.done).length;
+      return this.todoList.filter(t => t.done).length;
     }
     async addTodo(t) {
       if (!t.trim().length) return;
@@ -18176,15 +18176,15 @@
       });
     }
     removeTodo() {
-      this.todoList = this.todoList.filter((t) => !t.done);
+      this.todoList = this.todoList.filter(t => !t.done);
     }
     deleteTodo(t) {
-      this.todoList = this.todoList.filter((e) => e.todoId !== t);
+      this.todoList = this.todoList.filter(e => e.todoId !== t);
     }
     async toggleTodo(t) {
       const e = await a.a.getTimestamp();
       Object(r.i)(() => {
-        this.todoList = this.todoList.map((n) => n.todoId === t ? Object.assign(Object.assign({}, n), {
+        this.todoList = this.todoList.map(n => n.todoId === t ? Object.assign(Object.assign({}, n), {
           done: !n.done,
           updatetime: e
         }) : Object.assign({}, n));
@@ -18193,14 +18193,14 @@
     async updateTodo(t, e) {
       const n = await a.a.getTimestamp();
       Object(r.i)(() => {
-        this.todoList = this.todoList.map((r) => r.todoId === t ? Object.assign(Object.assign(Object.assign({}, r), e), {
+        this.todoList = this.todoList.map(r => r.todoId === t ? Object.assign(Object.assign(Object.assign({}, r), e), {
           updatetime: n,
           edit: !1
         }) : Object.assign({}, r));
       });
     }
     removeTime(t) {
-      this.todoList = this.todoList.map((e) => e.todoId === t ? Object.assign(Object.assign({}, e), {
+      this.todoList = this.todoList.map(e => e.todoId === t ? Object.assign(Object.assign({}, e), {
         dueDate: "",
         dueTime: "",
         dueTimestamp: null
@@ -18211,7 +18211,7 @@
   const d = new p();
   d.initSyncStore(c.k, ["todoList", "listLength"], {}), d.initAutoBackup("todo", ["todoList"]), Object(r.c)(() => {
     if (d.firstSync) {
-      const t = d.todoList.filter((t) => !t.done).length;
+      const t = d.todoList.filter(t => !t.done).length;
       Object(r.i)(() => {
         d.listLength = t;
       }), localStorage.setItem("todo-length", t + "");
@@ -18220,7 +18220,7 @@
   let f = !1;
   Object(r.c)(() => {
     if (d.firstSync) {
-      const t = d.todoList.filter((t) => !t.done && t.dueTimestamp > Date.now()).map((t) => Object(r.j)(t));
+      const t = d.todoList.filter(t => !t.done && t.dueTimestamp > Date.now()).map(t => Object(r.j)(t));
       if (!f) return void (f = !0);
       u.slave.postTask("slave:change-todo", t);
     }
@@ -18240,8 +18240,8 @@
       }
     }
     t && (Object(r.i)(() => {
-      const t = e.filter((t) => t.done),
-        n = e.filter((t) => !t.done);
+      const t = e.filter(t => t.done),
+        n = e.filter(t => !t.done);
       d.todoList = [...n, ...t];
     }), t = !1);
   }, {
@@ -18443,7 +18443,7 @@
       t.hideTimer && (clearTimeout(t.hideTimer), t.hideTimer = null);
     }
     static _messageMisc(t, e, n) {
-      this.setText(t), document.body.appendChild(this), window.customElements.whenDefined("i-bubble").then(() => (this.offsetWidth, this.setPopup(!0), new i.a((t) => requestAnimationFrame(t)))).then(() => {
+      this.setText(t), document.body.appendChild(this), window.customElements.whenDefined("i-bubble").then(() => (this.offsetWidth, this.setPopup(!0), new i.a(t => requestAnimationFrame(t)))).then(() => {
         n && n(this);
       }), e > 0 && m._setTimerToHide(this, e);
     }
@@ -18524,7 +18524,7 @@
         a = document.createElement("i-bubble");
       return a.setType(o), r && a.setBtnValue(r), s && a.setShowButton(s), this._messageMisc.call(a, t, n, () => {
         if (a.showButton) {
-          a.shadowRoot.querySelector(".i-bubble .i-bubble-button").onclick = (t) => {
+          a.shadowRoot.querySelector(".i-bubble .i-bubble-button").onclick = t => {
             i && i(t), this._timeToHideHandler(a);
           };
         }
@@ -18580,13 +18580,13 @@
   });
   class r {
     constructor() {
-      this._caches = {}, this._setCaches = (t) => (...e) => {
+      this._caches = {}, this._setCaches = t => (...e) => {
         this._caches[t] = e;
       };
     }
   }
   const i = [],
-    o = (t) => new Proxy(t, {
+    o = t => new Proxy(t, {
       set: (t, e, n) => null === n ? (t[e] = n, !0) : "function" == typeof t[e] ? (console.warn("失败：重复注册"), !0) : (t[e] = n, i.includes(e) && delete t._caches[e], t._caches.hasOwnProperty(e) && (t[e](...t._caches[e]), delete t._caches[e]), !0),
       get: (t, e) => "function" == typeof t[e] ? t[e] : t._setCaches(e)
     });
@@ -18684,7 +18684,7 @@
     s = n(85);
   async function a() {
     if (o.s || o.r) {
-      if ("granted" !== (await new i.a((t) => {
+      if ("granted" !== (await new i.a(t => {
         !function () {
           try {
             Notification.requestPermission().then();
@@ -19358,7 +19358,7 @@ i-input {
           const e = await a.a.getUrlIcon(t.split("?")[0]);
           e.data && e.data.length > 0 && (n.push(...e.data), n.length = 2);
         }
-        this.cloudImgs = n.map((t) => ({
+        this.cloudImgs = n.map(t => ({
           url: t
         }));
       }
@@ -19394,7 +19394,7 @@ i-input {
       this.checkPermission(), t.has("value") && (this.value.name && this.getAutoBgText(), this.value.target && this.getUrlIcon());
     }
     updated(t) {
-      const e = (e) => {
+      const e = e => {
         const n = t.get("value");
         return !n || ("target" === e ? n[e].split("?")[0] !== this.value[e].split("?")[0] : n[e] !== this.value[e]);
       };
@@ -19436,7 +19436,7 @@ i-input {
                   .canDelete="${!0}"
                   .modalBorderRadius="${this.modalBorderRadius}"
                   .active=${"image" === this.value.bgType && "local" === this.imgType}
-                  @on-change="${(t) => {
+                  @on-change="${t => {
         this.localImagePreViewUrl = t.detail.preViewImgUrl, this.localImagePreViewUrl && this.chooseLocalImg();
       }}"
                 ></i-imgicon>
@@ -19451,7 +19451,7 @@ i-input {
               <i-textarea
                 .value="${this.value.bgText}"
                 .placeholder="${i18n("show_name")}"
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           bgText: t.detail.value
         }), this.isAutoBgText = !1;
@@ -19463,7 +19463,7 @@ i-input {
             <div class="slider" style="margin-top: -2px;" slot="input">
               <infinito-slider
                 style="--bg-color: #f5f8fa;"
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           bgFont: t.detail.value
         });
@@ -19481,7 +19481,7 @@ i-input {
                 .value="${this.value.bgColor || this.colors[0]}"
                 .colors="${this.colors}"
                 .offsetRight="${this.offsetRight}"
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           bgColor: t.detail.value
         });
@@ -19853,7 +19853,7 @@ i-input {
             .value="${t.target || ""}"
             .placeholder="${Object(b.i18n)("website_address")}"
             .readOnly="${this.readonlyTarget}"
-            @input=${(t) => {
+            @input=${t => {
         this._changeTarget(t);
       }}
           />
@@ -19869,7 +19869,7 @@ i-input {
             class="name"
             .value="${t.name || ""}"
             .placeholder="${Object(b.i18n)("website_name")}"
-            @input=${(t) => {
+            @input=${t => {
         this.isAutoName = !1;
         const e = t.currentTarget.value;
         this.changeValue({
@@ -19888,7 +19888,7 @@ i-input {
             type="text"
             class="name"
             .placeholder="${Object(b.i18n)("placeholder_name")}"
-            @input=${(t) => {
+            @input=${t => {
         const e = t.currentTarget.value;
         this.isAutoName = !1, this.changeValue({
           name: e
@@ -19909,7 +19909,7 @@ i-input {
           <textarea
             class="target global-scrollbar"
             rows="1"
-            @input="${(t) => this._changeTarget(t, !0)}"
+            @input="${t => this._changeTarget(t, !0)}"
             autocomplete="off"
             .value="${t.target || ""}"
             .placeholder="${Object(b.i18n)("website_address")}"
@@ -19919,7 +19919,7 @@ i-input {
     _renderImgs(t, e) {
       return r.e`<i-edit-img
       class="item"
-      @on-change="${(t) => this.changeValue(t.detail.value)}"
+      @on-change="${t => this.changeValue(t.detail.value)}"
       .value=${t}
       .offsetRight=${e}
       .iconType="${this.iconType}"
@@ -20475,7 +20475,7 @@ i-input {
         maxWidth: 600,
         maxHeight: 600
       };
-      this.needBackground && (t.fillColor = this.rgba || "transparent"), this.cropper.getCroppedCanvas(t).toBlob((t) => {
+      this.needBackground && (t.fillColor = this.rgba || "transparent"), this.cropper.getCroppedCanvas(t).toBlob(t => {
         const e = new CustomEvent("on-change", {
           detail: {
             data: t,
@@ -20615,11 +20615,11 @@ i-input {
         bindStatus: !1,
         abondon: !0,
         nick_name: ""
-      }], this.userProfilePromise = i.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = (t) => {
+      }], this.userProfilePromise = i.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = t => {
         const e = Math.floor(window.screenY + 200),
           n = Math.floor(window.screenX + window.innerWidth / 3);
         return window.open(t, "_blank", `top=${e},left=${n},height=600,width=770,menubar=no,toolbar=yes,location=yes,status=no,resizable=no`);
-      }, this.binding = !1, this.bindListener = (t) => {
+      }, this.binding = !1, this.bindListener = t => {
         let e;
         const n = () => {
           e = setTimeout(() => {
@@ -20629,7 +20629,7 @@ i-input {
           }, 500);
         };
         n();
-        const r = async (t) => {
+        const r = async t => {
           try {
             if (!t.data || !t.data.key || "bind" !== t.data.key) return;
             clearTimeout(e), window.removeEventListener("message", r, !1);
@@ -20661,9 +20661,9 @@ i-input {
     }
     get thirdAccountList() {
       const t = {};
-      return this.userInfo.third_account && this.userInfo.third_account.forEach((e) => {
+      return this.userInfo.third_account && this.userInfo.third_account.forEach(e => {
         t[e.platform] = e;
-      }), this.thirdList.map((e) => t[e.type] ? Object.assign(Object.assign({}, e), {
+      }), this.thirdList.map(e => t[e.type] ? Object.assign(Object.assign({}, e), {
         bindStatus: !0,
         nick_name: t[e.type].nick_name
       }) : e);
@@ -20775,7 +20775,7 @@ i-input {
               from: "origin_login"
             }, "*");
           }, 300),
-          r = (t) => {
+          r = t => {
             if (!t.data || !t.data.key || "login" !== t.data.key) return;
             clearInterval(n), window.removeEventListener("message", r, !1);
             const {
@@ -20825,7 +20825,7 @@ i-input {
     unbindSuccess(t, e) {
       if ("email" === t) this.userInfo.email = null;else if ("phone" === t) this.userInfo.phone_number = null;else if ("third" === t) {
         const t = this.userInfo.third_account || [],
-          n = t.findIndex((t) => t.platform === e);
+          n = t.findIndex(t => t.platform === e);
         if (-1 === n) return;
         t.splice(n, 1), this.userInfo.third_account = t;
       }
@@ -20876,7 +20876,7 @@ i-input {
     }
     setUserData(t) {
       this.logining = !1, this.closeModal(), this.isLogin = t.isLogin, this.userInfo = t, this.isExpired = !1;
-      ["token", "refreshToken", "isLogin"].forEach((t) => delete this.userInfo[t]);
+      ["token", "refreshToken", "isLogin"].forEach(t => delete this.userInfo[t]);
     }
     async login3rdSuccess(t) {
       if (!t || !Object.keys(t).length) return void this.cancelLogin();
@@ -20916,7 +20916,7 @@ i-input {
       this.loading = !0, b.b.postIframeMessage({
         type: b.a.logout,
         logoutWithClear: this.clearAllData
-      }), await new i.a((t) => {
+      }), await new i.a(t => {
         setTimeout(() => {
           this.clearAllData ? this.clearAllStore().then(t) : t(null);
         }, 200);
@@ -20943,18 +20943,18 @@ i-input {
       await this._deleteIdb(t), d.slave.sendMessage("tabs-reload");
     }
     async _deleteIdb(t) {
-      const e = await new i.a((t) => h.a.keys((e, n) => t(n)));
-      await i.a.all(t.map((t) => new i.a((n) => {
+      const e = await new i.a(t => h.a.keys((e, n) => t(n)));
+      await i.a.all(t.map(t => new i.a(n => {
         const r = t.split("->");
         if (1 === r.length) return e.includes(t) ? void h.a.removeItem(t, n) : void n(null);
-        n(null), e.includes(r[0]) && h.a.getItem(r[0], (t) => {
+        n(null), e.includes(r[0]) && h.a.getItem(r[0], t => {
           r.reduce((t, e, n) => (n === r.length - 1 && Reflect.deleteProperty(t, e), t[e]), t), h.a.setItem(r[0], n);
         });
       })));
     }
     _clearLocalStorage(t) {
       const e = new Map();
-      t.filter(Boolean).forEach((t) => {
+      t.filter(Boolean).forEach(t => {
         const n = t.split("->");
         if (1 === n.length) return void e.set(t, localStorage.getItem(t));
         const r = JSON.parse(localStorage.getItem(n[0]));
@@ -20998,7 +20998,7 @@ i-input {
   const _ = new x();
   Object(o.c)(() => {
     _.firstSync && (_.isLogin ? (_.closeModal(), _.toggleReLogin(), _.userProfilePromise = _.getUserProfile()) : (_.closeProfileModal(), _.closeSecondProfileModal()));
-  }), _.initSyncStore(y.l, ["userInfo", "isLogin", "token", "refreshToken", "wpColorUpdate"]), y.j.injectUserStore(_), y.j.injectSendTabsSync((t) => {
+  }), _.initSyncStore(y.l, ["userInfo", "isLogin", "token", "refreshToken", "wpColorUpdate"]), y.j.injectUserStore(_), y.j.injectSendTabsSync(t => {
     d.slave.sendMessage("tabs-sync", t);
   });
 }, function (t, e, n) {
@@ -21234,19 +21234,19 @@ i-input {
         this.permission.todoNotice = 1, this.permission.gmailNotice = 1;
       });
       const t = [[], []];
-      this.needPermissionList.forEach((e) => {
+      this.needPermissionList.forEach(e => {
         const n = this.permissionMapper[e.key];
         t[0].push(...n[0]), n && t[1].push(...n[1]);
       });
       try {
         await s.a.request(t[0], t[1]), Object(r.i)(() => {
-          this.needPermissionList.forEach((t) => {
+          this.needPermissionList.forEach(t => {
             this.permission[t.key] = 1;
           });
         });
       } catch (t) {
         Object(r.i)(() => {
-          this.needPermissionList.forEach((t) => {
+          this.needPermissionList.forEach(t => {
             this.permission[t.key] = 0;
           });
         });
@@ -21359,7 +21359,7 @@ i-input {
       o.a.setStyle(n);
     }
   });
-  const m = (t) => {
+  const m = t => {
       const e = {
         "--search-height": t.searchHeight,
         "--search-width": t.searchWidth,
@@ -21461,7 +21461,7 @@ i-input {
         "side-tutorial": !1,
         wallpaper: !1,
         chatai: !1
-      }, this.pluginViews = [], this.focusRepair = !1, Object(r.h)(() => this.pluginViews.map((t) => t), ([t]) => {
+      }, this.pluginViews = [], this.focusRepair = !1, Object(r.h)(() => this.pluginViews.map(t => t), ([t]) => {
         a.opened(t);
       });
     }
@@ -21528,7 +21528,7 @@ i-input {
    * http://polymer.github.io/PATENTS.txt
    */
   const o = new WeakMap(),
-    s = Object(i.e)((t) => (e) => {
+    s = Object(i.e)(t => e => {
       if (!(e instanceof i.b)) throw new Error("unsafeHTML can only be used in text bindings");
       const n = o.get(e);
       if (void 0 !== n && Object(r.h)(t) && t === n.value && e.value === n.fragment) return;
@@ -23156,7 +23156,7 @@ i-input {
       super(...arguments), this.disabled = !1, this.scaleRatio = 1, this.loading = !1;
     }
     firstUpdated() {
-      this.addEventListener("mousedown", (t) => {
+      this.addEventListener("mousedown", t => {
         const {
             left: e,
             top: n,
@@ -23164,7 +23164,7 @@ i-input {
           } = this.getBoundingClientRect(),
           i = r / this.offsetWidth;
         this.style.setProperty("--x", (t.clientX - e) / i + "px"), this.style.setProperty("--y", (t.clientY - n) / i + "px");
-      }), this.addEventListener("click", (t) => {
+      }), this.addEventListener("click", t => {
         this.loading && t.stopPropagation();
       }, !0);
     }
@@ -23204,7 +23204,7 @@ i-input {
         n = !0, t.removeEventListener("transitionend", i);
       };
     t.addEventListener("transitionend", i), setTimeout(() => {
-      n || ((t) => {
+      n || (t => {
         t.dispatchEvent(new Event("transitionend"));
       })(t);
     }, r);
@@ -23469,12 +23469,12 @@ i-input {
     };
   let w = class extends r.a {
     constructor() {
-      super(...arguments), this.name = "", this.value = 0, this.min = 0, this.max = 10, this.step = 1, this.suffix = "", this.sliderX = 0, this.sliderWidth = 0, this._touchDown = !1, this._mouseMove = (t) => {
+      super(...arguments), this.name = "", this.value = 0, this.min = 0, this.max = 10, this.step = 1, this.suffix = "", this.sliderX = 0, this.sliderWidth = 0, this._touchDown = !1, this._mouseMove = t => {
         let {
           clientX: e
         } = t;
         window.TouchEvent && t instanceof TouchEvent && (e = t.touches[0].clientX), this.moveBall(e);
-      }, this._mouseUp = (t) => {
+      }, this._mouseUp = t => {
         this._touchDown = !1, t.target.removeEventListener("touchmove", this._mouseMove), t.target.removeEventListener("touchend", this._mouseUp), document.body.removeEventListener("mousemove", this._mouseMove), window.removeEventListener("mouseup", this._mouseUp), l(this, "on-end", {
           value: this.value
         });
@@ -23492,7 +23492,7 @@ i-input {
       }, 20);
     }
     firstUpdated() {
-      this.addEventListener("click", (t) => {
+      this.addEventListener("click", t => {
         const {
             clientX: e
           } = t,
@@ -23545,7 +23545,7 @@ i-input {
       <div class="i-slider">
         <div class="i-slider-picked" style="width:${Math.round(100 * t)}%">
           <div
-            @click="${(t) => t.stopPropagation()}"
+            @click="${t => t.stopPropagation()}"
             @mousedown="${this.pickBall}"
             @touchstart="${this.pickBall}"
             class="ball"
@@ -23553,7 +23553,7 @@ i-input {
         </div>
       </div>
       <div
-        @click="${(t) => {
+        @click="${t => {
         t.stopPropagation();
       }}"
         class="i-picker-tips"
@@ -23565,7 +23565,7 @@ i-input {
           .max=${this.max}
           .text="${this.translator ? r.e`${this.translator(this.value) + this.suffix}` : r.e`${this.value + this.suffix}`}"
           .value="${this.value}"
-          @on-change="${(t) => {
+          @on-change="${t => {
         this.value = t.detail.value;
       }}"
         ></infinito-inputnumber>
@@ -23955,7 +23955,7 @@ i-input {
       const e = t.target,
         n = t.detail.checked,
         r = e.value || "";
-      n ? this.selected = n && r || "" : e.checked = !0, this.radioNodes.forEach((t) => t.checked = t === e), l(this, "on-change", {
+      n ? this.selected = n && r || "" : e.checked = !0, this.radioNodes.forEach(t => t.checked = t === e), l(this, "on-change", {
         selected: this.selected
       });
     }
@@ -24513,7 +24513,7 @@ i-input {
     };
   class J extends r.a {
     constructor() {
-      super(...arguments), this.name = "", this.projected = [], this.updatePortalContent = (t) => {
+      super(...arguments), this.name = "", this.projected = [], this.updatePortalContent = t => {
         this.confirmDestination(t) && t.detail.content && (this.projected = t.detail.content);
       };
     }
@@ -24732,7 +24732,7 @@ i-input {
       this._closePicker(), window.removeEventListener("mousedown", this._preClosePicker), window.removeEventListener("mouseup", this._postClosePicker), super.disconnectedCallback();
     }
     resetActiveIndex() {
-      this.activeIndex = this.colors.findIndex((t) => t === this.value);
+      this.activeIndex = this.colors.findIndex(t => t === this.value);
     }
     _importColor() {
       const t = document.querySelector("#script-vue"),
@@ -24807,7 +24807,7 @@ i-input {
         </span>
       </section>
       <section
-        @click="${(t) => {
+        @click="${t => {
         t.stopPropagation();
       }}"
         class="color-picker ${this.side ? "side" : ""}"
@@ -24815,7 +24815,7 @@ i-input {
         style="margin-right:${this.offsetRight}px"
       >
         ${this.pickerStatus ? r.e` <color-picker
-              @mousedown=${(t) => {
+              @mousedown=${t => {
         t.stopPropagation(), this._close_picker_lock = !0;
       }}
               value="${this.value}"
@@ -24908,13 +24908,13 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) s = Reflect.decorate(t, e, n, r);else for (var a = t.length - 1; a >= 0; a--) (i = t[a]) && (s = (o < 3 ? i(s) : o > 3 ? i(e, n, s) : i(e, n)) || s);
       return o > 3 && s && Object.defineProperty(e, n, s), s;
     };
-  const s = async (t) => null;
+  const s = async t => null;
   let a = class extends r.a {
     constructor() {
-      super(...arguments), this.label = "", this.defaultValue = "", this.value = "", this.validateMsg = i18n("format_error"), this.placeholder = i18n("please_enter_text"), this.readonly = !1, this.validate = s, this.validateStatus = null, this.onChange = (t) => {
+      super(...arguments), this.label = "", this.defaultValue = "", this.value = "", this.validateMsg = i18n("format_error"), this.placeholder = i18n("please_enter_text"), this.readonly = !1, this.validate = s, this.validateStatus = null, this.onChange = t => {
         const e = t.currentTarget.value;
         !1 === this.validateStatus && this.validate(e) && (this.validateStatus = !0), this.value = e, this.emitChangeEvent(e);
-      }, this.emitChangeEvent = (t) => {
+      }, this.emitChangeEvent = t => {
         const e = new CustomEvent("on-change", {
           detail: {
             value: t
@@ -24942,7 +24942,7 @@ i-input {
             .placeholder="${this.placeholder}"
             .readOnly="${this.readonly}"
             @blur="${this.checkValidity}"
-            @input=${(t) => {
+            @input=${t => {
         this.onChange(t);
       }}
           />
@@ -25003,7 +25003,7 @@ i-input {
     };
   let a = class extends r.a {
     constructor() {
-      super(...arguments), this.textareaHeight = "auto", this.value = "", this.placeholder = "", this.emitChangeEvent = (t) => {
+      super(...arguments), this.textareaHeight = "auto", this.value = "", this.placeholder = "", this.emitChangeEvent = t => {
         const e = new CustomEvent("on-change", {
           detail: {
             value: t
@@ -25029,7 +25029,7 @@ i-input {
         rows="1"
         style="height:${this.textareaHeight}"
         autocomplete="off"
-        @input="${(t) => {
+        @input="${t => {
         const e = t.currentTarget.value;
         this.value = e, this.emitChangeEvent(e), this.setTextareaHeight(e);
       }}"
@@ -25078,7 +25078,7 @@ i-input {
     };
   let l = class extends o.a {
     constructor() {
-      super(...arguments), this.bgText = "", this.bgFont = 30, this.bgColor = "", this.iconType = "custom-icon", this.fontScale = 18 / 7, this.getImg = () => new i.a((t) => {
+      super(...arguments), this.bgText = "", this.bgFont = 30, this.bgColor = "", this.iconType = "custom-icon", this.fontScale = 18 / 7, this.getImg = () => new i.a(t => {
         t(null);
       });
     }
@@ -25224,7 +25224,7 @@ i-input {
       }, this.initCropper = () => {
         this.cropper = a.a.create({
           borderRadius: this.modalBorderRadius
-        }), this.cropper.addEventListener("on-change", async (t) => {
+        }), this.cropper.addEventListener("on-change", async t => {
           const {
             data: e,
             color: n,
@@ -25255,7 +25255,7 @@ i-input {
           url: n.url,
           bgColor: this.bgColor
         };
-      }, this._chooseImg = (t) => {
+      }, this._chooseImg = t => {
         const e = (t.target.files || t.dataTransfer.files)[0],
           n = new FileReader();
         n.readAsDataURL(e), t.currentTarget.value = null, n.onload = () => {
@@ -25263,7 +25263,7 @@ i-input {
         };
       }, this.reset = () => {
         this.preViewImgUrl && URL.revokeObjectURL(this.preViewImgUrl), this.preViewImgData = null, this.preViewImgUrl = "", this.bgColor = "", this.emitChangeEvent();
-      }, this._delImg = (t) => {
+      }, this._delImg = t => {
         t.stopPropagation(), this.preViewImgUrl && URL.revokeObjectURL(this.preViewImgUrl), this.preViewImgData = null, this.preViewImgUrl = "", this.emitChangeEvent();
       }, this._editImg = () => {
         this.cropper.init(this.preViewImgUrl, this.bgColor), this.cropper.show();
@@ -25911,12 +25911,12 @@ i-input {
   n.r(e);
   n(6), n(470), n(435), n(7);
   var r = n(1),
-    litMobxBase = n(225),
-    promiseModule = n(5),
-    promiseDefault = n.n(promiseModule),
+    i = n(225),
+    o = n(5),
+    s = n.n(o),
     a = n(2),
-    utils = n(24),
-    slaveModule = n(161),
+    c = n(24),
+    u = n(161),
     l = function (t, e, n, r) {
       var i,
         o = arguments.length,
@@ -25924,9 +25924,9 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) s = Reflect.decorate(t, e, n, r);else for (var a = t.length - 1; a >= 0; a--) (i = t[a]) && (s = (o < 3 ? i(s) : o > 3 ? i(e, n, s) : i(e, n)) || s);
       return o > 3 && s && Object.defineProperty(e, n, s), s;
     };
-  class AddIconService {
+  class h {
     getTabInfo() {
-      return new promiseDefault.a((t) => {
+      return new s.a(t => {
         chrome.tabs.query({
           currentWindow: !0,
           active: !0
@@ -25936,20 +25936,20 @@ i-input {
         });
       });
     }
-    async submit(iconData) {
-      const e = Object.assign(Object.assign({}, iconData), {
-        uuid: utils.a.randomId("site-"),
-        id: utils.a.randomId("siteId-"),
+    async submit(t) {
+      const e = Object.assign(Object.assign({}, t), {
+        uuid: c.a.randomId("site-"),
+        id: c.a.randomId("siteId-"),
         type: "web",
         updatetime: Date.now()
       });
-      slaveModule.slave.postTask("slave:add-icon", e);
+      u.slave.postTask("slave:add-icon", e);
     }
   }
-  l([a.b], AddIconService.prototype, "submit", null);
-  const addIconService = new AddIconService();
-  var editIcon = n(416),
-    analytics = n(311),
+  l([a.b], h.prototype, "submit", null);
+  const p = new h();
+  var d = n(416),
+    f = n(311),
     g = function (t, e, n, r) {
       var i,
         o = arguments.length,
@@ -25958,27 +25958,27 @@ i-input {
       return o > 3 && s && Object.defineProperty(e, n, s), s;
     };
   window.__INFINITY__ = window.__INFINITY__ || {};
-  let PopupAddIcon = class extends litMobxBase.a {
+  let y = class extends i.a {
     constructor() {
-      super(...arguments), this.initValue = Object.assign({}, editIcon.a.defaultValue), this.step = 0;
+      super(...arguments), this.initValue = Object.assign({}, d.a.defaultValue), this.step = 0;
     }
     firstUpdated() {
-      analytics.a.sendPageView({
+      f.a.sendPageView({
         page: "popup"
       }), document.body.addEventListener("on-close-cropper", () => this.zoomPopup(!1)), document.body.addEventListener("on-show-cropper", () => this.zoomPopup(!0)), this.init();
     }
     async init() {
-      const t = await addIconService.getTabInfo();
-      this.initValue = Object.assign(Object.assign({}, editIcon.a.defaultValue), t);
+      const t = await p.getTabInfo();
+      this.initValue = Object.assign(Object.assign({}, d.a.defaultValue), t);
     }
     createRenderRoot() {
       return this;
     }
     async _submit(t) {
       var e;
-      await addIconService.submit(t.detail.value), this.step = 1, analytics.a.sendEvent({
+      await p.submit(t.detail.value), this.step = 1, f.a.sendEvent({
         action: {
-          addPopupIcon: utils.a.getTargetLogDomain(null === (e = t.detail.value) || void 0 === e ? void 0 : e.target)
+          addPopupIcon: c.a.getTargetLogDomain(null === (e = t.detail.value) || void 0 === e ? void 0 : e.target)
         }
       }), setTimeout(() => {
         window.close();
@@ -25999,7 +25999,7 @@ i-input {
       ` : 1 === this.step ? r.e` <popup-add-success></popup-add-success> ` : void 0;
     }
   };
-  g([Object(r.f)()], PopupAddIcon.prototype, "initValue", void 0), g([Object(r.f)()], PopupAddIcon.prototype, "step", void 0), PopupAddIcon = g([Object(r.c)("popup-add-icon")], PopupAddIcon);
+  g([Object(r.f)()], y.prototype, "initValue", void 0), g([Object(r.f)()], y.prototype, "step", void 0), y = g([Object(r.c)("popup-add-icon")], y);
   var m = function (t, e, n, r) {
     var i,
       o = arguments.length,
@@ -26007,7 +26007,7 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) s = Reflect.decorate(t, e, n, r);else for (var a = t.length - 1; a >= 0; a--) (i = t[a]) && (s = (o < 3 ? i(s) : o > 3 ? i(e, n, s) : i(e, n)) || s);
     return o > 3 && s && Object.defineProperty(e, n, s), s;
   };
-  let PopupAddSuccess = class extends r.a {
+  let b = class extends r.a {
     render() {
       return r.e`
       <div class="add-success">
@@ -26017,7 +26017,7 @@ i-input {
     `;
     }
   };
-  PopupAddSuccess.styles = r.b`
+  b.styles = r.b`
     .add-success {
       height: 530px;
       background-color: #fff;
@@ -26038,5 +26038,5 @@ i-input {
       color: #999999;
       line-height: 24px;
     }
-  `, PopupAddSuccess = m([Object(r.c)("popup-add-success")], PopupAddSuccess);
+  `, b = m([Object(r.c)("popup-add-success")], b);
 }]);

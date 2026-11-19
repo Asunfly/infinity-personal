@@ -43,7 +43,7 @@ REBUILD = os.path.join(PROJECT, "rebuild")
 BACKEND_ASSETS = os.path.join(PROJECT, "backend", "assets")
 LEGACY_NORMALIZER = os.path.join(PROJECT, "scripts", "legacy-url-normalizer.js")
 
-VERSION = "11.0.43"
+VERSION = "0.0.1"
 BUILD_ID = "1787193695967"
 
 

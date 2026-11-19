@@ -2,7 +2,7 @@
   "use strict";
 
   i.r(e), i.d(e, "iMessage", function () {
-    return IMessage;
+    return d;
   }), i.d(e, "message", function () {
     return h;
   });
@@ -20,7 +20,7 @@
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IMessage = class extends n.a {
+  let d = class extends n.a {
     constructor() {
       super(...arguments), this.content = "", this.type = "error";
     }
@@ -40,7 +40,7 @@
       return "error" === this.type ? n.e`<img .src=${s.a} />` : "warn" === this.type ? n.e`<img .src=${c.a} />` : void 0;
     }
   };
-  IMessage.styles = n.b`
+  d.styles = n.b`
     :host {
       box-sizing: border-box;
       display: flex;
@@ -88,9 +88,9 @@
     }
   `, p([Object(n.g)({
     type: String
-  })], IMessage.prototype, "content", void 0), p([Object(n.g)({
+  })], d.prototype, "content", void 0), p([Object(n.g)({
     type: String
-  })], IMessage.prototype, "type", void 0), IMessage = p([Object(n.c)("i-message")], IMessage);
+  })], d.prototype, "type", void 0), d = p([Object(n.c)("i-message")], d);
   const h = {
     newInstance: function (t, e = 2, i, o) {
       let n;
@@ -118,14 +118,14 @@
   "use strict";
 
   i.r(e), i.d(e, "slave", function () {
-    return slave;
+    return s;
   });
   i(7);
   var o = i(5),
     n = i.n(o),
     r = i(315),
     a = i(50);
-  const slave = new class {
+  const s = new class {
     constructor() {
       if (this.channel = null, this.initResolve = [], this.initReject = [], this.messageScheduler = new r.a(), this.initChannel = () => {
         "serviceworker" === a.b ? this.initServiceworker() : "background" === a.b && this.initBackground();
@@ -138,24 +138,24 @@
             } = await i.e(10).then(i.bind(null, 603)),
             e = await t();
           if (!e) return;
-          e.addEventListener("message", (t) => {
+          e.addEventListener("message", t => {
             const {
               type: e,
               payload: i = {}
             } = t.data;
             "master:bordcast-message" === e && this.messageScheduler.execTask(i.type, i.payload);
-          }), await e.active, await e.controlling, this.channel = e, this.initResolve.forEach((t) => {
+          }), await e.active, await e.controlling, this.channel = e, this.initResolve.forEach(t => {
             t();
           }), this.channel.postTask = this.channel.messageSW;
         } catch (t) {
-          console.log("slave初始化错误：", t), this.initReject.forEach((t) => {
+          console.log("slave初始化错误：", t), this.initReject.forEach(t => {
             t();
           });
         }
       }, this.initBackground = () => {
         this.channel = {
-          postTask: (t) => new n.a((e, i) => {
-            chrome.runtime.sendMessage(t, (t) => {
+          postTask: t => new n.a((e, i) => {
+            chrome.runtime.sendMessage(t, t => {
               chrome.runtime.lastError && i(chrome.runtime.lastError), e(t);
             });
           })
@@ -164,7 +164,7 @@
           payload: e,
           ignoreId: i
         }) => {
-          "master:bordcast-message" === t ? chrome.tabs.getCurrent((t) => {
+          "master:bordcast-message" === t ? chrome.tabs.getCurrent(t => {
             t && i !== t.id && this.messageScheduler.execTask(e.type, e.payload);
           }) : "slave:bordcast-message" === t && this.messageScheduler.execTask(e.data.type, e.data.payload);
         });
@@ -212,9 +212,9 @@
   "use strict";
 
   i.d(e, "a", function () {
-    return LocalSync;
+    return l;
   }), i.d(e, "b", function () {
-    return syncTabsStore;
+    return c;
   });
   i(7);
   var o = i(2),
@@ -226,19 +226,19 @@
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  const syncStoresByKey = {},
-    usedBackupFileKeys = new Set();
-  class LocalSync {
+  const a = {},
+    s = new Set();
+  class l {
     constructor() {
-      this.firstSync = !1, this.syncTabTime = 0, this._lockRollback = !1, this.isRollbackFromStorage = !1, this.backupFileKey = "", this.backupValueKeys = [], this.rollbackFromStorage = () => null, this.stopToStorageReaction = () => {}, this.stopAutoBackupReaction = () => {}, this.convertBackupEquals = (t) => t;
+      this.firstSync = !1, this.syncTabTime = 0, this._lockRollback = !1, this.isRollbackFromStorage = !1, this.backupFileKey = "", this.backupValueKeys = [], this.rollbackFromStorage = () => null, this.stopToStorageReaction = () => {}, this.stopAutoBackupReaction = () => {}, this.convertBackupEquals = t => t;
     }
     async initSyncStore(t, e, i = {}, r = 20) {
       const s = t.key;
-      if (syncStoresByKey[s]) throw new Error("storage key 重复");
-      syncStoresByKey[s] = this, 0 !== e.length && (this.rollbackFromStorage = async () => {
+      if (a[s]) throw new Error("storage key 重复");
+      a[s] = this, 0 !== e.length && (this.rollbackFromStorage = async () => {
         let n = !1;
         const a = Object.create(null);
-        Object.keys(i).forEach((t) => {
+        Object.keys(i).forEach(t => {
           e.includes(t) && (a[t] = i[t]);
         });
         try {
@@ -248,9 +248,9 @@
           } = await t.read();
           if (o) throw o;
           const r = i ? Object.keys(i) : [];
-          i && r.forEach((t) => {
+          i && r.forEach(t => {
             e.includes(t) && (a[t] = i[t]);
-          }), this.firstSync || i && !e.some((t) => !r.includes(t)) || (n = !0);
+          }), this.firstSync || i && !e.some(t => !r.includes(t)) || (n = !0);
         } catch (t) {
           console.error("storageSync", t);
         }
@@ -259,10 +259,10 @@
           this.firstSync || (this.firstSync = !0);
         }), this.restartAutoBackupReaction(), this.stopToStorageReaction = Object(o.h)(() => {
           const t = {};
-          return e.forEach((e) => {
+          return e.forEach(e => {
             t[e] = Object(o.j)(this[e]);
           }), t;
-        }, (e) => {
+        }, e => {
           this.isRollbackFromStorage = !1, t.create(e).then(() => {
             Object(o.i)(() => {
               this.syncTabTime = Date.now();
@@ -273,7 +273,7 @@
           delay: r,
           fireImmediately: n
         });
-      }, await this.rollbackFromStorage(), Object(o.h)(() => this.syncTabTime, (t) => {
+      }, await this.rollbackFromStorage(), Object(o.h)(() => this.syncTabTime, t => {
         t && n.slave.sendMessage("tabs-sync", s);
       }, {
         delay: 60
@@ -282,10 +282,10 @@
     restartAutoBackupReaction(t = !1) {
       this.stopAutoBackupReaction(), this.stopAutoBackupReaction = Object(o.h)(() => {
         const t = {};
-        return this.backupValueKeys.forEach((e) => {
+        return this.backupValueKeys.forEach(e => {
           t[e] = Object(o.j)(this[e]);
         }), t;
-      }, (t) => {
+      }, t => {
         (async (t, e) => {
           try {
             const {
@@ -307,19 +307,19 @@
       });
     }
     initAutoBackup(t, e) {
-      if (usedBackupFileKeys.has(t)) throw new Error("file key 重复");
-      usedBackupFileKeys.add(t), 0 !== e.length && (this.backupFileKey = t, this.backupValueKeys = [...e]);
+      if (s.has(t)) throw new Error("file key 重复");
+      s.add(t), 0 !== e.length && (this.backupFileKey = t, this.backupValueKeys = [...e]);
     }
     async getBackupData() {
       const t = {};
-      return this.backupValueKeys.forEach((e) => {
+      return this.backupValueKeys.forEach(e => {
         t[e] = Object(o.j)(this[e]);
       }), t;
     }
   }
-  r([o.g], LocalSync.prototype, "firstSync", void 0), r([o.g], LocalSync.prototype, "syncTabTime", void 0), r([o.b], LocalSync.prototype, "initSyncStore", null);
-  const syncTabsStore = (t) => {
-    const e = syncStoresByKey[t];
+  r([o.g], l.prototype, "firstSync", void 0), r([o.g], l.prototype, "syncTabTime", void 0), r([o.b], l.prototype, "initSyncStore", null);
+  const c = t => {
+    const e = a[t];
     (null == e ? void 0 : e._lockRollback) || e.rollbackFromStorage();
   };
 }, function (t, e, i) {
@@ -364,12 +364,12 @@
   "use strict";
 
   i.d(e, "a", function () {
-    return analytics;
+    return r;
   });
   i(7);
   var o = i(0),
     n = i(22);
-  const analytics = new class {
+  const r = new class {
     constructor() {
       this.ga = null, this.localKey = "analytics-status-time", this.gap = 432e5, this.getPermission = async () => {
         let t = !1;
@@ -382,14 +382,14 @@
           t = !1;
         }
         return t;
-      }, this.sendPageView = async (t) => {
+      }, this.sendPageView = async t => {
         if (!(await this.getPermission())) return;
         const e = this.ga.getPageviewUrl(t);
         n.b.sendLog(e);
       }, this.sendEvent = async (t, e = !1) => {
-        (await this.getPermission()) && Object.keys(t).forEach((i) => {
+        (await this.getPermission()) && Object.keys(t).forEach(i => {
           const o = t[i];
-          if ("object" == typeof o) Object.keys(o).forEach((t) => {
+          if ("object" == typeof o) Object.keys(o).forEach(t => {
             const r = o[t],
               a = this.ga.getEventUrl({
                 category: i,
@@ -419,9 +419,9 @@
   "use strict";
 
   i.d(e, "a", function () {
-    return TaskEventBus;
+    return o;
   });
-  class TaskEventBus {
+  class o {
     constructor() {
       this._events = new Map();
     }
@@ -450,9 +450,9 @@
   }(o || (o = {}));
   const n = new class {
     constructor() {
-      this.postIframeMessage = (t) => {
+      this.postIframeMessage = t => {
         this.$chatai && this.$chatai.contentWindow.postMessage(t, "*");
-      }, this.updateIframe = (t) => {
+      }, this.updateIframe = t => {
         this.$chatai = t;
       };
     }
@@ -461,7 +461,7 @@
   "use strict";
 
   i.d(e, "a", function () {
-    return todoStore;
+    return u;
   });
   i(7);
   var o = i(2),
@@ -485,7 +485,7 @@
     updatetime: 0,
     done: !1
   }];
-  class TodoStore extends a.a {
+  class h extends a.a {
     constructor() {
       super(...arguments), this.todoList = d, this.currenetState = "done", this.listLength = localStorage.getItem("todo-length") || 0;
     }
@@ -493,10 +493,10 @@
       this.currenetState = t;
     }
     get needNotificationPermission() {
-      return this.todoList.some((t) => !!t.dueDate);
+      return this.todoList.some(t => !!t.dueDate);
     }
     diffRemote(t) {
-      const e = (t) => {
+      const e = t => {
           if (null == t ? void 0 : t.updatetime) {
             const e = {
               updatetime: void 0
@@ -519,12 +519,12 @@
       }
     }
     edit(t) {
-      this.todoList = this.todoList.map((e) => e.todoId === t ? Object.assign(Object.assign({}, e), {
+      this.todoList = this.todoList.map(e => e.todoId === t ? Object.assign(Object.assign({}, e), {
         edit: !e.edit
       }) : e);
     }
     get hasDoneTodo() {
-      return this.todoList.filter((t) => t.done).length;
+      return this.todoList.filter(t => t.done).length;
     }
     async addTodo(t) {
       if (!t.trim().length) return;
@@ -540,15 +540,15 @@
       });
     }
     removeTodo() {
-      this.todoList = this.todoList.filter((t) => !t.done);
+      this.todoList = this.todoList.filter(t => !t.done);
     }
     deleteTodo(t) {
-      this.todoList = this.todoList.filter((e) => e.todoId !== t);
+      this.todoList = this.todoList.filter(e => e.todoId !== t);
     }
     async toggleTodo(t) {
       const e = await s.a.getTimestamp();
       Object(o.i)(() => {
-        this.todoList = this.todoList.map((i) => i.todoId === t ? Object.assign(Object.assign({}, i), {
+        this.todoList = this.todoList.map(i => i.todoId === t ? Object.assign(Object.assign({}, i), {
           done: !i.done,
           updatetime: e
         }) : Object.assign({}, i));
@@ -557,34 +557,34 @@
     async updateTodo(t, e) {
       const i = await s.a.getTimestamp();
       Object(o.i)(() => {
-        this.todoList = this.todoList.map((o) => o.todoId === t ? Object.assign(Object.assign(Object.assign({}, o), e), {
+        this.todoList = this.todoList.map(o => o.todoId === t ? Object.assign(Object.assign(Object.assign({}, o), e), {
           updatetime: i,
           edit: !1
         }) : Object.assign({}, o));
       });
     }
     removeTime(t) {
-      this.todoList = this.todoList.map((e) => e.todoId === t ? Object.assign(Object.assign({}, e), {
+      this.todoList = this.todoList.map(e => e.todoId === t ? Object.assign(Object.assign({}, e), {
         dueDate: "",
         dueTime: "",
         dueTimestamp: null
       }) : e);
     }
   }
-  p([o.g], TodoStore.prototype, "todoList", void 0), p([o.g], TodoStore.prototype, "currenetState", void 0), p([o.b], TodoStore.prototype, "toggleState", null), p([o.e], TodoStore.prototype, "needNotificationPermission", null), p([o.b], TodoStore.prototype, "mergeRemote", null), p([o.b], TodoStore.prototype, "edit", null), p([o.g], TodoStore.prototype, "listLength", void 0), p([o.e], TodoStore.prototype, "hasDoneTodo", null), p([o.b], TodoStore.prototype, "addTodo", null), p([o.b], TodoStore.prototype, "removeTodo", null), p([o.b], TodoStore.prototype, "deleteTodo", null), p([o.b], TodoStore.prototype, "toggleTodo", null), p([o.b], TodoStore.prototype, "updateTodo", null), p([o.b], TodoStore.prototype, "removeTime", null);
-  const todoStore = new TodoStore();
-  todoStore.initSyncStore(l.k, ["todoList", "listLength"], {}), todoStore.initAutoBackup("todo", ["todoList"]), Object(o.c)(() => {
-    if (todoStore.firstSync) {
-      const t = todoStore.todoList.filter((t) => !t.done).length;
+  p([o.g], h.prototype, "todoList", void 0), p([o.g], h.prototype, "currenetState", void 0), p([o.b], h.prototype, "toggleState", null), p([o.e], h.prototype, "needNotificationPermission", null), p([o.b], h.prototype, "mergeRemote", null), p([o.b], h.prototype, "edit", null), p([o.g], h.prototype, "listLength", void 0), p([o.e], h.prototype, "hasDoneTodo", null), p([o.b], h.prototype, "addTodo", null), p([o.b], h.prototype, "removeTodo", null), p([o.b], h.prototype, "deleteTodo", null), p([o.b], h.prototype, "toggleTodo", null), p([o.b], h.prototype, "updateTodo", null), p([o.b], h.prototype, "removeTime", null);
+  const u = new h();
+  u.initSyncStore(l.k, ["todoList", "listLength"], {}), u.initAutoBackup("todo", ["todoList"]), Object(o.c)(() => {
+    if (u.firstSync) {
+      const t = u.todoList.filter(t => !t.done).length;
       Object(o.i)(() => {
-        todoStore.listLength = t;
+        u.listLength = t;
       }), localStorage.setItem("todo-length", t + "");
     }
   });
   let g = !1;
   Object(o.c)(() => {
-    if (todoStore.firstSync) {
-      const t = todoStore.todoList.filter((t) => !t.done && t.dueTimestamp > Date.now()).map((t) => Object(o.j)(t));
+    if (u.firstSync) {
+      const t = u.todoList.filter(t => !t.done && t.dueTimestamp > Date.now()).map(t => Object(o.j)(t));
       if (!g) return void (g = !0);
       c.slave.postTask("slave:change-todo", t);
     }
@@ -592,7 +592,7 @@
     let t = !1;
     const {
       todoList: e
-    } = todoStore;
+    } = u;
     for (let i = 0; i < e.length - 1; i++) {
       const {
           done: o
@@ -604,9 +604,9 @@
       }
     }
     t && (Object(o.i)(() => {
-      const t = e.filter((t) => t.done),
-        i = e.filter((t) => !t.done);
-      todoStore.todoList = [...i, ...t];
+      const t = e.filter(t => t.done),
+        i = e.filter(t => !t.done);
+      u.todoList = [...i, ...t];
     }), t = !1);
   }, {
     delay: 300
@@ -735,7 +735,7 @@
     g = Object(d.a)("error.png", !1),
     f = Object(d.a)("success.png", !1),
     m = Object(d.a)("loading.png", !1);
-  class IBubble extends r.a {
+  class b extends r.a {
     constructor() {
       super(...arguments), this.popup = !1, this.showButton = !1;
     }
@@ -764,9 +764,9 @@
       t.hideTimer && (clearTimeout(t.hideTimer), t.hideTimer = null);
     }
     static _messageMisc(t, e, i) {
-      this.setText(t), document.body.appendChild(this), window.customElements.whenDefined("i-bubble").then(() => (this.offsetWidth, this.setPopup(!0), new n.a((t) => requestAnimationFrame(t)))).then(() => {
+      this.setText(t), document.body.appendChild(this), window.customElements.whenDefined("i-bubble").then(() => (this.offsetWidth, this.setPopup(!0), new n.a(t => requestAnimationFrame(t)))).then(() => {
         i && i(this);
-      }), e > 0 && IBubble._setTimerToHide(this, e);
+      }), e > 0 && b._setTimerToHide(this, e);
     }
     static message(t, e) {
       const i = document.createElement("i-bubble");
@@ -796,9 +796,9 @@
         i = Date.now();
       let o = this.duration2;
       e.onmouseenter = () => {
-        o = Date.now() - i, IBubble._clearTimerToHide(e);
+        o = Date.now() - i, b._clearTimerToHide(e);
       }, e.onmouseleave = () => {
-        IBubble._setTimerToHide(e, o);
+        b._setTimerToHide(e, o);
       };
     }
     static popupAddHomeAI(t) {
@@ -812,9 +812,9 @@
         i = Date.now();
       let o = this.duration2;
       e.onmouseenter = () => {
-        o = Date.now() - i, IBubble._clearTimerToHide(e);
+        o = Date.now() - i, b._clearTimerToHide(e);
       }, e.onmouseleave = () => {
-        IBubble._setTimerToHide(e, o);
+        b._setTimerToHide(e, o);
       };
     }
     static popupLoading(t) {
@@ -825,14 +825,14 @@
         type: "loading",
         onBtnClick: t
       });
-      return () => setTimeout(() => this._timeToHideHandler(e), IBubble.waitForReady);
+      return () => setTimeout(() => this._timeToHideHandler(e), b.waitForReady);
     }
     static loading(t) {
       const e = this.popup(t, {
         type: "loading",
         duration: 0
       });
-      return () => setTimeout(() => this._timeToHideHandler(e), IBubble.waitForReady);
+      return () => setTimeout(() => this._timeToHideHandler(e), b.waitForReady);
     }
     static popup(t, e) {
       const {
@@ -845,7 +845,7 @@
         s = document.createElement("i-bubble");
       return s.setType(r), o && s.setBtnValue(o), a && s.setShowButton(a), this._messageMisc.call(s, t, i, () => {
         if (s.showButton) {
-          s.shadowRoot.querySelector(".i-bubble .i-bubble-button").onclick = (t) => {
+          s.shadowRoot.querySelector(".i-bubble .i-bubble-button").onclick = t => {
             n && n(t), this._timeToHideHandler(s);
           };
         }
@@ -889,25 +889,25 @@
       this.showButton = t;
     }
   }
-  IBubble.duration = 3e3, IBubble.duration2 = 5e3, IBubble.waitForReady = 1e3 / 60, IBubble.styles = c, h([l.g], IBubble.prototype, "type", void 0), h([l.g], IBubble.prototype, "text", void 0), h([l.g], IBubble.prototype, "btnValue", void 0), h([l.g], IBubble.prototype, "popup", void 0), h([l.g], IBubble.prototype, "showButton", void 0), h([l.b], IBubble.prototype, "setType", null), h([l.b], IBubble.prototype, "setText", null), h([l.b], IBubble.prototype, "setBtnValue", null), h([l.b], IBubble.prototype, "setPopup", null), h([l.b], IBubble.prototype, "setShowButton", null), window.customElements.define("i-bubble", IBubble);
-  e.default = IBubble;
+  b.duration = 3e3, b.duration2 = 5e3, b.waitForReady = 1e3 / 60, b.styles = c, h([l.g], b.prototype, "type", void 0), h([l.g], b.prototype, "text", void 0), h([l.g], b.prototype, "btnValue", void 0), h([l.g], b.prototype, "popup", void 0), h([l.g], b.prototype, "showButton", void 0), h([l.b], b.prototype, "setType", null), h([l.b], b.prototype, "setText", null), h([l.b], b.prototype, "setBtnValue", null), h([l.b], b.prototype, "setPopup", null), h([l.b], b.prototype, "setShowButton", null), window.customElements.define("i-bubble", b);
+  e.default = b;
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "a", function () {
-    return MethodCallCache;
+    return o;
   }), i.d(e, "b", function () {
-    return createDeferredProxy;
+    return r;
   });
-  class MethodCallCache {
+  class o {
     constructor() {
-      this._caches = {}, this._setCaches = (t) => (...e) => {
+      this._caches = {}, this._setCaches = t => (...e) => {
         this._caches[t] = e;
       };
     }
   }
   const n = [],
-    createDeferredProxy = (t) => new Proxy(t, {
+    r = t => new Proxy(t, {
       set: (t, e, i) => null === i ? (t[e] = i, !0) : "function" == typeof t[e] ? (console.warn("失败：重复注册"), !0) : (t[e] = i, n.includes(e) && delete t._caches[e], t._caches.hasOwnProperty(e) && (t[e](...t._caches[e]), delete t._caches[e]), !0),
       get: (t, e) => "function" == typeof t[e] ? t[e] : t._setCaches(e)
     });
@@ -915,15 +915,15 @@
   "use strict";
 
   i.d(e, "a", function () {
-    return requestNotificationPermission;
+    return s;
   });
   var o = i(5),
     n = i.n(o),
     r = (i(7), i(0)),
     a = i(85);
-  async function requestNotificationPermission() {
+  async function s() {
     if (r.s || r.r) {
-      if ("granted" !== (await new n.a((t) => {
+      if ("granted" !== (await new n.a(t => {
         !function () {
           try {
             Notification.requestPermission().then();
@@ -939,7 +939,7 @@
   "use strict";
 
   i.d(e, "a", function () {
-    return IEditicon;
+    return O;
   });
   i(19), i(64), i(7);
   var o = i(1),
@@ -1304,7 +1304,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IEditImg = class extends n.a {
+  let h = class extends n.a {
     constructor() {
       super(...arguments), this.hasPermission = !1, this.imgType = "local", this.imgIndex = 0, this.localImageError = !1, this.localImagePreViewUrl = "", this.cloudImgs = [], this.offsetRight = 0, this.modalBorderRadius = "3px", this.isAutoBgText = !0, this.colors = ["rgba(255,71,52,1)", "rgba(255,122,9,1)", "rgba(255,207,12,1)", "rgba(42,233,121,1)", "rgba(44,214,223,1)", "rgba(0,116,255,1)", "rgba(109,9,255,1)", "rgba(255,36,160,1)"], this.handleValue = async () => {
         try {
@@ -1409,7 +1409,7 @@ i-input {
           const e = await s.a.getUrlIcon(t.split("?")[0]);
           e.data && e.data.length > 0 && (i.push(...e.data), i.length = 2);
         }
-        this.cloudImgs = i.map((t) => ({
+        this.cloudImgs = i.map(t => ({
           url: t
         }));
       }
@@ -1445,7 +1445,7 @@ i-input {
       this.checkPermission(), t.has("value") && (this.value.name && this.getAutoBgText(), this.value.target && this.getUrlIcon());
     }
     updated(t) {
-      const e = (e) => {
+      const e = e => {
         const i = t.get("value");
         return !i || ("target" === e ? i[e].split("?")[0] !== this.value[e].split("?")[0] : i[e] !== this.value[e]);
       };
@@ -1487,7 +1487,7 @@ i-input {
                   .canDelete="${!0}"
                   .modalBorderRadius="${this.modalBorderRadius}"
                   .active=${"image" === this.value.bgType && "local" === this.imgType}
-                  @on-change="${(t) => {
+                  @on-change="${t => {
         this.localImagePreViewUrl = t.detail.preViewImgUrl, this.localImagePreViewUrl && this.chooseLocalImg();
       }}"
                 ></i-imgicon>
@@ -1502,7 +1502,7 @@ i-input {
               <i-textarea
                 .value="${this.value.bgText}"
                 .placeholder="${i18n("show_name")}"
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           bgText: t.detail.value
         }), this.isAutoBgText = !1;
@@ -1514,7 +1514,7 @@ i-input {
             <div class="slider" style="margin-top: -2px;" slot="input">
               <infinito-slider
                 style="--bg-color: #f5f8fa;"
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           bgFont: t.detail.value
         });
@@ -1532,7 +1532,7 @@ i-input {
                 .value="${this.value.bgColor || this.colors[0]}"
                 .colors="${this.colors}"
                 .offsetRight="${this.offsetRight}"
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           bgColor: t.detail.value
         });
@@ -1545,15 +1545,15 @@ i-input {
     `;
     }
   };
-  IEditImg.styles = [a], d([Object(o.f)()], IEditImg.prototype, "hasPermission", void 0), d([Object(o.f)()], IEditImg.prototype, "imgType", void 0), d([Object(o.f)()], IEditImg.prototype, "imgIndex", void 0), d([Object(o.f)()], IEditImg.prototype, "localImageError", void 0), d([Object(o.f)()], IEditImg.prototype, "localImagePreViewUrl", void 0), d([Object(o.f)()], IEditImg.prototype, "cloudImgs", void 0), d([Object(o.g)({
+  h.styles = [a], d([Object(o.f)()], h.prototype, "hasPermission", void 0), d([Object(o.f)()], h.prototype, "imgType", void 0), d([Object(o.f)()], h.prototype, "imgIndex", void 0), d([Object(o.f)()], h.prototype, "localImageError", void 0), d([Object(o.f)()], h.prototype, "localImagePreViewUrl", void 0), d([Object(o.f)()], h.prototype, "cloudImgs", void 0), d([Object(o.g)({
     type: Object
-  })], IEditImg.prototype, "value", void 0), d([Object(o.g)({
+  })], h.prototype, "value", void 0), d([Object(o.g)({
     type: Number
-  })], IEditImg.prototype, "offsetRight", void 0), d([Object(o.g)({
+  })], h.prototype, "offsetRight", void 0), d([Object(o.g)({
     type: String
-  })], IEditImg.prototype, "iconType", void 0), d([Object(o.g)({
+  })], h.prototype, "iconType", void 0), d([Object(o.g)({
     type: String
-  })], IEditImg.prototype, "modalBorderRadius", void 0), d([Object(o.h)(".cloud-imgs-box")], IEditImg.prototype, "$cloudIcons", void 0), d([Object(o.h)("i-texticon")], IEditImg.prototype, "$texticon", void 0), d([Object(o.h)(".local-img-icon")], IEditImg.prototype, "$localicon", void 0), IEditImg = d([Object(o.c)("i-edit-img")], IEditImg);
+  })], h.prototype, "modalBorderRadius", void 0), d([Object(o.h)(".cloud-imgs-box")], h.prototype, "$cloudIcons", void 0), d([Object(o.h)("i-texticon")], h.prototype, "$texticon", void 0), d([Object(o.h)(".local-img-icon")], h.prototype, "$localicon", void 0), h = d([Object(o.c)("i-edit-img")], h);
   var u = i(2),
     g = i(24),
     f = function (t, e, i, o) {
@@ -1563,7 +1563,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class IconEditService {
+  class m {
     async getTargetInfo(t, e) {
       const {
         data: i,
@@ -1607,8 +1607,8 @@ i-input {
       };
     }
   }
-  f([u.b], IconEditService.prototype, "getTargetInfo", null), f([u.b], IconEditService.prototype, "uploadIcon", null);
-  const iconEditService = new IconEditService();
+  f([u.b], m.prototype, "getTargetInfo", null), f([u.b], m.prototype, "uploadIcon", null);
+  const b = new m();
   var v = i(6),
     y = i(310),
     w = function (t, e, i, o) {
@@ -1618,7 +1618,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let TipQuestion = class extends o.a {
+  let x = class extends o.a {
     constructor() {
       super(...arguments), this.show = !1, this.closeModal = () => {
         this.show = !1;
@@ -1678,7 +1678,7 @@ i-input {
     `;
     }
   };
-  TipQuestion.styles = [y.a, o.b`
+  x.styles = [y.a, o.b`
       .container {
         width: 800px;
         height: 70vh;
@@ -1791,7 +1791,7 @@ i-input {
       }
     `], w([Object(o.g)({
     type: Boolean
-  })], TipQuestion.prototype, "show", void 0), TipQuestion = w([Object(o.c)("tip-question")], TipQuestion);
+  })], x.prototype, "show", void 0), x = w([Object(o.c)("tip-question")], x);
   var _,
     k = function (t, e, i, o) {
       var n,
@@ -1800,7 +1800,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IEditicon = _ = class extends n.a {
+  let O = _ = class extends n.a {
     constructor() {
       super(), this.sideRatio = 1, this.popup = !1, this.iconType = "custom-icon", this.readonlyTarget = !1, this.subSpin = !1, this.isAutoName = !0, this.validate = {
         name: null,
@@ -1819,7 +1819,7 @@ i-input {
       if (!t) return;
       t.includes(":") || (t = "http://" + t);
       if (!/^https?:\/\/(.+\.)+.+/.test(t)) return;
-      const e = await iconEditService.getTargetInfo(t, this.isAutoName);
+      const e = await b.getTargetInfo(t, this.isAutoName);
       e && this.changeValue({
         name: e.name
       });
@@ -1904,7 +1904,7 @@ i-input {
             .value="${t.target || ""}"
             .placeholder="${Object(v.i18n)("website_address")}"
             .readOnly="${this.readonlyTarget}"
-            @input=${(t) => {
+            @input=${t => {
         this._changeTarget(t);
       }}
           />
@@ -1920,7 +1920,7 @@ i-input {
             class="name"
             .value="${t.name || ""}"
             .placeholder="${Object(v.i18n)("website_name")}"
-            @input=${(t) => {
+            @input=${t => {
         this.isAutoName = !1;
         const e = t.currentTarget.value;
         this.changeValue({
@@ -1939,7 +1939,7 @@ i-input {
             type="text"
             class="name"
             .placeholder="${Object(v.i18n)("placeholder_name")}"
-            @input=${(t) => {
+            @input=${t => {
         const e = t.currentTarget.value;
         this.isAutoName = !1, this.changeValue({
           name: e
@@ -1960,7 +1960,7 @@ i-input {
           <textarea
             class="target global-scrollbar"
             rows="1"
-            @input="${(t) => this._changeTarget(t, !0)}"
+            @input="${t => this._changeTarget(t, !0)}"
             autocomplete="off"
             .value="${t.target || ""}"
             .placeholder="${Object(v.i18n)("website_address")}"
@@ -1970,7 +1970,7 @@ i-input {
     _renderImgs(t, e) {
       return o.e`<i-edit-img
       class="item"
-      @on-change="${(t) => this.changeValue(t.detail.value)}"
+      @on-change="${t => this.changeValue(t.detail.value)}"
       .value=${t}
       .offsetRight=${e}
       .iconType="${this.iconType}"
@@ -1998,7 +1998,7 @@ i-input {
     `;
     }
   };
-  IEditicon.styles = [y.a, r], IEditicon.defaultValue = {
+  O.styles = [y.a, r], O.defaultValue = {
     bgType: "color",
     bgColor: "",
     bgFont: 30,
@@ -2009,20 +2009,20 @@ i-input {
     bgColorImage: ""
   }, k([Object(o.g)({
     type: Number
-  })], IEditicon.prototype, "sideRatio", void 0), k([Object(o.g)({
+  })], O.prototype, "sideRatio", void 0), k([Object(o.g)({
     type: Boolean
-  })], IEditicon.prototype, "popup", void 0), k([Object(o.g)({
+  })], O.prototype, "popup", void 0), k([Object(o.g)({
     type: String
-  })], IEditicon.prototype, "iconType", void 0), k([Object(o.g)({
+  })], O.prototype, "iconType", void 0), k([Object(o.g)({
     type: Boolean
-  })], IEditicon.prototype, "readonlyTarget", void 0), k([Object(o.g)({
+  })], O.prototype, "readonlyTarget", void 0), k([Object(o.g)({
     type: Object
-  })], IEditicon.prototype, "value", void 0), k([Object(o.f)()], IEditicon.prototype, "subSpin", void 0), k([Object(o.f)()], IEditicon.prototype, "isAutoName", void 0), k([Object(o.f)()], IEditicon.prototype, "validate", void 0), k([Object(o.f)()], IEditicon.prototype, "tipQuestion", void 0), k([Object(o.h)(".target")], IEditicon.prototype, "$target", void 0), k([Object(o.h)(".name")], IEditicon.prototype, "$name", void 0), k([Object(o.h)("i-edit-img")], IEditicon.prototype, "$imgs", void 0), IEditicon = _ = k([Object(o.c)("i-editicon")], IEditicon);
+  })], O.prototype, "value", void 0), k([Object(o.f)()], O.prototype, "subSpin", void 0), k([Object(o.f)()], O.prototype, "isAutoName", void 0), k([Object(o.f)()], O.prototype, "validate", void 0), k([Object(o.f)()], O.prototype, "tipQuestion", void 0), k([Object(o.h)(".target")], O.prototype, "$target", void 0), k([Object(o.h)(".name")], O.prototype, "$name", void 0), k([Object(o.h)("i-edit-img")], O.prototype, "$imgs", void 0), O = _ = k([Object(o.c)("i-editicon")], O);
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "a", function () {
-    return ICropper;
+    return c;
   });
   i(19), i(64);
   var o = i(1),
@@ -2457,7 +2457,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ICropper = class extends o.a {
+  let c = class extends o.a {
     constructor() {
       super(...arguments), this.modalStatus = !1, this.rgba = "", this.needBackground = !1, this.initRgba = "", this.title = "", this.borderRadius = "3px", this.showImg = !1, this.changed = !1, this.cropper = null;
     }
@@ -2526,7 +2526,7 @@ i-input {
         maxWidth: 600,
         maxHeight: 600
       };
-      this.needBackground && (t.fillColor = this.rgba || "transparent"), this.cropper.getCroppedCanvas(t).toBlob((t) => {
+      this.needBackground && (t.fillColor = this.rgba || "transparent"), this.cropper.getCroppedCanvas(t).toBlob(t => {
         const e = new CustomEvent("on-change", {
           detail: {
             data: t,
@@ -2595,22 +2595,22 @@ i-input {
     </div>`;
     }
   };
-  ICropper.styles = [s, a], ICropper.instance = null, l([Object(o.h)(".file-img")], ICropper.prototype, "$img", void 0), l([Object(o.h)(".preview")], ICropper.prototype, "$preview", void 0), l([Object(o.h)("i-colorpicker")], ICropper.prototype, "$colorPicker", void 0), l([Object(o.g)({
+  c.styles = [s, a], c.instance = null, l([Object(o.h)(".file-img")], c.prototype, "$img", void 0), l([Object(o.h)(".preview")], c.prototype, "$preview", void 0), l([Object(o.h)("i-colorpicker")], c.prototype, "$colorPicker", void 0), l([Object(o.g)({
     type: Boolean
-  })], ICropper.prototype, "modalStatus", void 0), l([Object(o.g)({
+  })], c.prototype, "modalStatus", void 0), l([Object(o.g)({
     type: String
-  })], ICropper.prototype, "rgba", void 0), l([Object(o.g)({
+  })], c.prototype, "rgba", void 0), l([Object(o.g)({
     type: Boolean
-  })], ICropper.prototype, "needBackground", void 0), l([Object(o.g)({
+  })], c.prototype, "needBackground", void 0), l([Object(o.g)({
     type: String
-  })], ICropper.prototype, "title", void 0), l([Object(o.g)({
+  })], c.prototype, "title", void 0), l([Object(o.g)({
     type: String
-  })], ICropper.prototype, "borderRadius", void 0), l([Object(o.f)()], ICropper.prototype, "showImg", void 0), ICropper = l([Object(o.c)("i-cropper")], ICropper);
+  })], c.prototype, "borderRadius", void 0), l([Object(o.f)()], c.prototype, "showImg", void 0), c = l([Object(o.c)("i-cropper")], c);
 },,,,,,,,,,,, function (t, e, i) {
   "use strict";
 
   i.r(e), i.d(e, "userStore", function () {
-    return userStore;
+    return _;
   });
   i(7), i(19);
   var o = i(5),
@@ -2637,7 +2637,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class UserStore extends a.a {
+  class x extends a.a {
     constructor() {
       super(), this.isExpired = !1, this.isLogin = !1, this.token = "", this.userInfo = {}, this.refreshToken = "", this.mobileloginExpire = 0, this.mobileloginUrl = "", this.areaCodeList = [], this.thirdList = [{
         type: s.f.ThirdLoginType.wechat,
@@ -2666,11 +2666,11 @@ i-input {
         bindStatus: !1,
         abondon: !0,
         nick_name: ""
-      }], this.userProfilePromise = n.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = (t) => {
+      }], this.userProfilePromise = n.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = t => {
         const e = Math.floor(window.screenY + 200),
           i = Math.floor(window.screenX + window.innerWidth / 3);
         return window.open(t, "_blank", `top=${e},left=${i},height=600,width=770,menubar=no,toolbar=yes,location=yes,status=no,resizable=no`);
-      }, this.binding = !1, this.bindListener = (t) => {
+      }, this.binding = !1, this.bindListener = t => {
         let e;
         const i = () => {
           e = setTimeout(() => {
@@ -2680,7 +2680,7 @@ i-input {
           }, 500);
         };
         i();
-        const o = async (t) => {
+        const o = async t => {
           try {
             if (!t.data || !t.data.key || "bind" !== t.data.key) return;
             clearTimeout(e), window.removeEventListener("message", o, !1);
@@ -2712,9 +2712,9 @@ i-input {
     }
     get thirdAccountList() {
       const t = {};
-      return this.userInfo.third_account && this.userInfo.third_account.forEach((e) => {
+      return this.userInfo.third_account && this.userInfo.third_account.forEach(e => {
         t[e.platform] = e;
-      }), this.thirdList.map((e) => t[e.type] ? Object.assign(Object.assign({}, e), {
+      }), this.thirdList.map(e => t[e.type] ? Object.assign(Object.assign({}, e), {
         bindStatus: !0,
         nick_name: t[e.type].nick_name
       }) : e);
@@ -2826,7 +2826,7 @@ i-input {
               from: "origin_login"
             }, "*");
           }, 300),
-          o = (t) => {
+          o = t => {
             if (!t.data || !t.data.key || "login" !== t.data.key) return;
             clearInterval(i), window.removeEventListener("message", o, !1);
             const {
@@ -2876,7 +2876,7 @@ i-input {
     unbindSuccess(t, e) {
       if ("email" === t) this.userInfo.email = null;else if ("phone" === t) this.userInfo.phone_number = null;else if ("third" === t) {
         const t = this.userInfo.third_account || [],
-          i = t.findIndex((t) => t.platform === e);
+          i = t.findIndex(t => t.platform === e);
         if (-1 === i) return;
         t.splice(i, 1), this.userInfo.third_account = t;
       }
@@ -2927,7 +2927,7 @@ i-input {
     }
     setUserData(t) {
       this.logining = !1, this.closeModal(), this.isLogin = t.isLogin, this.userInfo = t, this.isExpired = !1;
-      ["token", "refreshToken", "isLogin"].forEach((t) => delete this.userInfo[t]);
+      ["token", "refreshToken", "isLogin"].forEach(t => delete this.userInfo[t]);
     }
     async login3rdSuccess(t) {
       if (!t || !Object.keys(t).length) return void this.cancelLogin();
@@ -2967,7 +2967,7 @@ i-input {
       this.loading = !0, v.b.postIframeMessage({
         type: v.a.logout,
         logoutWithClear: this.clearAllData
-      }), await new n.a((t) => {
+      }), await new n.a(t => {
         setTimeout(() => {
           this.clearAllData ? this.clearAllStore().then(t) : t(null);
         }, 200);
@@ -2994,18 +2994,18 @@ i-input {
       await this._deleteIdb(t), u.slave.sendMessage("tabs-reload");
     }
     async _deleteIdb(t) {
-      const e = await new n.a((t) => d.a.keys((e, i) => t(i)));
-      await n.a.all(t.map((t) => new n.a((i) => {
+      const e = await new n.a(t => d.a.keys((e, i) => t(i)));
+      await n.a.all(t.map(t => new n.a(i => {
         const o = t.split("->");
         if (1 === o.length) return e.includes(t) ? void d.a.removeItem(t, i) : void i(null);
-        i(null), e.includes(o[0]) && d.a.getItem(o[0], (t) => {
+        i(null), e.includes(o[0]) && d.a.getItem(o[0], t => {
           o.reduce((t, e, i) => (i === o.length - 1 && Reflect.deleteProperty(t, e), t[e]), t), d.a.setItem(o[0], i);
         });
       })));
     }
     _clearLocalStorage(t) {
       const e = new Map();
-      t.filter(Boolean).forEach((t) => {
+      t.filter(Boolean).forEach(t => {
         const i = t.split("->");
         if (1 === i.length) return void e.set(t, localStorage.getItem(t));
         const o = JSON.parse(localStorage.getItem(i[0]));
@@ -3022,7 +3022,7 @@ i-input {
     setToken(t) {
       this.token = t.token, v.b.postIframeMessage({
         type: v.a.authToken,
-        authToken: userStore.token
+        authToken: _.token
       });
     }
     setRefreshToken(t) {
@@ -3045,20 +3045,20 @@ i-input {
       return "";
     }
   }
-  w([r.g], UserStore.prototype, "isExpired", void 0), w([r.g], UserStore.prototype, "isLogin", void 0), w([r.g], UserStore.prototype, "token", void 0), w([r.g], UserStore.prototype, "userInfo", void 0), w([r.g], UserStore.prototype, "refreshToken", void 0), w([r.g], UserStore.prototype, "mobileloginExpire", void 0), w([r.g], UserStore.prototype, "mobileloginUrl", void 0), w([r.g], UserStore.prototype, "areaCodeList", void 0), w([r.e], UserStore.prototype, "renderAI", null), w([r.e], UserStore.prototype, "thirdAccountList", null), w([r.g], UserStore.prototype, "wpColorUpdate", void 0), w([r.b], UserStore.prototype, "setWpColorUpdate", null), w([r.g], UserStore.prototype, "opener", void 0), w([r.g], UserStore.prototype, "logining", void 0), w([r.g], UserStore.prototype, "modalOpen", void 0), w([r.g], UserStore.prototype, "removeAccountDisableSec", void 0), w([r.g], UserStore.prototype, "removeAccountDisableTimer", void 0), w([r.b], UserStore.prototype, "closeModal", null), w([r.b], UserStore.prototype, "openModal", null), w([r.g], UserStore.prototype, "showLoginTipModal", void 0), w([r.b], UserStore.prototype, "toggleLoginTipModal", null), w([r.b], UserStore.prototype, "closeLoginTipModal", null), w([r.g], UserStore.prototype, "profileModal", void 0), w([r.g], UserStore.prototype, "syncListModal", void 0), w([r.b], UserStore.prototype, "closeProfileModal", null), w([r.b], UserStore.prototype, "openProfileModal", null), w([r.b], UserStore.prototype, "closeSyncListModal", null), w([r.b], UserStore.prototype, "openSyncListModal", null), w([r.g], UserStore.prototype, "isModify", void 0), w([r.b], UserStore.prototype, "openModify", null), w([r.b], UserStore.prototype, "modifyProfile", null), w([r.b], UserStore.prototype, "getUserProfile", null), w([r.b], UserStore.prototype, "getAreaCodeList", null), w([r.b], UserStore.prototype, "updateAvatar", null), w([r.b], UserStore.prototype, "closeModify", null), w([r.b], UserStore.prototype, "thirdPartyLogin", null), w([r.g], UserStore.prototype, "binding", void 0), w([r.e], UserStore.prototype, "isLastId", null), w([r.b], UserStore.prototype, "thirdPartyBind", null), w([r.b], UserStore.prototype, "thirdPartyUnbind", null), w([r.b], UserStore.prototype, "bindSuccess", null), w([r.b], UserStore.prototype, "unbindSuccess", null), w([r.b], UserStore.prototype, "login", null), w([r.b], UserStore.prototype, "getMobileloginUrl", null), w([r.b], UserStore.prototype, "checkMobileloginUrl", null), w([r.b], UserStore.prototype, "loginEmailSuccess", null), w([r.b], UserStore.prototype, "setUserData", null), w([r.b], UserStore.prototype, "login3rdSuccess", null), w([r.b], UserStore.prototype, "cancelLogin", null), w([r.g], UserStore.prototype, "isShowLogoutConfirm", void 0), w([r.g], UserStore.prototype, "showConfirmOpt", void 0), w([r.g], UserStore.prototype, "isShowSecondProfileModal", void 0), w([r.g], UserStore.prototype, "isModalFromAi", void 0), w([r.g], UserStore.prototype, "secondProfileModalType", void 0), w([r.g], UserStore.prototype, "clearAllData", void 0), w([r.b], UserStore.prototype, "toggleClear", null), w([r.b], UserStore.prototype, "logout", null), w([r.b], UserStore.prototype, "showSecondProfileModal", null), w([r.b], UserStore.prototype, "closeSecondProfileModal", null), w([r.g], UserStore.prototype, "loading", void 0), w([r.b], UserStore.prototype, "exitAccount", null), w([r.b], UserStore.prototype, "deleteAccount", null), w([r.b], UserStore.prototype, "clearAllStore", null), w([r.b], UserStore.prototype, "closeLogoutConfirm", null), w([r.b], UserStore.prototype, "setToken", null), w([r.b], UserStore.prototype, "setRefreshToken", null), w([r.b], UserStore.prototype, "clearToken", null), w([r.b], UserStore.prototype, "setOutdated", null), w([r.b], UserStore.prototype, "toggleReLogin", null);
-  const userStore = new UserStore();
+  w([r.g], x.prototype, "isExpired", void 0), w([r.g], x.prototype, "isLogin", void 0), w([r.g], x.prototype, "token", void 0), w([r.g], x.prototype, "userInfo", void 0), w([r.g], x.prototype, "refreshToken", void 0), w([r.g], x.prototype, "mobileloginExpire", void 0), w([r.g], x.prototype, "mobileloginUrl", void 0), w([r.g], x.prototype, "areaCodeList", void 0), w([r.e], x.prototype, "renderAI", null), w([r.e], x.prototype, "thirdAccountList", null), w([r.g], x.prototype, "wpColorUpdate", void 0), w([r.b], x.prototype, "setWpColorUpdate", null), w([r.g], x.prototype, "opener", void 0), w([r.g], x.prototype, "logining", void 0), w([r.g], x.prototype, "modalOpen", void 0), w([r.g], x.prototype, "removeAccountDisableSec", void 0), w([r.g], x.prototype, "removeAccountDisableTimer", void 0), w([r.b], x.prototype, "closeModal", null), w([r.b], x.prototype, "openModal", null), w([r.g], x.prototype, "showLoginTipModal", void 0), w([r.b], x.prototype, "toggleLoginTipModal", null), w([r.b], x.prototype, "closeLoginTipModal", null), w([r.g], x.prototype, "profileModal", void 0), w([r.g], x.prototype, "syncListModal", void 0), w([r.b], x.prototype, "closeProfileModal", null), w([r.b], x.prototype, "openProfileModal", null), w([r.b], x.prototype, "closeSyncListModal", null), w([r.b], x.prototype, "openSyncListModal", null), w([r.g], x.prototype, "isModify", void 0), w([r.b], x.prototype, "openModify", null), w([r.b], x.prototype, "modifyProfile", null), w([r.b], x.prototype, "getUserProfile", null), w([r.b], x.prototype, "getAreaCodeList", null), w([r.b], x.prototype, "updateAvatar", null), w([r.b], x.prototype, "closeModify", null), w([r.b], x.prototype, "thirdPartyLogin", null), w([r.g], x.prototype, "binding", void 0), w([r.e], x.prototype, "isLastId", null), w([r.b], x.prototype, "thirdPartyBind", null), w([r.b], x.prototype, "thirdPartyUnbind", null), w([r.b], x.prototype, "bindSuccess", null), w([r.b], x.prototype, "unbindSuccess", null), w([r.b], x.prototype, "login", null), w([r.b], x.prototype, "getMobileloginUrl", null), w([r.b], x.prototype, "checkMobileloginUrl", null), w([r.b], x.prototype, "loginEmailSuccess", null), w([r.b], x.prototype, "setUserData", null), w([r.b], x.prototype, "login3rdSuccess", null), w([r.b], x.prototype, "cancelLogin", null), w([r.g], x.prototype, "isShowLogoutConfirm", void 0), w([r.g], x.prototype, "showConfirmOpt", void 0), w([r.g], x.prototype, "isShowSecondProfileModal", void 0), w([r.g], x.prototype, "isModalFromAi", void 0), w([r.g], x.prototype, "secondProfileModalType", void 0), w([r.g], x.prototype, "clearAllData", void 0), w([r.b], x.prototype, "toggleClear", null), w([r.b], x.prototype, "logout", null), w([r.b], x.prototype, "showSecondProfileModal", null), w([r.b], x.prototype, "closeSecondProfileModal", null), w([r.g], x.prototype, "loading", void 0), w([r.b], x.prototype, "exitAccount", null), w([r.b], x.prototype, "deleteAccount", null), w([r.b], x.prototype, "clearAllStore", null), w([r.b], x.prototype, "closeLogoutConfirm", null), w([r.b], x.prototype, "setToken", null), w([r.b], x.prototype, "setRefreshToken", null), w([r.b], x.prototype, "clearToken", null), w([r.b], x.prototype, "setOutdated", null), w([r.b], x.prototype, "toggleReLogin", null);
+  const _ = new x();
   Object(r.c)(() => {
-    userStore.firstSync && (userStore.isLogin ? (userStore.closeModal(), userStore.toggleReLogin(), userStore.userProfilePromise = userStore.getUserProfile()) : (userStore.closeProfileModal(), userStore.closeSecondProfileModal()));
-  }), userStore.initSyncStore(m.l, ["userInfo", "isLogin", "token", "refreshToken", "wpColorUpdate"]), m.j.injectUserStore(userStore), m.j.injectSendTabsSync((t) => {
+    _.firstSync && (_.isLogin ? (_.closeModal(), _.toggleReLogin(), _.userProfilePromise = _.getUserProfile()) : (_.closeProfileModal(), _.closeSecondProfileModal()));
+  }), _.initSyncStore(m.l, ["userInfo", "isLogin", "token", "refreshToken", "wpColorUpdate"]), m.j.injectUserStore(_), m.j.injectSendTabsSync(t => {
     u.slave.sendMessage("tabs-sync", t);
   });
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "b", function () {
-    return settingStore;
+    return m;
   }), i.d(e, "a", function () {
-    return requestCalcSize;
+    return v;
   });
   i(19), i(7);
   var o = i(2),
@@ -3079,7 +3079,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class SettingStore extends n.a {
+  class f extends n.a {
     constructor() {
       super(...arguments), this.localSettings = {}, this.innerWidth = window.innerWidth, this.innerHeight = window.innerHeight, this.iconSpaceWidth = 0, this.iconSpaceHeight = 0, this.setting = this.init(), this.updatetime = 0, this.permission = {
         topUseful: -1,
@@ -3285,19 +3285,19 @@ i-input {
         this.permission.todoNotice = 1, this.permission.gmailNotice = 1;
       });
       const t = [[], []];
-      this.needPermissionList.forEach((e) => {
+      this.needPermissionList.forEach(e => {
         const i = this.permissionMapper[e.key];
         t[0].push(...i[0]), i && t[1].push(...i[1]);
       });
       try {
         await a.a.request(t[0], t[1]), Object(o.i)(() => {
-          this.needPermissionList.forEach((t) => {
+          this.needPermissionList.forEach(t => {
             this.permission[t.key] = 1;
           });
         });
       } catch (t) {
         Object(o.i)(() => {
-          this.needPermissionList.forEach((t) => {
+          this.needPermissionList.forEach(t => {
             this.permission[t.key] = 0;
           });
         });
@@ -3328,48 +3328,48 @@ i-input {
       this.webClickName = t;
     }
   }
-  g([o.g], SettingStore.prototype, "innerWidth", void 0), g([o.g], SettingStore.prototype, "innerHeight", void 0), g([o.g], SettingStore.prototype, "iconSpaceWidth", void 0), g([o.g], SettingStore.prototype, "iconSpaceHeight", void 0), g([o.g], SettingStore.prototype, "setting", void 0), g([o.g], SettingStore.prototype, "updatetime", void 0), g([o.g], SettingStore.prototype, "permission", void 0), g([o.e], SettingStore.prototype, "withPermissionTopUseful", null), g([o.e], SettingStore.prototype, "withPermissionTopBookmark", null), g([o.e], SettingStore.prototype, "withPermissionSearchSuggest", null), g([o.e], SettingStore.prototype, "needPermissionList", null), g([o.e], SettingStore.prototype, "sideRatio", null), g([o.b], SettingStore.prototype, "reset", null), g([o.b], SettingStore.prototype, "mergeRemote", null), g([o.b], SettingStore.prototype, "changeSetting", null), g([o.b], SettingStore.prototype, "checkPermission", null), g([o.b], SettingStore.prototype, "requestPermission", null), g([o.b], SettingStore.prototype, "requestAllPermission", null), g([o.b], SettingStore.prototype, "resetPermission", null), g([o.b], SettingStore.prototype, "setIconSpace", null), g([o.b], SettingStore.prototype, "openSearchSuggest", null), g([o.e], SettingStore.prototype, "sideScaleRatio", null), g([o.b], SettingStore.prototype, "toggleShowSettingHome", null), g([o.g], SettingStore.prototype, "showSettingHomeModal", void 0), g([o.b], SettingStore.prototype, "toggleSettingHomeModal", null), g([o.b], SettingStore.prototype, "closeSettingHomeModal", null), g([o.g], SettingStore.prototype, "webClickName", void 0), g([o.b], SettingStore.prototype, "setWebClickName", null);
-  const settingStore = new SettingStore();
-  settingStore.initSyncStore(u.h, ["setting", "permission", "updatetime"], s.b), settingStore.initAutoBackup("setting", ["setting"]), Object(o.c)(() => {
-    settingStore.firstSync && settingStore.setting.view.topBookmark && settingStore.checkPermission("topBookmark");
+  g([o.g], f.prototype, "innerWidth", void 0), g([o.g], f.prototype, "innerHeight", void 0), g([o.g], f.prototype, "iconSpaceWidth", void 0), g([o.g], f.prototype, "iconSpaceHeight", void 0), g([o.g], f.prototype, "setting", void 0), g([o.g], f.prototype, "updatetime", void 0), g([o.g], f.prototype, "permission", void 0), g([o.e], f.prototype, "withPermissionTopUseful", null), g([o.e], f.prototype, "withPermissionTopBookmark", null), g([o.e], f.prototype, "withPermissionSearchSuggest", null), g([o.e], f.prototype, "needPermissionList", null), g([o.e], f.prototype, "sideRatio", null), g([o.b], f.prototype, "reset", null), g([o.b], f.prototype, "mergeRemote", null), g([o.b], f.prototype, "changeSetting", null), g([o.b], f.prototype, "checkPermission", null), g([o.b], f.prototype, "requestPermission", null), g([o.b], f.prototype, "requestAllPermission", null), g([o.b], f.prototype, "resetPermission", null), g([o.b], f.prototype, "setIconSpace", null), g([o.b], f.prototype, "openSearchSuggest", null), g([o.e], f.prototype, "sideScaleRatio", null), g([o.b], f.prototype, "toggleShowSettingHome", null), g([o.g], f.prototype, "showSettingHomeModal", void 0), g([o.b], f.prototype, "toggleSettingHomeModal", null), g([o.b], f.prototype, "closeSettingHomeModal", null), g([o.g], f.prototype, "webClickName", void 0), g([o.b], f.prototype, "setWebClickName", null);
+  const m = new f();
+  m.initSyncStore(u.h, ["setting", "permission", "updatetime"], s.b), m.initAutoBackup("setting", ["setting"]), Object(o.c)(() => {
+    m.firstSync && m.setting.view.topBookmark && m.checkPermission("topBookmark");
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    settingStore.firstSync && settingStore.setting.view.topUseful && settingStore.checkPermission("topUseful");
+    m.firstSync && m.setting.view.topUseful && m.checkPermission("topUseful");
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    settingStore.firstSync && settingStore.setting.notice.gmail && settingStore.checkPermission("gmailNotice");
+    m.firstSync && m.setting.notice.gmail && m.checkPermission("gmailNotice");
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    p.a.firstSync && p.a.needNotificationPermission && settingStore.checkPermission("todoNotice");
+    p.a.firstSync && p.a.needNotificationPermission && m.checkPermission("todoNotice");
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    settingStore.firstSync && settingStore.setting.notice.gmailNumber && settingStore.checkPermission("gmailCount");
+    m.firstSync && m.setting.notice.gmailNumber && m.checkPermission("gmailCount");
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    settingStore.firstSync && settingStore.setting.search.searchSuggest && settingStore.checkPermission("searchSuggest");
+    m.firstSync && m.setting.search.searchSuggest && m.checkPermission("searchSuggest");
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    settingStore.firstSync && 1 === settingStore.permission.gmailNotice && r.a.send({
+    m.firstSync && 1 === m.permission.gmailNotice && r.a.send({
       key: "bg-notice-gmail-permission",
       data: !0
     });
   }), Object(o.c)(() => {
-    if (settingStore.firstSync) {
+    if (m.firstSync) {
       const {
           gmail: t,
           gmailVoice: e,
           gmailNumber: i
-        } = settingStore.setting.notice,
+        } = m.setting.notice,
         {
           gmailCount: o,
           gmailNotice: n
-        } = settingStore.permission;
+        } = m.permission;
       r.a.send({
         key: "bg-notice-gmail-updated",
         data: {
@@ -3382,27 +3382,27 @@ i-input {
   }, {
     delay: 100
   }), Object(o.c)(() => {
-    if (settingStore.firstSync) {
+    if (m.firstSync) {
       const t = {
-        "--side-ratio": settingStore.sideRatio,
-        "--main-ratio": settingStore.setting.view.scaleMain,
-        "--icon-radius": Math.round(100 * settingStore.setting.icon.radius) + "%",
-        "--icon-font-color": settingStore.setting.font.color,
-        "--icon-font-size": Math.ceil(Math.max(settingStore.setting.font.size * settingStore.setting.view.scaleMain, 12)) + "px",
-        "--icon-opacity": settingStore.setting.icon.opacity,
-        "--icon-visible": settingStore.setting.icon.isHideIconName ? "hidden" : "visible",
-        "--search-radius": "" + settingStore.setting.search.radius,
-        "--search-opacity": settingStore.setting.search.opacity
+        "--side-ratio": m.sideRatio,
+        "--main-ratio": m.setting.view.scaleMain,
+        "--icon-radius": Math.round(100 * m.setting.icon.radius) + "%",
+        "--icon-font-color": m.setting.font.color,
+        "--icon-font-size": Math.ceil(Math.max(m.setting.font.size * m.setting.view.scaleMain, 12)) + "px",
+        "--icon-opacity": m.setting.icon.opacity,
+        "--icon-visible": m.setting.icon.isHideIconName ? "hidden" : "visible",
+        "--search-radius": "" + m.setting.search.radius,
+        "--search-opacity": m.setting.search.opacity
       };
       r.a.setStyle(t);
     }
   }, {
     delay: 50
   }), Object(o.c)(() => {
-    if (settingStore.firstSync) {
+    if (m.firstSync) {
       let t = 0,
         e = 20;
-      settingStore.withPermissionTopBookmark && (t += 36), settingStore.withPermissionTopUseful && (e += 26);
+      m.withPermissionTopBookmark && (t += 36), m.withPermissionTopUseful && (e += 26);
       const i = {
         "--top-bar-height": t + "px",
         "--settings-icon-top-offset": e + "px"
@@ -3410,7 +3410,7 @@ i-input {
       r.a.setStyle(i);
     }
   });
-  const b = (t) => {
+  const b = t => {
       const e = {
         "--search-height": t.searchHeight,
         "--search-width": t.searchWidth,
@@ -3423,27 +3423,27 @@ i-input {
         "--icon-width": t.iconWidth,
         "--mini-icon-padding": t.miniIconPadding,
         "--icon-ratio": t.iconRatio,
-        "--icon-row": settingStore.setting.layout.row,
-        "--icon-col": settingStore.setting.layout.col,
+        "--icon-row": m.setting.layout.row,
+        "--icon-col": m.setting.layout.col,
         "--main-icons-margin": t.iconsMargin
       };
       r.a.setStyle(e);
     },
-    requestCalcSize = (t = !0) => {
+    v = (t = !0) => {
       const e = {
-        row: settingStore.setting.layout.row,
-        col: settingStore.setting.layout.col,
-        rowGap: settingStore.setting.layout.rowGap,
-        colGap: settingStore.setting.layout.colGap,
-        iconScale: settingStore.setting.icon.scale,
-        searchScale: settingStore.setting.search.scale,
+        row: m.setting.layout.row,
+        col: m.setting.layout.col,
+        rowGap: m.setting.layout.rowGap,
+        colGap: m.setting.layout.colGap,
+        iconScale: m.setting.icon.scale,
+        searchScale: m.setting.search.scale,
         innerHeight: innerHeight,
         innerWidth: innerWidth,
-        miniMode: settingStore.setting.icon.miniMode,
-        fontSize: settingStore.setting.font.size,
-        topUseful: settingStore.withPermissionTopUseful,
-        topBookmark: settingStore.withPermissionTopBookmark,
-        mainRatio: settingStore.setting.view.scaleMain
+        miniMode: m.setting.icon.miniMode,
+        fontSize: m.setting.font.size,
+        topUseful: m.withPermissionTopUseful,
+        topBookmark: m.withPermissionTopBookmark,
+        mainRatio: m.setting.view.scaleMain
       };
       if (t) requestIdleCallback(() => {
         const t = Object(l.a)(e);
@@ -3454,26 +3454,26 @@ i-input {
       }
     };
   Object(o.c)(() => {
-    settingStore.firstSync && requestCalcSize(!1);
+    m.firstSync && v(!1);
   }, {
     delay: 40
   }), window.addEventListener("resize", r.a.throttle(() => {
-    requestCalcSize(!1);
+    v(!1);
   }, 56));
 }, function (t, e, i) {
   "use strict";
 
   i.r(e), i.d(e, "pluginStore", function () {
-    return pluginStore;
+    return p;
   });
   i(7);
   var o = i(2),
     n = i(85),
     r = i(396);
-  class PluginOpenedNotifier extends r.a {
+  class a extends r.a {
     opened(t) {}
   }
-  const pluginOpenedNotifier = Object(r.b)(new PluginOpenedNotifier());
+  const s = Object(r.b)(new a());
   var l = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -3481,7 +3481,7 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  class PluginStore {
+  class c {
     constructor() {
       this.pluginsMap = {
         "infinity://weather": "side-weather",
@@ -3512,8 +3512,8 @@ i-input {
         "side-tutorial": !1,
         wallpaper: !1,
         chatai: !1
-      }, this.pluginViews = [], this.focusRepair = !1, Object(o.h)(() => this.pluginViews.map((t) => t), ([t]) => {
-        pluginOpenedNotifier.opened(t);
+      }, this.pluginViews = [], this.focusRepair = !1, Object(o.h)(() => this.pluginViews.map(t => t), ([t]) => {
+        s.opened(t);
       });
     }
     initDom(t) {
@@ -3555,13 +3555,13 @@ i-input {
       return 0 === this.pluginViews.length && document.getElementsByTagName("newtab-main")[0].shadowRoot.querySelector(".swiper-content").style.setProperty("transform", "none"), t;
     }
   }
-  l([o.g], PluginStore.prototype, "pluginsTags", void 0), l([o.b], PluginStore.prototype, "initDom", null), l([o.g], PluginStore.prototype, "pluginViews", void 0), l([o.g], PluginStore.prototype, "focusRepair", void 0), l([o.b], PluginStore.prototype, "show", null), l([o.b], PluginStore.prototype, "showRepair", null), l([o.b], PluginStore.prototype, "showRepairBadVersion", null), l([o.b], PluginStore.prototype, "blurRepair", null), l([o.b], PluginStore.prototype, "hideLast", null);
-  const pluginStore = new PluginStore();
+  l([o.g], c.prototype, "pluginsTags", void 0), l([o.b], c.prototype, "initDom", null), l([o.g], c.prototype, "pluginViews", void 0), l([o.g], c.prototype, "focusRepair", void 0), l([o.b], c.prototype, "show", null), l([o.b], c.prototype, "showRepair", null), l([o.b], c.prototype, "showRepairBadVersion", null), l([o.b], c.prototype, "blurRepair", null), l([o.b], c.prototype, "hideLast", null);
+  const p = new c();
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "a", function () {
-    return unsafeHTML;
+    return a;
   });
   var o = i(92),
     n = i(136);
@@ -3579,7 +3579,7 @@ i-input {
    * http://polymer.github.io/PATENTS.txt
    */
   const r = new WeakMap(),
-    unsafeHTML = Object(n.e)((t) => (e) => {
+    a = Object(n.e)(t => e => {
       if (!(e instanceof n.b)) throw new Error("unsafeHTML can only be used in text bindings");
       const i = r.get(e);
       if (void 0 !== i && Object(o.h)(t) && t === i.value && e.value === i.fragment) return;
@@ -3606,7 +3606,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ISvg = class extends o.a {
+  let r = class extends o.a {
     constructor() {
       super(...arguments), this.src = "";
     }
@@ -3616,7 +3616,7 @@ i-input {
     `;
     }
   };
-  ISvg.styles = o.b`
+  r.styles = o.b`
     :host{
       display: block;
       width: 30px;
@@ -3638,7 +3638,7 @@ i-input {
     }
   `, n([Object(o.g)({
     type: String
-  })], ISvg.prototype, "src", void 0), ISvg = n([Object(o.c)("i-svg")], ISvg);
+  })], r.prototype, "src", void 0), r = n([Object(o.c)("i-svg")], r);
 }, function (t, e, i) {
   /*!
    * Cropper.js v1.5.12
@@ -5028,7 +5028,7 @@ i-input {
   "use strict";
 
   i.r(e), i.d(e, "IConfirm", function () {
-    return IConfirm;
+    return s;
   });
   i(7);
   var o = i(1),
@@ -5105,7 +5105,7 @@ i-input {
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
   let a = null,
-    IConfirm = class extends o.a {
+    s = class extends o.a {
       constructor() {
         super(...arguments), this.defaultData = {
           title: i18n("info"),
@@ -5181,17 +5181,17 @@ i-input {
     `;
       }
     };
-  IConfirm.styles = n, r([Object(o.g)({
+  s.styles = n, r([Object(o.g)({
     type: Boolean
-  })], IConfirm.prototype, "show", void 0), r([Object(o.g)({
+  })], s.prototype, "show", void 0), r([Object(o.g)({
     type: String
-  })], IConfirm.prototype, "title", void 0), r([Object(o.g)({
+  })], s.prototype, "title", void 0), r([Object(o.g)({
     type: String
-  })], IConfirm.prototype, "text", void 0), r([Object(o.g)({
+  })], s.prototype, "text", void 0), r([Object(o.g)({
     attribute: !1
-  })], IConfirm.prototype, "onCancel", void 0), r([Object(o.g)({
+  })], s.prototype, "onCancel", void 0), r([Object(o.g)({
     attribute: !1
-  })], IConfirm.prototype, "onConfirm", void 0), r([Object(o.h)(".container")], IConfirm.prototype, "$container", void 0), r([Object(o.h)(".body")], IConfirm.prototype, "$body", void 0), IConfirm = r([Object(o.c)("i-confirm")], IConfirm);
+  })], s.prototype, "onConfirm", void 0), r([Object(o.h)(".container")], s.prototype, "$container", void 0), r([Object(o.h)(".body")], s.prototype, "$body", void 0), s = r([Object(o.c)("i-confirm")], s);
 }, function (t, e, i) {
   "use strict";
 
@@ -5203,7 +5203,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IUsesvg = class extends o.a {
+  let r = class extends o.a {
     constructor() {
       super(...arguments), this.type = "", this.iconfont = !1;
     }
@@ -5219,7 +5219,7 @@ i-input {
       `;
     }
   };
-  IUsesvg.styles = o.b`
+  r.styles = o.b`
     :host {
       display: inline-flex;
       justify-content: center;
@@ -5236,11 +5236,11 @@ i-input {
     }
   `, n([Object(o.g)({
     type: String
-  })], IUsesvg.prototype, "type", void 0), n([Object(o.g)({
+  })], r.prototype, "type", void 0), n([Object(o.g)({
     type: Boolean
-  })], IUsesvg.prototype, "iconfont", void 0), n([Object(o.g)({
+  })], r.prototype, "iconfont", void 0), n([Object(o.g)({
     type: String
-  })], IUsesvg.prototype, "color", void 0), IUsesvg = n([Object(o.c)("i-usesvg")], IUsesvg);
+  })], r.prototype, "color", void 0), r = n([Object(o.c)("i-usesvg")], r);
 },, function (t, e, i) {
   "use strict";
 
@@ -5320,7 +5320,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IColorpicker = class extends o.a {
+  let c = class extends o.a {
     constructor() {
       super(...arguments), this.value = "", this.offsetRight = 0, this.side = !1, this.name = "", this.colors = ["rgba(255,71,52,1)", "rgba(255,122,9,1)", "rgba(255,207,12,1)", "rgba(42,233,121,1)", "rgba(44,214,223,1)", "rgba(0,116,255,1)", "rgba(138,49,255,1)", "transparent"], this.pickerStatus = !1, this.activeIndex = -1, this._close_picker_lock = !1, this._preClosePicker = () => {
         this._close_picker_lock && (this._close_picker_lock = !1);
@@ -5337,7 +5337,7 @@ i-input {
       this._closePicker(), window.removeEventListener("mousedown", this._preClosePicker), window.removeEventListener("mouseup", this._postClosePicker), super.disconnectedCallback();
     }
     resetActiveIndex() {
-      this.activeIndex = this.colors.findIndex((t) => t === this.value);
+      this.activeIndex = this.colors.findIndex(t => t === this.value);
     }
     _importColor() {
       const t = document.querySelector("#script-vue"),
@@ -5412,7 +5412,7 @@ i-input {
         </span>
       </section>
       <section
-        @click="${(t) => {
+        @click="${t => {
         t.stopPropagation();
       }}"
         class="color-picker ${this.side ? "side" : ""}"
@@ -5420,7 +5420,7 @@ i-input {
         style="margin-right:${this.offsetRight}px"
       >
         ${this.pickerStatus ? o.e` <color-picker
-              @mousedown=${(t) => {
+              @mousedown=${t => {
         t.stopPropagation(), this._close_picker_lock = !0;
       }}
               value="${this.value}"
@@ -5430,17 +5430,17 @@ i-input {
     `;
     }
   };
-  IColorpicker.styles = r, l([Object(o.g)({
+  c.styles = r, l([Object(o.g)({
     type: String
-  })], IColorpicker.prototype, "value", void 0), l([Object(o.g)({
+  })], c.prototype, "value", void 0), l([Object(o.g)({
     type: Number
-  })], IColorpicker.prototype, "offsetRight", void 0), l([Object(o.g)({
+  })], c.prototype, "offsetRight", void 0), l([Object(o.g)({
     type: Boolean
-  })], IColorpicker.prototype, "side", void 0), l([Object(o.g)({
+  })], c.prototype, "side", void 0), l([Object(o.g)({
     type: String
-  })], IColorpicker.prototype, "name", void 0), l([Object(o.g)({
+  })], c.prototype, "name", void 0), l([Object(o.g)({
     type: Array
-  })], IColorpicker.prototype, "colors", void 0), l([Object(o.f)()], IColorpicker.prototype, "pickerStatus", void 0), l([Object(o.f)()], IColorpicker.prototype, "activeIndex", void 0), l([Object(o.h)(".color-picker")], IColorpicker.prototype, "$colorPicker", void 0), IColorpicker = l([Object(o.c)("i-colorpicker")], IColorpicker);
+  })], c.prototype, "colors", void 0), l([Object(o.f)()], c.prototype, "pickerStatus", void 0), l([Object(o.f)()], c.prototype, "activeIndex", void 0), l([Object(o.h)(".color-picker")], c.prototype, "$colorPicker", void 0), c = l([Object(o.c)("i-colorpicker")], c);
 }, function (t, e, i) {
   t.exports = i.p + "images/iconfont.919d651.svg";
 }, function (t, e, i) {
@@ -5513,13 +5513,13 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  const a = async (t) => null;
-  let IInput = class extends o.a {
+  const a = async t => null;
+  let s = class extends o.a {
     constructor() {
-      super(...arguments), this.label = "", this.defaultValue = "", this.value = "", this.validateMsg = i18n("format_error"), this.placeholder = i18n("please_enter_text"), this.readonly = !1, this.validate = a, this.validateStatus = null, this.onChange = (t) => {
+      super(...arguments), this.label = "", this.defaultValue = "", this.value = "", this.validateMsg = i18n("format_error"), this.placeholder = i18n("please_enter_text"), this.readonly = !1, this.validate = a, this.validateStatus = null, this.onChange = t => {
         const e = t.currentTarget.value;
         !1 === this.validateStatus && this.validate(e) && (this.validateStatus = !0), this.value = e, this.emitChangeEvent(e);
-      }, this.emitChangeEvent = (t) => {
+      }, this.emitChangeEvent = t => {
         const e = new CustomEvent("on-change", {
           detail: {
             value: t
@@ -5547,7 +5547,7 @@ i-input {
             .placeholder="${this.placeholder}"
             .readOnly="${this.readonly}"
             @blur="${this.checkValidity}"
-            @input=${(t) => {
+            @input=${t => {
         this.onChange(t);
       }}
           />
@@ -5556,21 +5556,21 @@ i-input {
     `;
     }
   };
-  IInput.styles = n, r([Object(o.g)({
+  s.styles = n, r([Object(o.g)({
     type: String
-  })], IInput.prototype, "label", void 0), r([Object(o.g)({
+  })], s.prototype, "label", void 0), r([Object(o.g)({
     type: String
-  })], IInput.prototype, "defaultValue", void 0), r([Object(o.g)({
+  })], s.prototype, "defaultValue", void 0), r([Object(o.g)({
     type: String
-  })], IInput.prototype, "value", void 0), r([Object(o.g)({
+  })], s.prototype, "value", void 0), r([Object(o.g)({
     type: String
-  })], IInput.prototype, "validateMsg", void 0), r([Object(o.g)({
+  })], s.prototype, "validateMsg", void 0), r([Object(o.g)({
     type: String
-  })], IInput.prototype, "placeholder", void 0), r([Object(o.g)({
+  })], s.prototype, "placeholder", void 0), r([Object(o.g)({
     type: Boolean
-  })], IInput.prototype, "readonly", void 0), r([Object(o.g)({
+  })], s.prototype, "readonly", void 0), r([Object(o.g)({
     attribute: !1
-  })], IInput.prototype, "validate", void 0), r([Object(o.f)()], IInput.prototype, "validateStatus", void 0), IInput = r([Object(o.c)("i-input")], IInput);
+  })], s.prototype, "validate", void 0), r([Object(o.f)()], s.prototype, "validateStatus", void 0), s = r([Object(o.c)("i-input")], s);
 }, function (t, e, i) {
   "use strict";
 
@@ -5606,9 +5606,9 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ITextarea = class extends o.a {
+  let s = class extends o.a {
     constructor() {
-      super(...arguments), this.textareaHeight = "auto", this.value = "", this.placeholder = "", this.emitChangeEvent = (t) => {
+      super(...arguments), this.textareaHeight = "auto", this.value = "", this.placeholder = "", this.emitChangeEvent = t => {
         const e = new CustomEvent("on-change", {
           detail: {
             value: t
@@ -5634,7 +5634,7 @@ i-input {
         rows="1"
         style="height:${this.textareaHeight}"
         autocomplete="off"
-        @input="${(t) => {
+        @input="${t => {
         const e = t.currentTarget.value;
         this.value = e, this.emitChangeEvent(e), this.setTextareaHeight(e);
       }}"
@@ -5644,11 +5644,11 @@ i-input {
     `;
     }
   };
-  ITextarea.styles = [r.a, n], a([Object(o.f)()], ITextarea.prototype, "textareaHeight", void 0), a([Object(o.g)({
+  s.styles = [r.a, n], a([Object(o.f)()], s.prototype, "textareaHeight", void 0), a([Object(o.g)({
     type: String
-  })], ITextarea.prototype, "value", void 0), a([Object(o.g)({
+  })], s.prototype, "value", void 0), a([Object(o.g)({
     type: String
-  })], ITextarea.prototype, "placeholder", void 0), ITextarea = a([Object(o.c)("i-textarea")], ITextarea);
+  })], s.prototype, "placeholder", void 0), s = a([Object(o.c)("i-textarea")], s);
 }, function (t, e, i) {
   "use strict";
 
@@ -5681,9 +5681,9 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ITexticon = class extends r.a {
+  let p = class extends r.a {
     constructor() {
-      super(...arguments), this.bgText = "", this.bgFont = 30, this.bgColor = "", this.iconType = "custom-icon", this.fontScale = 18 / 7, this.getImg = () => new n.a((t) => {
+      super(...arguments), this.bgText = "", this.bgFont = 30, this.bgColor = "", this.iconType = "custom-icon", this.fontScale = 18 / 7, this.getImg = () => new n.a(t => {
         t(null);
       });
     }
@@ -5702,15 +5702,15 @@ i-input {
     </div>`;
     }
   };
-  ITexticon.styles = a, c([Object(r.g)({
+  p.styles = a, c([Object(r.g)({
     type: String
-  })], ITexticon.prototype, "bgText", void 0), c([Object(r.g)({
+  })], p.prototype, "bgText", void 0), c([Object(r.g)({
     type: Number
-  })], ITexticon.prototype, "bgFont", void 0), c([Object(r.g)({
+  })], p.prototype, "bgFont", void 0), c([Object(r.g)({
     type: String
-  })], ITexticon.prototype, "bgColor", void 0), c([Object(r.g)({
+  })], p.prototype, "bgColor", void 0), c([Object(r.g)({
     type: String
-  })], ITexticon.prototype, "iconType", void 0), c([Object(r.h)(".icon-preview")], ITexticon.prototype, "$preview", void 0), ITexticon = c([Object(r.c)("i-texticon")], ITexticon);
+  })], p.prototype, "iconType", void 0), c([Object(r.h)(".icon-preview")], p.prototype, "$preview", void 0), p = c([Object(r.c)("i-texticon")], p);
 }, function (t, e, i) {
   "use strict";
 
@@ -5815,7 +5815,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IImgicon = class extends r.a {
+  let c = class extends r.a {
     constructor() {
       super(...arguments), this.cropper = null, this.preViewImgData = null, this.preViewImgUrl = "", this.active = !1, this.bgColor = "", this.iconType = "custom-icon", this.canDelete = !1, this.modalBorderRadius = "3px", this.qiniu = !1, this.emitChangeEvent = () => {
         const t = new CustomEvent("on-change", {
@@ -5829,7 +5829,7 @@ i-input {
       }, this.initCropper = () => {
         this.cropper = s.a.create({
           borderRadius: this.modalBorderRadius
-        }), this.cropper.addEventListener("on-change", async (t) => {
+        }), this.cropper.addEventListener("on-change", async t => {
           const {
             data: e,
             color: i,
@@ -5860,7 +5860,7 @@ i-input {
           url: i.url,
           bgColor: this.bgColor
         };
-      }, this._chooseImg = (t) => {
+      }, this._chooseImg = t => {
         const e = (t.target.files || t.dataTransfer.files)[0],
           i = new FileReader();
         i.readAsDataURL(e), t.currentTarget.value = null, i.onload = () => {
@@ -5868,7 +5868,7 @@ i-input {
         };
       }, this.reset = () => {
         this.preViewImgUrl && URL.revokeObjectURL(this.preViewImgUrl), this.preViewImgData = null, this.preViewImgUrl = "", this.bgColor = "", this.emitChangeEvent();
-      }, this._delImg = (t) => {
+      }, this._delImg = t => {
         t.stopPropagation(), this.preViewImgUrl && URL.revokeObjectURL(this.preViewImgUrl), this.preViewImgData = null, this.preViewImgUrl = "", this.emitChangeEvent();
       }, this._editImg = () => {
         this.cropper.init(this.preViewImgUrl, this.bgColor), this.cropper.show();
@@ -5922,21 +5922,21 @@ i-input {
     `;
     }
   };
-  IImgicon.styles = a, l([Object(r.g)({
+  c.styles = a, l([Object(r.g)({
     type: String
-  })], IImgicon.prototype, "preViewImgUrl", void 0), l([Object(r.g)({
+  })], c.prototype, "preViewImgUrl", void 0), l([Object(r.g)({
     type: Boolean
-  })], IImgicon.prototype, "active", void 0), l([Object(r.g)({
+  })], c.prototype, "active", void 0), l([Object(r.g)({
     type: String
-  })], IImgicon.prototype, "bgColor", void 0), l([Object(r.g)({
+  })], c.prototype, "bgColor", void 0), l([Object(r.g)({
     type: String
-  })], IImgicon.prototype, "iconType", void 0), l([Object(r.g)({
+  })], c.prototype, "iconType", void 0), l([Object(r.g)({
     type: Boolean
-  })], IImgicon.prototype, "canDelete", void 0), l([Object(r.g)({
+  })], c.prototype, "canDelete", void 0), l([Object(r.g)({
     type: String
-  })], IImgicon.prototype, "modalBorderRadius", void 0), l([Object(r.g)({
+  })], c.prototype, "modalBorderRadius", void 0), l([Object(r.g)({
     type: Boolean
-  })], IImgicon.prototype, "qiniu", void 0), IImgicon = l([Object(r.c)("i-imgicon")], IImgicon);
+  })], c.prototype, "qiniu", void 0), c = l([Object(r.c)("i-imgicon")], c);
 }, function (t, e, i) {
   var o = i(209),
     n = i(481),
@@ -6040,11 +6040,11 @@ i-input {
   }), i.d(e, "weatherStore", function () {
     return u.weatherStore;
   }), i.d(e, "gmailStore", function () {
-    return gmailStore;
+    return b;
   }), i.d(e, "syncStore", function () {
     return v.syncStore;
   }), i.d(e, "privacyStore", function () {
-    return privacyStore;
+    return x;
   });
   var o = i(2),
     n = i(309),
@@ -6065,7 +6065,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class GmailStore extends n.a {
+  class m extends n.a {
     constructor() {
       super(...arguments), this.unreadEmailCount = null;
     }
@@ -6073,9 +6073,9 @@ i-input {
       this.unreadEmailCount !== t && (this.unreadEmailCount = t);
     }
   }
-  f([o.g], GmailStore.prototype, "unreadEmailCount", void 0), f([o.b], GmailStore.prototype, "update", null);
-  const gmailStore = new GmailStore();
-  gmailStore.initSyncStore(g.c, ["unreadEmailCount"]);
+  f([o.g], m.prototype, "unreadEmailCount", void 0), f([o.b], m.prototype, "update", null);
+  const b = new m();
+  b.initSyncStore(g.c, ["unreadEmailCount"]);
   var v = i(602),
     y = function (t, e, i, o) {
       var n,
@@ -6084,7 +6084,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class PrivacyStore extends n.a {
+  class w extends n.a {
     constructor() {
       super(...arguments), this.userDate = 0, this.collectData = 0;
     }
@@ -6104,16 +6104,16 @@ i-input {
       this.collectData = -1;
     }
   }
-  y([o.g], PrivacyStore.prototype, "userDate", void 0), y([o.g], PrivacyStore.prototype, "collectData", void 0), y([o.b], PrivacyStore.prototype, "agreeUserData", null), y([o.b], PrivacyStore.prototype, "refuseUserData", null), y([o.b], PrivacyStore.prototype, "resetUserData", null), y([o.b], PrivacyStore.prototype, "agreeCollectData", null), y([o.b], PrivacyStore.prototype, "refuseCollectData", null);
-  const privacyStore = new PrivacyStore();
-  privacyStore.initSyncStore(g.f, ["userDate", "collectData"]), Object(o.f)({
+  y([o.g], w.prototype, "userDate", void 0), y([o.g], w.prototype, "collectData", void 0), y([o.b], w.prototype, "agreeUserData", null), y([o.b], w.prototype, "refuseUserData", null), y([o.b], w.prototype, "resetUserData", null), y([o.b], w.prototype, "agreeCollectData", null), y([o.b], w.prototype, "refuseCollectData", null);
+  const x = new w();
+  x.initSyncStore(g.f, ["userDate", "collectData"]), Object(o.f)({
     enforceActions: "observed"
   });
 }, function (t, e, i) {
   "use strict";
 
   i.r(e), i.d(e, "syncStore", function () {
-    return syncStore;
+    return C;
   });
   var o = i(5),
     n = i.n(o),
@@ -6226,9 +6226,9 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ModalFirstSync = class extends b.a {
+  let w = class extends b.a {
     constructor() {
-      super(...arguments), this.onChecked = (t) => {}, this.show = !1, this.checked = 0, this.handleCheck = (t) => {
+      super(...arguments), this.onChecked = t => {}, this.show = !1, this.checked = 0, this.handleCheck = t => {
         this.show = !1, "function" == typeof this.onChecked && this.onChecked(t), this.checked = 0, this.onChecked = () => {};
       };
     }
@@ -6298,11 +6298,11 @@ i-input {
     </infinito-modal> `;
     }
   };
-  ModalFirstSync.styles = v, ModalFirstSync.instance = null, y([Object(m.g)()], ModalFirstSync.prototype, "onChecked", void 0), y([Object(m.g)({
+  w.styles = v, w.instance = null, y([Object(m.g)()], w.prototype, "onChecked", void 0), y([Object(m.g)({
     type: Boolean
-  })], ModalFirstSync.prototype, "show", void 0), y([Object(m.g)({
+  })], w.prototype, "show", void 0), y([Object(m.g)({
     type: Number
-  })], ModalFirstSync.prototype, "checked", void 0), y([Object(m.i)('[name="first_sync"]')], ModalFirstSync.prototype, "radios", void 0), ModalFirstSync = y([Object(m.c)("modal-first-sync")], ModalFirstSync);
+  })], w.prototype, "checked", void 0), y([Object(m.i)('[name="first_sync"]')], w.prototype, "radios", void 0), w = y([Object(m.c)("modal-first-sync")], w);
   var x = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -6310,9 +6310,9 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalImportType = class extends b.a {
+  let _ = class extends b.a {
     constructor() {
-      super(...arguments), this.onChecked = (t) => {}, this.show = !1, this.checked = 0, this.handleCheck = (t) => {
+      super(...arguments), this.onChecked = t => {}, this.show = !1, this.checked = 0, this.handleCheck = t => {
         this.show = !1, "function" == typeof this.onChecked && this.onChecked(t), this.checked = 0, this.onChecked = () => {};
       };
     }
@@ -6382,11 +6382,11 @@ i-input {
     </infinito-modal> `;
     }
   };
-  ModalImportType.styles = v, ModalImportType.instance = null, x([Object(m.g)()], ModalImportType.prototype, "onChecked", void 0), x([Object(m.g)({
+  _.styles = v, _.instance = null, x([Object(m.g)()], _.prototype, "onChecked", void 0), x([Object(m.g)({
     type: Boolean
-  })], ModalImportType.prototype, "show", void 0), x([Object(m.g)({
+  })], _.prototype, "show", void 0), x([Object(m.g)({
     type: Number
-  })], ModalImportType.prototype, "checked", void 0), x([Object(m.i)('[name="first_sync"]')], ModalImportType.prototype, "radios", void 0), ModalImportType = x([Object(m.c)("modal-import-type")], ModalImportType);
+  })], _.prototype, "checked", void 0), x([Object(m.i)('[name="first_sync"]')], _.prototype, "radios", void 0), _ = x([Object(m.c)("modal-import-type")], _);
   var k = i(161),
     O = i(384),
     S = i(311),
@@ -6399,7 +6399,7 @@ i-input {
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
   const j = [l.a, c.b, d.a, p.a, h.a, u.a, f.weatherStore];
-  class SyncStore extends s.a {
+  class $ extends s.a {
     constructor() {
       super(...arguments), this.timmer = null, this.downloading = !1, this.backuping = !1, this.isBackup = !1, this.isOpenSync = !0, this.syncId = "", this.lastSyncTime = 0, this.syncSucsess = !1, this.syncFail = !1, this.syncFailMsg = "", this.autosSyncList = [], this.waitMergeData = null, this.waitMergeId = null, this.manualSyncList = {}, this.isRecovered = !1, this.recoverErrorTimes = 0, this.master = !1, this.prerender = [], this.autoBackupPipe = {
         data: {},
@@ -6407,7 +6407,7 @@ i-input {
         timestamp: 0
       }, this.getAllBackupData = async () => {
         const t = {};
-        return await n.a.all(j.map(async (e) => {
+        return await n.a.all(j.map(async e => {
           const i = await e.getBackupData();
           t[e.backupFileKey] = i;
         })), t;
@@ -6426,7 +6426,7 @@ i-input {
         if ((null == i ? void 0 : i.id) === this.syncId || this.waitMergeId === (null == i ? void 0 : i.id)) return;
         const o = localStorage.getItem("pre-sync-id");
         o && (null == i ? void 0 : i.id) === o || (await this.getDetail(i.id, "auto", t, !1, !0), localStorage.removeItem("lock-auto-recover"));
-      }, this.changeSyncStatus = (t) => {
+      }, this.changeSyncStatus = t => {
         this.master = !1, this.downloading = t.downloading, this.backuping = t.backuping, this.isBackup = t.isBackup, this.syncFail = t.syncFail, this.syncFailMsg = t.syncFailMsg, this.syncSucsess = t.syncSucsess, (this.syncSucsess || this.syncFail) && this.syncEnd();
       };
     }
@@ -6460,7 +6460,7 @@ i-input {
       let s;
       if (this.master = !0, t) this.isBackup = !0, this.backuping = !0, s = await a.d.autoBackup(e, i);else {
         const t = {};
-        await n.a.all(j.map(async (e) => {
+        await n.a.all(j.map(async e => {
           const i = await e.getBackupData();
           t[e.backupFileKey] = i;
         })), s = await a.d.manualBackup(t);
@@ -6543,12 +6543,12 @@ i-input {
     showModalAndCheckType(t = !1) {
       return new n.a((e, i) => {
         var o;
-        if (t && ModalFirstSync.hide(), null === (o = ModalFirstSync.instance) || void 0 === o ? void 0 : o.show) return void e(null);
+        if (t && w.hide(), null === (o = w.instance) || void 0 === o ? void 0 : o.show) return void e(null);
         const a = Object(r.j)(this.waitMergeData);
-        ModalFirstSync.create(async (o) => {
+        w.create(async o => {
           this.mergeType = o, this.diffColorItems();
           try {
-            localStorage.setItem("restoring", "1"), await n.a.all(j.map(async (t) => {
+            localStorage.setItem("restoring", "1"), await n.a.all(j.map(async t => {
               if (a && a[t.backupFileKey]) if (1 === o) t.restartAutoBackupReaction(!0);else if (2 === o) try {
                 await t.mergeRemote(a[t.backupFileKey], !0), "site" === t.backupFileKey && l.a.setRedirectVersion("");
               } catch (t) {} else {
@@ -6569,7 +6569,7 @@ i-input {
       });
     }
     useLocalData(t) {
-      j.map(async (e) => {
+      j.map(async e => {
         if (null == t ? void 0 : t[e.backupFileKey]) try {
           await e.mergeRemote(t[e.backupFileKey], !0);
         } catch (t) {
@@ -6578,7 +6578,7 @@ i-input {
       });
     }
     async useLocalDataWithCheck(t) {
-      j.some((e) => {
+      j.some(e => {
         if (t && t[e.backupFileKey]) {
           console.log("diffData ~ st.backupFileKey", e.backupFileKey);
           return e.diffRemote(t[e.backupFileKey]);
@@ -6587,10 +6587,10 @@ i-input {
       }) ? await this.showModalAndCheckImportType(t) : this.useLocalData(t);
     }
     showModalAndCheckImportType(t) {
-      return new n.a((e) => {
-        ModalImportType.create(async (i) => {
+      return new n.a(e => {
+        _.create(async i => {
           try {
-            await n.a.all(j.map(async (e) => {
+            await n.a.all(j.map(async e => {
               if (t && t[e.backupFileKey]) if (1 === i) try {
                 await e.mergeRemote(t[e.backupFileKey], !0), "site" === e.backupFileKey && l.a.setRedirectVersion("");
               } catch (t) {} else {
@@ -6608,14 +6608,14 @@ i-input {
       });
     }
     useRemote(t, e, i = !1) {
-      return new n.a(async (o) => {
+      return new n.a(async o => {
         if (Object(r.i)(() => {
           this.waitMergeData = null, this.waitMergeId = null;
-        }), e) await n.a.all(j.map(async (e) => {
+        }), e) await n.a.all(j.map(async e => {
           if (null == t ? void 0 : t[e.backupFileKey]) try {
             await e.mergeRemote(t[e.backupFileKey], !0), "site" === e.backupFileKey && l.a.setRedirectVersion("");
           } catch (t) {}
-        })), this.mergeType = 2, this.diffColorItems(), o(null);else if (this.isRecovered) await n.a.all(j.map(async (e) => {
+        })), this.mergeType = 2, this.diffColorItems(), o(null);else if (this.isRecovered) await n.a.all(j.map(async e => {
           if (null == t ? void 0 : t[e.backupFileKey]) if (i) try {
             await e.mergeRemote(t[e.backupFileKey], !0);
           } catch (t) {} else {
@@ -6626,7 +6626,7 @@ i-input {
             e.restartAutoBackupReaction();
           }
         })), o(null);else {
-          j.some((e) => {
+          j.some(e => {
             if (t && t[e.backupFileKey]) {
               console.log("diffData ~ st.backupFileKey", e.backupFileKey);
               return e.diffRemote(t[e.backupFileKey]);
@@ -6635,7 +6635,7 @@ i-input {
           }) ? (Object(r.i)(() => {
             var e;
             this.waitMergeData = t, this.waitMergeId = null === (e = this.autosSyncList[0]) || void 0 === e ? void 0 : e.id;
-          }), await this.showModalAndCheckType(!0), o(null)) : (this.mergeType = 2, this.diffColorItems(), await n.a.all(j.map(async (e) => {
+          }), await this.showModalAndCheckType(!0), o(null)) : (this.mergeType = 2, this.diffColorItems(), await n.a.all(j.map(async e => {
             if (null == t ? void 0 : t[e.backupFileKey]) try {
               await e.mergeRemote(t[e.backupFileKey], !0);
             } catch (t) {}
@@ -6644,7 +6644,7 @@ i-input {
       });
     }
     pushAutoBackupPipe(t) {
-      g.userStore.isLogin && this.isOpenSync && (Object.keys(t).forEach((e) => {
+      g.userStore.isLogin && this.isOpenSync && (Object.keys(t).forEach(e => {
         this.autoBackupPipe.data[e] = t[e], this.autoBackupPipe.websocketKeys.includes(e) || this.autoBackupPipe.websocketKeys.push(e);
       }), this.autoBackupPipe.timestamp = Date.now());
     }
@@ -6670,24 +6670,24 @@ i-input {
       await d.a.mergeCustomColor(o, i, Number(e), !0), g.userStore.setWpColorUpdate(t);
     }
   }
-  I([r.g], SyncStore.prototype, "downloading", void 0), I([r.g], SyncStore.prototype, "backuping", void 0), I([r.g], SyncStore.prototype, "isBackup", void 0), I([r.g], SyncStore.prototype, "isOpenSync", void 0), I([r.g], SyncStore.prototype, "syncId", void 0), I([r.g], SyncStore.prototype, "lastSyncTime", void 0), I([r.g], SyncStore.prototype, "syncSucsess", void 0), I([r.g], SyncStore.prototype, "syncFail", void 0), I([r.g], SyncStore.prototype, "syncFailMsg", void 0), I([r.g], SyncStore.prototype, "autosSyncList", void 0), I([r.g], SyncStore.prototype, "waitMergeData", void 0), I([r.g], SyncStore.prototype, "waitMergeId", void 0), I([r.g], SyncStore.prototype, "manualSyncList", void 0), I([r.g], SyncStore.prototype, "isRecovered", void 0), I([r.g], SyncStore.prototype, "recoverErrorTimes", void 0), I([r.g], SyncStore.prototype, "master", void 0), I([r.g], SyncStore.prototype, "prerender", void 0), I([r.g], SyncStore.prototype, "autoBackupPipe", void 0), I([r.e], SyncStore.prototype, "autoSyncing", null), I([r.b], SyncStore.prototype, "changeSyncSwitch", null), I([r.b], SyncStore.prototype, "autoBackup", null), I([r.b], SyncStore.prototype, "manualBackup", null), I([r.b], SyncStore.prototype, "toSync", null), I([r.b], SyncStore.prototype, "backupEnd", null), I([r.b], SyncStore.prototype, "downloadEnd", null), I([r.b], SyncStore.prototype, "syncEnd", null), I([r.b], SyncStore.prototype, "getSyncList", null), I([r.b], SyncStore.prototype, "getDetail", null), I([r.b], SyncStore.prototype, "tiggerBackup", null), I([r.b], SyncStore.prototype, "getV1RemoteData", null), I([r.b], SyncStore.prototype, "changeRecoveredStatus", null), I([r.b], SyncStore.prototype, "getAutoLatest", void 0), I([r.b], SyncStore.prototype, "pushAutoBackupPipe", null), I([r.b], SyncStore.prototype, "cleanupPipe", null), I([r.b], SyncStore.prototype, "clearList", null), I([r.b], SyncStore.prototype, "changeSyncStatus", void 0);
-  const syncStore = new SyncStore();
-  syncStore.initSyncStore(A.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
+  I([r.g], $.prototype, "downloading", void 0), I([r.g], $.prototype, "backuping", void 0), I([r.g], $.prototype, "isBackup", void 0), I([r.g], $.prototype, "isOpenSync", void 0), I([r.g], $.prototype, "syncId", void 0), I([r.g], $.prototype, "lastSyncTime", void 0), I([r.g], $.prototype, "syncSucsess", void 0), I([r.g], $.prototype, "syncFail", void 0), I([r.g], $.prototype, "syncFailMsg", void 0), I([r.g], $.prototype, "autosSyncList", void 0), I([r.g], $.prototype, "waitMergeData", void 0), I([r.g], $.prototype, "waitMergeId", void 0), I([r.g], $.prototype, "manualSyncList", void 0), I([r.g], $.prototype, "isRecovered", void 0), I([r.g], $.prototype, "recoverErrorTimes", void 0), I([r.g], $.prototype, "master", void 0), I([r.g], $.prototype, "prerender", void 0), I([r.g], $.prototype, "autoBackupPipe", void 0), I([r.e], $.prototype, "autoSyncing", null), I([r.b], $.prototype, "changeSyncSwitch", null), I([r.b], $.prototype, "autoBackup", null), I([r.b], $.prototype, "manualBackup", null), I([r.b], $.prototype, "toSync", null), I([r.b], $.prototype, "backupEnd", null), I([r.b], $.prototype, "downloadEnd", null), I([r.b], $.prototype, "syncEnd", null), I([r.b], $.prototype, "getSyncList", null), I([r.b], $.prototype, "getDetail", null), I([r.b], $.prototype, "tiggerBackup", null), I([r.b], $.prototype, "getV1RemoteData", null), I([r.b], $.prototype, "changeRecoveredStatus", null), I([r.b], $.prototype, "getAutoLatest", void 0), I([r.b], $.prototype, "pushAutoBackupPipe", null), I([r.b], $.prototype, "cleanupPipe", null), I([r.b], $.prototype, "clearList", null), I([r.b], $.prototype, "changeSyncStatus", void 0);
+  const C = new $();
+  C.initSyncStore(A.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
   Object(r.c)(() => {
     var t;
-    if (syncStore.firstSync) {
+    if (C.firstSync) {
       const {
         isOpenSync: e,
         isRecovered: i,
         downloading: o
-      } = syncStore;
-      if (g.userStore.isLogin && e && i && !o && !(null === (t = ModalFirstSync.instance) || void 0 === t ? void 0 : t.show)) {
+      } = C;
+      if (g.userStore.isLogin && e && i && !o && !(null === (t = w.instance) || void 0 === t ? void 0 : t.show)) {
         const {
           data: t,
           websocketKeys: e,
           timestamp: i
-        } = syncStore.autoBackupPipe;
-        (async (t) => {
+        } = C.autoBackupPipe;
+        (async t => {
           const {
               data: e,
               websocketKeys: i,
@@ -6697,10 +6697,10 @@ i-input {
           if (Object.keys(a).length) try {
             const t = localStorage.getItem("lock-auto-backup");
             if (t && Date.now() - Number(t) < 4e3) return;
-            localStorage.setItem("lock-auto-backup", "" + Date.now()), 0 === syncStore.autosSyncList.length ? await n.a.all(j.map(async (t) => {
+            localStorage.setItem("lock-auto-backup", "" + Date.now()), 0 === C.autosSyncList.length ? await n.a.all(j.map(async t => {
               const e = await t.getBackupData();
               a[t.backupFileKey] = e;
-            })) : await n.a.all(j.map(async (t) => {
+            })) : await n.a.all(j.map(async t => {
               if (i.includes(t.backupFileKey)) {
                 const e = await t.getBackupData();
                 a[t.backupFileKey] = e;
@@ -6708,9 +6708,9 @@ i-input {
             }));
             const {
               error: e
-            } = await syncStore.autoBackup(Object(r.j)(a), i.join(","));
+            } = await C.autoBackup(Object(r.j)(a), i.join(","));
             if (e) return;
-            syncStore.cleanupPipe(o), localStorage.removeItem("lock-auto-backup");
+            C.cleanupPipe(o), localStorage.removeItem("lock-auto-backup");
           } catch (t) {}
         })({
           data: t,
@@ -6722,33 +6722,33 @@ i-input {
   }, {
     delay: 4e3
   }), Object(r.c)(() => {
-    if (syncStore.firstSync) {
-      const t = syncStore.isOpenSync && g.userStore.isLogin;
+    if (C.firstSync) {
+      const t = C.isOpenSync && g.userStore.isLogin;
       k.slave.postTask("slave:change-sync", {
         status: t,
         userInfo: {
           uid: g.userStore.userInfo.uid,
           secret: g.userStore.userInfo.secret
         }
-      }), t ? syncStore.autoRunGetAutoLatest() : g.userStore.isLogin && 0 === syncStore.autosSyncList.length && 0 === syncStore.manualSyncList.length ? syncStore.getSyncList() : g.userStore.isLogin || syncStore.clearList();
+      }), t ? C.autoRunGetAutoLatest() : g.userStore.isLogin && 0 === C.autosSyncList.length && 0 === C.manualSyncList.length ? C.getSyncList() : g.userStore.isLogin || C.clearList();
     }
   }, {
     delay: 100
   }), Object(r.c)(() => {
-    syncStore.firstSync && (syncStore.isOpenSync && g.userStore.isLogin || (syncStore.changeRecoveredStatus(!1), Object(r.i)(() => {
-      syncStore.syncId = "", syncStore.waitMergeId = null, syncStore.waitMergeData = null;
+    C.firstSync && (C.isOpenSync && g.userStore.isLogin || (C.changeRecoveredStatus(!1), Object(r.i)(() => {
+      C.syncId = "", C.waitMergeId = null, C.waitMergeData = null;
     }), localStorage.removeItem("pre-sync-id")));
   }), Object(r.c)(() => {
-    syncStore.firstSync && g.userStore.isLogin && 0 === g.userStore.userInfo["auto-backup"] && 0 === syncStore.autosSyncList.length && l.a.restartAutoBackupReaction(!0);
+    C.firstSync && g.userStore.isLogin && 0 === g.userStore.userInfo["auto-backup"] && 0 === C.autosSyncList.length && l.a.restartAutoBackupReaction(!0);
   }), Object(r.c)(() => {
-    if (syncStore.firstSync && syncStore.master) {
+    if (C.firstSync && C.master) {
       const t = {
-        downloading: syncStore.downloading,
-        backuping: syncStore.backuping,
-        syncSucsess: syncStore.syncSucsess,
-        syncFail: syncStore.syncFail,
-        syncFailMsg: syncStore.syncFailMsg,
-        isBackup: syncStore.isBackup
+        downloading: C.downloading,
+        backuping: C.backuping,
+        syncSucsess: C.syncSucsess,
+        syncFail: C.syncFail,
+        syncFailMsg: C.syncFailMsg,
+        isBackup: C.isBackup
       };
       k.slave.sendMessage("tabs-sync-status", t);
     }
@@ -6756,11 +6756,11 @@ i-input {
     delay: 20
   }), Object(r.c)(() => {
     var t;
-    syncStore.firstSync && syncStore.autosSyncList.length && (syncStore.waitMergeId === (null === (t = syncStore.autosSyncList[0]) || void 0 === t ? void 0 : t.id) ? syncStore.showModalAndCheckType() : ModalFirstSync.hide());
+    C.firstSync && C.autosSyncList.length && (C.waitMergeId === (null === (t = C.autosSyncList[0]) || void 0 === t ? void 0 : t.id) ? C.showModalAndCheckType() : w.hide());
   }, {
     delay: 1
   }), window.addEventListener("beforeunload", () => {
-    syncStore.master && k.slave.sendMessage("tabs-sync-status", {
+    C.master && k.slave.sendMessage("tabs-sync-status", {
       downloading: !1,
       backuping: !1,
       syncSucsess: !1,
@@ -6768,7 +6768,7 @@ i-input {
       syncFailMsg: "",
       isBackup: !1
     });
-  }), Object(r.h)(() => syncStore.firstSync, async (t) => {}, {
+  }), Object(r.h)(() => C.firstSync, async t => {}, {
     delay: 1e3
   }), S.a.sendPageView({
     page: "newtab"
@@ -6777,7 +6777,7 @@ i-input {
   "use strict";
 
   i.d(e, "a", function () {
-    return wallpaperStore;
+    return S;
   });
   i(19), i(64), i(7);
   var o = i(2),
@@ -6809,53 +6809,53 @@ i-input {
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
   const k = i(474);
-  class WallpaperStore extends r.a {
+  class O extends r.a {
     constructor() {
-      super(), this.url = k, this.urlInUI = k, this.rawUrl = k, this.setWpSouceCount = (t) => this.wpSourceCount = t, this.type = "default", this.switchType = "disabled", this.setSwitchType = (t) => {
+      super(), this.url = k, this.urlInUI = k, this.rawUrl = k, this.setWpSouceCount = t => this.wpSourceCount = t, this.type = "default", this.switchType = "disabled", this.setSwitchType = t => {
         this.switchType = t, this._updateTimer(!0);
-      }, this.setWpSourceCount = (t) => this.wpSourceCount = t, this.wpExt = "png", this.list = [], this.index = -1, this.timeEnd = 0, this.remoteData = [], this.opacity = 40, this.blur = 0, this.setOpacity = (t) => this.opacity = t, this.setBlur = (t) => this.blur = t, this.liked = [], this.setLiked = (t) => {
+      }, this.setWpSourceCount = t => this.wpSourceCount = t, this.wpExt = "png", this.list = [], this.index = -1, this.timeEnd = 0, this.remoteData = [], this.opacity = 40, this.blur = 0, this.setOpacity = t => this.opacity = t, this.setBlur = t => this.blur = t, this.liked = [], this.setLiked = t => {
         this.liked = t;
-      }, this.customColorItems = [], this.setCustomColorItems = (t) => this.customColorItems = t, this._rgbaToHex = (t) => {
+      }, this.customColorItems = [], this.setCustomColorItems = t => this.customColorItems = t, this._rgbaToHex = t => {
         const e = t.replace(/rgba?\(/, "").replace(/\)/, "").replace(/[\s+]/g, "").split(","),
           i = parseFloat(e[3] || "1"),
           o = Math.floor(i * parseInt(e[0]) + 255 * (1 - i)),
           n = Math.floor(i * parseInt(e[1]) + 255 * (1 - i)),
           r = Math.floor(i * parseInt(e[2]) + 255 * (1 - i));
         return ("0" + o.toString(16)).slice(-2) + ("0" + n.toString(16)).slice(-2) + ("0" + r.toString(16)).slice(-2);
-      }, this._maxCollectionlen = 100, this.cloudCollection = [], this.appendCloudCollection = (t) => this.cloudCollection.push(t), this.setCloudCollection = (t) => this.cloudCollection = t, this._maxRecentUsedLen = 100, this.cloudRecentUsedOrder = {}, this.setCloudRecentUsedOrder = (t) => {
+      }, this._maxCollectionlen = 100, this.cloudCollection = [], this.appendCloudCollection = t => this.cloudCollection.push(t), this.setCloudCollection = t => this.cloudCollection = t, this._maxRecentUsedLen = 100, this.cloudRecentUsedOrder = {}, this.setCloudRecentUsedOrder = t => {
         const {
             cloudRecentUsedOrder: e,
             cloudRecentUsed: i
           } = this,
           o = {};
-        Object.keys(e).forEach((t) => {
+        Object.keys(e).forEach(t => {
           i.includes(t) && (o[t] = e[t]);
         }), o[t] = Date.now(), this.cloudRecentUsedOrder = o;
-      }, this.cloudRecentUsed = [], this.setCloudRecentUsed = (t) => {
+      }, this.cloudRecentUsed = [], this.setCloudRecentUsed = t => {
         const e = Object.keys(this.cloudRecentUsedOrder);
-        t.forEach((t) => {
+        t.forEach(t => {
           const i = e.indexOf(t);
           -1 !== i && e.splice(i, 1);
-        }), e.length > 0 && e.forEach((t) => {
+        }), e.length > 0 && e.forEach(t => {
           delete this.localRecentUsedOrder[t];
         }), this.cloudRecentUsed = t;
-      }, this.appendCloudRecentUsed = (t) => {
+      }, this.appendCloudRecentUsed = t => {
         this.cloudRecentUsed.push(t), this.cloudRecentUsed = Array.from(new Set(this.cloudRecentUsed));
-      }, this.localRecentUsedOrder = {}, this.setLocalRecentUsedOrder = (t) => {
+      }, this.localRecentUsedOrder = {}, this.setLocalRecentUsedOrder = t => {
         this.localRecentUsedOrder[t] = Date.now();
-      }, this.localRecentUsed = [], this.setLocalRecentUsed = (t) => {
+      }, this.localRecentUsed = [], this.setLocalRecentUsed = t => {
         const e = Object.keys(this.localRecentUsedOrder);
-        t.forEach((t) => {
+        t.forEach(t => {
           const i = e.indexOf(t);
           -1 !== i && e.splice(i, 1);
-        }), e.length > 0 && e.forEach((t) => {
+        }), e.length > 0 && e.forEach(t => {
           delete this.localRecentUsedOrder[t];
         }), this.localRecentUsed = t;
-      }, this.appendLocalRecentUsed = (t) => {
+      }, this.appendLocalRecentUsed = t => {
         this.localRecentUsed.push(t), this.localRecentUsed = Array.from(new Set(this.localRecentUsed));
-      }, this.isLibraryItem = (t) => t.includes(window.__INFINITY__.wpLibraryItemId), this.isLocal = (t) => t.includes(window.__INFINITY__.wpId), this.isColorItem = (t) => t.includes(window.__INFINITY__.wpColorId), this.isCurrentWp = (t) => this.id === t, this.diffRemote = (t) => {
+      }, this.isLibraryItem = t => t.includes(window.__INFINITY__.wpLibraryItemId), this.isLocal = t => t.includes(window.__INFINITY__.wpId), this.isColorItem = t => t.includes(window.__INFINITY__.wpColorId), this.isCurrentWp = t => this.id === t, this.diffRemote = t => {
         const e = ["type", "switchType", "timeEnd", "id", "wpSource", "opacity", "blur", "customColorItems"],
-          i = Object.keys(t).every((i) => !e.includes(i) || o.d.structural(this[i], t[i]));
+          i = Object.keys(t).every(i => !e.includes(i) || o.d.structural(this[i], t[i]));
         let n = !1;
         return "local" !== t.type && t.url && (n = this.urlInUI !== t.url), !i || n;
       }, this.nextPage = 0, this.totalPage = -1, this.delay = -1, this._whenLocalSynced = async () => {
@@ -6869,10 +6869,10 @@ i-input {
                 "--wallpaper-alpha": e / 100,
                 "--wallpaper-filter": i / 5 + "px"
               };
-            Object.keys(o).forEach((t) => {
+            Object.keys(o).forEach(t => {
               document.body.style.setProperty(t, o[t]);
             });
-          }), Object(o.h)(() => t.type, (e) => {
+          }), Object(o.h)(() => t.type, e => {
             e.includes("Auto") || ("bing" !== e ? t.wpSource && (t.wpSource = void 0) : t.wpSource = e, t.switchType = "disabled", h());
           }), Object(o.c)(() => {
             const {
@@ -6911,7 +6911,7 @@ i-input {
         } finally {
           this._syncLock = !1;
         }
-      }, this.windmillRotating = !1, this._windmillPrevRotateSpeed = 0, this._windmillPrevRotateDegree = 0, this._windmillPrevRotateTime = -1, this.performWindmillRotate = (t) => {
+      }, this.windmillRotating = !1, this._windmillPrevRotateSpeed = 0, this._windmillPrevRotateDegree = 0, this._windmillPrevRotateTime = -1, this.performWindmillRotate = t => {
         if (-1 === this._windmillPrevRotateTime) return this._windmillPrevRotateTime = t, void requestAnimationFrame(this.performWindmillRotate);
         const e = t - this._windmillPrevRotateTime;
         let i = this._windmillPrevRotateDegree;
@@ -7111,13 +7111,13 @@ i-input {
       -1 !== e && this.customColorItems.splice(e, 1);
     }
     _rgbToHex(t) {
-      return t.map((t) => t.toString(16).padStart(0)).reduce((t, e) => t + e);
+      return t.map(t => t.toString(16).padStart(0)).reduce((t, e) => t + e);
     }
     async addCustomColorItem(t) {
       if (this.includesColorItem(t)) return;
       const e = this._rgbaToHex(t),
         i = window.__INFINITY__.color_list,
-        o = i.map((t) => v.a.hexColorDelta(e, t)),
+        o = i.map(t => v.a.hexColorDelta(e, t)),
         n = i[o.indexOf(Math.max.apply(null, o))],
         r = {
           id: `${window.__INFINITY__.wpColorId}${Object(y.a)()}`,
@@ -7184,7 +7184,7 @@ i-input {
     }
     removeCloudRecentUsedP(t) {
       const e = Object(o.j)(this.cloudRecentUsed);
-      t.forEach((t) => {
+      t.forEach(t => {
         const i = e.indexOf(t);
         -1 !== i && e.splice(i, 1);
       }), this.setCloudRecentUsed(e);
@@ -7194,7 +7194,7 @@ i-input {
     }
     async getBackupData() {
       const t = {};
-      this.backupValueKeys.forEach((e) => {
+      this.backupValueKeys.forEach(e => {
         t[e] = Object(o.j)(this[e]);
       });
       try {
@@ -7228,7 +7228,7 @@ i-input {
       this.type = t;
     }
     _merge(t) {
-      Object.keys(t).forEach((e) => {
+      Object.keys(t).forEach(e => {
         this[e] !== t[e] && (this[e] = t[e]);
       });
     }
@@ -7250,10 +7250,10 @@ i-input {
       switch (i) {
         case 1:
           if (0 === t.length) return;
-          await Object(f.setCustomColorItems)(t.map((t) => (delete t.type, t)));
+          await Object(f.setCustomColorItems)(t.map(t => (delete t.type, t)));
           break;
         case 2:
-          wallpaperStore.setCustomColorItems(e.map((t) => (t.type = "color", t)));
+          S.setCustomColorItems(e.map(t => (t.type = "color", t)));
           break;
         case 0:
           {
@@ -7267,7 +7267,7 @@ i-input {
               const o = e[t];
               n.includes(o.id) || (i.push(o), n.push(o.id));
             }
-            o && (await Object(f.setCustomColorItems)(i.map((t) => (delete t.type, t)))), wallpaperStore.setCustomColorItems(i.map((t) => ("type" in t || (t.type = "color"), t)));
+            o && (await Object(f.setCustomColorItems)(i.map(t => (delete t.type, t)))), S.setCustomColorItems(i.map(t => ("type" in t || (t.type = "color"), t)));
           }
       }
     }
@@ -7335,15 +7335,15 @@ i-input {
       x.a.onlyOneItem || x.a.ready || (await this._prepareNextWp()), this.setAutoWallpaperRaw(x.a.nextItem), x.a.setReady(!1), x.a.clearNextData();
     }
   }
-  _([o.g], WallpaperStore.prototype, "id", void 0), _([o.g], WallpaperStore.prototype, "url", void 0), _([o.g], WallpaperStore.prototype, "urlInUI", void 0), _([o.g], WallpaperStore.prototype, "rawUrl", void 0), _([o.g], WallpaperStore.prototype, "wpSource", void 0), _([o.g], WallpaperStore.prototype, "wpSourceCount", void 0), _([o.b], WallpaperStore.prototype, "setWpSouceCount", void 0), _([o.g], WallpaperStore.prototype, "type", void 0), _([o.g], WallpaperStore.prototype, "switchType", void 0), _([o.b], WallpaperStore.prototype, "setSwitchType", void 0), _([o.b], WallpaperStore.prototype, "setWpSourceCount", void 0), _([o.g], WallpaperStore.prototype, "wpSourceName", void 0), _([o.b], WallpaperStore.prototype, "setWpSourceName", null), _([o.g], WallpaperStore.prototype, "imageName", void 0), _([o.g], WallpaperStore.prototype, "imageSource", void 0), _([o.g], WallpaperStore.prototype, "imageType", void 0), _([o.b], WallpaperStore.prototype, "setWallpaper", null), _([o.g], WallpaperStore.prototype, "color", void 0), _([o.b], WallpaperStore.prototype, "setColor", null), _([o.b], WallpaperStore.prototype, "setCloudWallpaper", null), _([o.b], WallpaperStore.prototype, "setCloudWallpaperRaw", null), _([o.b], WallpaperStore.prototype, "setAutoWallpaperRaw", null), _([o.g], WallpaperStore.prototype, "wpExt", void 0), _([o.b], WallpaperStore.prototype, "setWpExt", null), _([o.b], WallpaperStore.prototype, "enableBingWallpaper", null), _([o.b], WallpaperStore.prototype, "setBingWallpaper", null), _([o.g], WallpaperStore.prototype, "list", void 0), _([o.b], WallpaperStore.prototype, "setList", null), _([o.b], WallpaperStore.prototype, "pushList", null), _([o.g], WallpaperStore.prototype, "index", void 0), _([o.b], WallpaperStore.prototype, "setIndex", null), _([o.g], WallpaperStore.prototype, "timeEnd", void 0), _([o.b], WallpaperStore.prototype, "setTimeEnd", null), _([o.g], WallpaperStore.prototype, "remoteData", void 0), _([o.b], WallpaperStore.prototype, "setRemoteData", null), _([o.b], WallpaperStore.prototype, "pushRemoteData", null), _([o.b], WallpaperStore.prototype, "spliceRemoteData", null), _([o.g], WallpaperStore.prototype, "opacity", void 0), _([o.g], WallpaperStore.prototype, "blur", void 0), _([o.b], WallpaperStore.prototype, "setOpacity", void 0), _([o.b], WallpaperStore.prototype, "setBlur", void 0), _([o.e], WallpaperStore.prototype, "isAuto", null), _([o.g], WallpaperStore.prototype, "liked", void 0), _([o.b], WallpaperStore.prototype, "setLiked", void 0), _([o.b], WallpaperStore.prototype, "removeLiked", null), _([o.b], WallpaperStore.prototype, "addLiked", null), _([o.g], WallpaperStore.prototype, "customColorItems", void 0), _([o.b], WallpaperStore.prototype, "setCustomColorItems", void 0), _([o.b], WallpaperStore.prototype, "pushCustomColor", null), _([o.b], WallpaperStore.prototype, "removeCustomColor", null), _([o.b], WallpaperStore.prototype, "addCustomColorItem", null), _([o.g], WallpaperStore.prototype, "cloudCollection", void 0), _([o.b], WallpaperStore.prototype, "appendCloudCollection", void 0), _([o.b], WallpaperStore.prototype, "setCloudCollection", void 0), _([o.b], WallpaperStore.prototype, "addCloudCollectionP", null), _([o.b], WallpaperStore.prototype, "removeCloudCollectionP", null), _([o.e], WallpaperStore.prototype, "collectionLen", null), _([o.g], WallpaperStore.prototype, "cloudRecentUsed", void 0), _([o.b], WallpaperStore.prototype, "dropCloudRecentUsed", null), _([o.b], WallpaperStore.prototype, "setCloudRecentUsed", void 0), _([o.b], WallpaperStore.prototype, "appendCloudRecentUsed", void 0), _([o.g], WallpaperStore.prototype, "localRecentUsed", void 0), _([o.b], WallpaperStore.prototype, "setLocalRecentUsed", void 0), _([o.b], WallpaperStore.prototype, "appendLocalRecentUsed", void 0), _([o.e], WallpaperStore.prototype, "recentUsedLen", null), _([o.b], WallpaperStore.prototype, "addLocalRecentP", null), _([o.b], WallpaperStore.prototype, "addCloudRecentP", null), _([o.b], WallpaperStore.prototype, "removeCloudRecentUsedP", null), _([o.g], WallpaperStore.prototype, "delay", void 0), _([o.b], WallpaperStore.prototype, "setDefaultWallpaper", null), _([o.b], WallpaperStore.prototype, "_setCloudAutoAfterInit", null), _([o.b], WallpaperStore.prototype, "setType", null), _([o.b], WallpaperStore.prototype, "_merge", null), _([o.b], WallpaperStore.prototype, "mergeRemote", void 0), _([o.b], WallpaperStore.prototype, "randomWallpaper", null), _([o.b], WallpaperStore.prototype, "enableUserLibraryAuto", null), _([o.b], WallpaperStore.prototype, "enableCloudAuto", null), _([o.b], WallpaperStore.prototype, "switchWallpaper", null);
-  const wallpaperStore = new WallpaperStore();
+  _([o.g], O.prototype, "id", void 0), _([o.g], O.prototype, "url", void 0), _([o.g], O.prototype, "urlInUI", void 0), _([o.g], O.prototype, "rawUrl", void 0), _([o.g], O.prototype, "wpSource", void 0), _([o.g], O.prototype, "wpSourceCount", void 0), _([o.b], O.prototype, "setWpSouceCount", void 0), _([o.g], O.prototype, "type", void 0), _([o.g], O.prototype, "switchType", void 0), _([o.b], O.prototype, "setSwitchType", void 0), _([o.b], O.prototype, "setWpSourceCount", void 0), _([o.g], O.prototype, "wpSourceName", void 0), _([o.b], O.prototype, "setWpSourceName", null), _([o.g], O.prototype, "imageName", void 0), _([o.g], O.prototype, "imageSource", void 0), _([o.g], O.prototype, "imageType", void 0), _([o.b], O.prototype, "setWallpaper", null), _([o.g], O.prototype, "color", void 0), _([o.b], O.prototype, "setColor", null), _([o.b], O.prototype, "setCloudWallpaper", null), _([o.b], O.prototype, "setCloudWallpaperRaw", null), _([o.b], O.prototype, "setAutoWallpaperRaw", null), _([o.g], O.prototype, "wpExt", void 0), _([o.b], O.prototype, "setWpExt", null), _([o.b], O.prototype, "enableBingWallpaper", null), _([o.b], O.prototype, "setBingWallpaper", null), _([o.g], O.prototype, "list", void 0), _([o.b], O.prototype, "setList", null), _([o.b], O.prototype, "pushList", null), _([o.g], O.prototype, "index", void 0), _([o.b], O.prototype, "setIndex", null), _([o.g], O.prototype, "timeEnd", void 0), _([o.b], O.prototype, "setTimeEnd", null), _([o.g], O.prototype, "remoteData", void 0), _([o.b], O.prototype, "setRemoteData", null), _([o.b], O.prototype, "pushRemoteData", null), _([o.b], O.prototype, "spliceRemoteData", null), _([o.g], O.prototype, "opacity", void 0), _([o.g], O.prototype, "blur", void 0), _([o.b], O.prototype, "setOpacity", void 0), _([o.b], O.prototype, "setBlur", void 0), _([o.e], O.prototype, "isAuto", null), _([o.g], O.prototype, "liked", void 0), _([o.b], O.prototype, "setLiked", void 0), _([o.b], O.prototype, "removeLiked", null), _([o.b], O.prototype, "addLiked", null), _([o.g], O.prototype, "customColorItems", void 0), _([o.b], O.prototype, "setCustomColorItems", void 0), _([o.b], O.prototype, "pushCustomColor", null), _([o.b], O.prototype, "removeCustomColor", null), _([o.b], O.prototype, "addCustomColorItem", null), _([o.g], O.prototype, "cloudCollection", void 0), _([o.b], O.prototype, "appendCloudCollection", void 0), _([o.b], O.prototype, "setCloudCollection", void 0), _([o.b], O.prototype, "addCloudCollectionP", null), _([o.b], O.prototype, "removeCloudCollectionP", null), _([o.e], O.prototype, "collectionLen", null), _([o.g], O.prototype, "cloudRecentUsed", void 0), _([o.b], O.prototype, "dropCloudRecentUsed", null), _([o.b], O.prototype, "setCloudRecentUsed", void 0), _([o.b], O.prototype, "appendCloudRecentUsed", void 0), _([o.g], O.prototype, "localRecentUsed", void 0), _([o.b], O.prototype, "setLocalRecentUsed", void 0), _([o.b], O.prototype, "appendLocalRecentUsed", void 0), _([o.e], O.prototype, "recentUsedLen", null), _([o.b], O.prototype, "addLocalRecentP", null), _([o.b], O.prototype, "addCloudRecentP", null), _([o.b], O.prototype, "removeCloudRecentUsedP", null), _([o.g], O.prototype, "delay", void 0), _([o.b], O.prototype, "setDefaultWallpaper", null), _([o.b], O.prototype, "_setCloudAutoAfterInit", null), _([o.b], O.prototype, "setType", null), _([o.b], O.prototype, "_merge", null), _([o.b], O.prototype, "mergeRemote", void 0), _([o.b], O.prototype, "randomWallpaper", null), _([o.b], O.prototype, "enableUserLibraryAuto", null), _([o.b], O.prototype, "enableCloudAuto", null), _([o.b], O.prototype, "switchWallpaper", null);
+  const S = new O();
 }, function (t, e, i) {
   "use strict";
 
   i.r(e), i.d(e, "weatherStore", function () {
-    return weatherStore;
+    return v;
   }), i.d(e, "getCurrentWeather", function () {
-    return getCurrentWeather;
+    return y;
   });
   var o = i(5),
     n = i.n(o),
@@ -7352,7 +7352,7 @@ i-input {
     s = i(24),
     l = i(309),
     c = i(0);
-  const weatherCodeLabels = {
+  const p = {
       100: i18n("w_100"),
       101: i18n("w_101"),
       102: i18n("w_102"),
@@ -7514,8 +7514,8 @@ i-input {
         }
         return e;
       },
-      alyWIcon: (t) => `${c.a}/weather/code_${t.conditionCode}.png`,
-      alyText: (t) => weatherCodeLabels[t.conditionCode]
+      alyWIcon: t => `${c.a}/weather/code_${t.conditionCode}.png`,
+      alyText: t => p[t.conditionCode]
     };
   function h(t, e, i) {
     let o, n;
@@ -7539,12 +7539,12 @@ i-input {
       }
       return i;
     };
-  class WeatherStore extends l.a {
+  class b extends l.a {
     constructor() {
       super(...arguments), this.localData = {}, this.list = [], this.lastUpdated = +new Date(), this.unit = "celsius", this.isShowModal = !1, this.isShowSetting = !1, this.searchState = "none", this.citys = [];
     }
     get formateList() {
-      return this.list.filter((t) => t.items).map((t) => {
+      return this.list.filter(t => t.items).map(t => {
         var e = m(t, []);
         return e.items = e.items.map((t, e) => {
           var i = m(t, []);
@@ -7559,7 +7559,7 @@ i-input {
       var i;
       if (t === e) return;
       let o = [...this.list];
-      const n = o.findIndex((e) => e.cid === t);
+      const n = o.findIndex(e => e.cid === t);
       if (-1 === n) return;
       if ("bottom" === e) {
         const [t] = o.splice(n, 1);
@@ -7568,13 +7568,13 @@ i-input {
         const [t] = o.splice(n, 1);
         o.unshift(t);
       } else {
-        const t = o.findIndex((t) => t.cid === e);
+        const t = o.findIndex(t => t.cid === e);
         if (-1 === t) return;
         const [i] = o.splice(n, 1);
         o.splice(t, 0, i);
       }
-      const r = (null === (i = this.list.filter((t) => t.top)[0]) || void 0 === i ? void 0 : i.name) || "";
-      (r === t || r === e) && (o = this.list.map((t) => t.top ? Object.assign(Object.assign({}, t), {
+      const r = (null === (i = this.list.filter(t => t.top)[0]) || void 0 === i ? void 0 : i.name) || "";
+      (r === t || r === e) && (o = this.list.map(t => t.top ? Object.assign(Object.assign({}, t), {
         top: 0
       }) : t)), this.list = o;
     }
@@ -7609,8 +7609,8 @@ i-input {
       } catch (t) {}
     }
     async getWeatherByCid(t) {
-      t = t.filter((t) => t.name && t.cid && t.items);
-      return await n.a.all(t.map(async (t) => {
+      t = t.filter(t => t.name && t.cid && t.items);
+      return await n.a.all(t.map(async t => {
         if (t.cid) {
           const e = await a.h.getForecastWeather(t.cid);
           if (null == e ? void 0 : e.data) {
@@ -7650,7 +7650,7 @@ i-input {
         e ? Object(r.i)(() => {
           if (200 === e.status) {
             this.searchState = "done";
-            const t = e.cities.filter((t) => !this.filterCity(t.cid));
+            const t = e.cities.filter(t => !this.filterCity(t.cid));
             this.citys = t;
           }
         }) : Object(r.i)(() => {
@@ -7691,44 +7691,44 @@ i-input {
       this.isShowSetting = !1, this.isShowModal = !1;
     }
     toTop(t, e) {
-      this.list = this.list.map((i) => i.cid === t ? Object.assign(Object.assign({}, i), {
+      this.list = this.list.map(i => i.cid === t ? Object.assign(Object.assign({}, i), {
         top: 0 === e ? 1 : 0
       }) : Object.assign(Object.assign({}, i), {
         top: 0
       })).sort((t, e) => e.top - t.top);
     }
     toggleOpen(t) {
-      this.list = this.list.map((e) => e.cid === t ? Object.assign(Object.assign({}, e), {
+      this.list = this.list.map(e => e.cid === t ? Object.assign(Object.assign({}, e), {
         open: 0 === e.open ? 1 : 0
       }) : Object.assign({}, e));
     }
   }
-  f([r.g], WeatherStore.prototype, "localData", void 0), f([r.g], WeatherStore.prototype, "list", void 0), f([r.g], WeatherStore.prototype, "lastUpdated", void 0), f([r.g], WeatherStore.prototype, "unit", void 0), f([r.g], WeatherStore.prototype, "isShowModal", void 0), f([r.g], WeatherStore.prototype, "isShowSetting", void 0), f([r.g], WeatherStore.prototype, "searchState", void 0), f([r.g], WeatherStore.prototype, "citys", void 0), f([r.e], WeatherStore.prototype, "formateList", null), f([r.b], WeatherStore.prototype, "sortList", null), f([r.b], WeatherStore.prototype, "changeIndex", null), f([r.b], WeatherStore.prototype, "openModal", null), f([r.b], WeatherStore.prototype, "closeModal", null), f([r.b], WeatherStore.prototype, "updateList", null), f([r.b], WeatherStore.prototype, "mergeRemote", null), f([r.b], WeatherStore.prototype, "addCity", null), f([r.b], WeatherStore.prototype, "searchCitys", null), f([r.b], WeatherStore.prototype, "changeSelected", null), f([r.b], WeatherStore.prototype, "deleteCityWeather", null), f([r.b], WeatherStore.prototype, "changeUnit", null), f([r.b], WeatherStore.prototype, "toggleSetting", null), f([r.b], WeatherStore.prototype, "closeSetting", null), f([r.b], WeatherStore.prototype, "reset", null), f([r.b], WeatherStore.prototype, "toTop", null), f([r.b], WeatherStore.prototype, "toggleOpen", null);
-  const weatherStore = new WeatherStore();
-  weatherStore.initSyncStore(g.o, ["localData", "list", "unit", "lastUpdated"], {}), weatherStore.initAutoBackup("weather", ["list", "unit"]);
-  const getCurrentWeather = () => {
-    const t = weatherStore.formateList[0],
+  f([r.g], b.prototype, "localData", void 0), f([r.g], b.prototype, "list", void 0), f([r.g], b.prototype, "lastUpdated", void 0), f([r.g], b.prototype, "unit", void 0), f([r.g], b.prototype, "isShowModal", void 0), f([r.g], b.prototype, "isShowSetting", void 0), f([r.g], b.prototype, "searchState", void 0), f([r.g], b.prototype, "citys", void 0), f([r.e], b.prototype, "formateList", null), f([r.b], b.prototype, "sortList", null), f([r.b], b.prototype, "changeIndex", null), f([r.b], b.prototype, "openModal", null), f([r.b], b.prototype, "closeModal", null), f([r.b], b.prototype, "updateList", null), f([r.b], b.prototype, "mergeRemote", null), f([r.b], b.prototype, "addCity", null), f([r.b], b.prototype, "searchCitys", null), f([r.b], b.prototype, "changeSelected", null), f([r.b], b.prototype, "deleteCityWeather", null), f([r.b], b.prototype, "changeUnit", null), f([r.b], b.prototype, "toggleSetting", null), f([r.b], b.prototype, "closeSetting", null), f([r.b], b.prototype, "reset", null), f([r.b], b.prototype, "toTop", null), f([r.b], b.prototype, "toggleOpen", null);
+  const v = new b();
+  v.initSyncStore(g.o, ["localData", "list", "unit", "lastUpdated"], {}), v.initAutoBackup("weather", ["list", "unit"]);
+  const y = () => {
+    const t = v.formateList[0],
       e = null == t ? void 0 : t.items[0];
     if (!e) return {};
     return {
-      name: h(e.tmpMax, weatherStore.unit, !0),
+      name: h(e.tmpMax, v.unit, !0),
       bgColor: e._bgColor,
       bgImg: e._bgImg
     };
   };
   Object(r.c)(() => {
-    weatherStore.list.some((t) => !t || !t.cid) && (c.j && alert("error"), Object(r.i)(() => {
-      weatherStore.list = weatherStore.list.filter((t) => (null == t ? void 0 : t.name) && (null == t ? void 0 : t.cid) && (null == t ? void 0 : t.items));
+    v.list.some(t => !t || !t.cid) && (c.j && alert("error"), Object(r.i)(() => {
+      v.list = v.list.filter(t => (null == t ? void 0 : t.name) && (null == t ? void 0 : t.cid) && (null == t ? void 0 : t.items));
     }));
   });
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "b", function () {
-    return validators;
+    return o;
   });
   i(19);
-  const validators = {
+  const o = {
     isNonEmpty: (t, e) => "" === t ? e : void 0,
     minLength: (t, e, i) => t.length < e ? i : void 0,
     isEmail: (t, e) => /^\w+([+-.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/.test(t) ? void 0 : e,
@@ -7744,7 +7744,7 @@ i-input {
           n = i.errorMsg;
         this.cache.push(() => {
           const i = e.shift();
-          return e.unshift(t), e.push(n), validators[i].apply(null, e);
+          return e.unshift(t), e.push(n), o[i].apply(null, e);
         });
       }
     }
@@ -7759,7 +7759,7 @@ i-input {
   "use strict";
 
   i.d(e, "a", function () {
-    return siteStore;
+    return m;
   });
   i(7);
   var o = i(2),
@@ -7780,21 +7780,21 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class SiteStore extends a.a {
+  class f extends a.a {
     constructor() {
       super(...arguments), this.sites = [], this.editingId = null, this.currentPageIndex = 0, this.redirectVersion = "", this.updatedIconVersion = "", this.mergeSiteArray = (t, e, i) => {
-        const o = (t) => {
+        const o = t => {
             if ("object" == typeof t) {
               if (t.target === p.p.target) {
                 return ["target", "uuid"].reduce((e, i) => e + t[i], "");
               }
-              return Object.keys(t).filter((t) => "id" !== t && "updatetime" !== t).sort().reduce((e, i) => e + t[i], "");
+              return Object.keys(t).filter(t => "id" !== t && "updatetime" !== t).sort().reduce((e, i) => e + t[i], "");
             }
           },
-          n = ((t) => {
+          n = (t => {
             const e = Object.create(null),
-              i = (t) => {
-                t.forEach((t) => {
+              i = t => {
+                t.forEach(t => {
                   var o;
                   if (Array.isArray(t)) i(t);else if (t && t.id) {
                     const n = t.id;
@@ -7804,10 +7804,10 @@ i-input {
               };
             return i(t), e;
           })(e),
-          r = ((t) => {
+          r = (t => {
             const e = Object.create(null),
-              i = (t) => {
-                t.forEach((t) => {
+              i = t => {
+                t.forEach(t => {
                   var n;
                   if (Array.isArray(t)) i(t);else if ("object" == typeof t) if ((null === (n = t.children) || void 0 === n ? void 0 : n.length) > 0) i(t.children);else {
                     const i = o(t);
@@ -7819,20 +7819,20 @@ i-input {
           })(e);
         let a = !1;
         t.forEach((e, i) => {
-          t[i] = e.filter((t) => {
+          t[i] = e.filter(t => {
             var e;
             const i = n[t.id],
               s = t.updatetime || 0;
             if ((null === (e = t.children) || void 0 === e ? void 0 : e.length) > 0) {
               if (i) {
-                return s > (i.updatetime || 0) && (a = !0, i.name = t.name), t.children.forEach((t) => {
+                return s > (i.updatetime || 0) && (a = !0, i.name = t.name), t.children.forEach(t => {
                   if (n[t.id]) {
                     const e = n[t.id].updatetime || 0;
                     (t.updatetime || 0) > e && (a = !0, Object.assign(n[t.id], t));
                   } else a = !0, i.children.push(t);
                 }), !1;
               }
-              return t.children = t.children.filter((t) => {
+              return t.children = t.children.filter(t => {
                 if (n[t.id]) {
                   const e = n[t.id].updatetime || 0;
                   return (t.updatetime || 0) > e && (a = !0, Object.assign(n[t.id], t)), !1;
@@ -7852,14 +7852,14 @@ i-input {
           });
         });
         const s = [];
-        if (t.forEach((t) => {
-          t.forEach((t) => {
+        if (t.forEach(t => {
+          t.forEach(t => {
             s.push(t);
           });
         }), s.length > 0 && e.length > 0) {
           a = !0;
           let t = e.length - 1;
-          s.forEach((o) => {
+          s.forEach(o => {
             e[t].length < i ? e[t].push(o) : (t += 1, e[t] = [o]);
           });
         }
@@ -7867,13 +7867,13 @@ i-input {
           result: e,
           isLocalEffective: a
         };
-      }, this.convertBackupEquals = (t) => {
+      }, this.convertBackupEquals = t => {
         const {
           sites: e
         } = t;
-        return (null == e ? void 0 : e.length) && e.forEach((t) => {
-          (null == t ? void 0 : t.length) && t.forEach((t) => {
-            (null == t ? void 0 : t.uuid) === p.p.uuid ? (t.name = void 0, t.bgColor = void 0, t.bgImage = void 0) : (null == t ? void 0 : t.children) && t.children.forEach((t) => {
+        return (null == e ? void 0 : e.length) && e.forEach(t => {
+          (null == t ? void 0 : t.length) && t.forEach(t => {
+            (null == t ? void 0 : t.uuid) === p.p.uuid ? (t.name = void 0, t.bgColor = void 0, t.bgImage = void 0) : (null == t ? void 0 : t.children) && t.children.forEach(t => {
               (null == t ? void 0 : t.uuid) === p.p.uuid && (t.name = void 0, t.bgColor = void 0, t.bgImage = void 0);
             });
           });
@@ -7891,9 +7891,9 @@ i-input {
     }
     get uids() {
       const t = new Set();
-      return (d.pluginStore.pluginViews.includes("infinity://chatai") || d.pluginStore.pluginViews.includes("infinity://settings") || d.pluginStore.pluginViews.includes("profile")) && this.sites.forEach((e) => {
-        e.filter((t) => t).forEach((e) => {
-          e.children ? e.children.forEach((e) => {
+      return (d.pluginStore.pluginViews.includes("infinity://chatai") || d.pluginStore.pluginViews.includes("infinity://settings") || d.pluginStore.pluginViews.includes("profile")) && this.sites.forEach(e => {
+        e.filter(t => t).forEach(e => {
+          e.children ? e.children.forEach(e => {
             t.add(e.uuid + "#" + e.target);
           }) : t.add(e.uuid + "#" + e.target);
         });
@@ -7903,7 +7903,7 @@ i-input {
       this.currentPageIndex = t;
     }
     diffRemote(t) {
-      const e = (t) => {
+      const e = t => {
           if ((null == t ? void 0 : t.target) === p.p.target) {
             const e = {
               name: void 0,
@@ -7919,24 +7919,38 @@ i-input {
     }
     mergeRemote(t, e) {
       if (!t.sites) return; /*
-      * Legacy URL normalizer, injected by scripts/patch.py and patch-web.py into
-      * the site-store mergeRemote function.
-      *
-      * Old backups created before the private rebuild can still contain official
-      * targets, affiliate/tracking URLs and official CDN icon URLs. Normalize them
-      * on import/sync merge so a private deployment does not keep contacting those
-      * hosts. Relative /cdn paths stay same-origin; unknown official hosts fall
-      * back to about:blank or the target site's favicon.
-      *
-      * Host names are assembled at runtime so the build-time "no Infinity host"
-      * scanners do not flag this defensive code.
-      */
+                            * Legacy URL normalizer, injected by scripts/patch.py and patch-web.py into
+                            * the site-store mergeRemote function.
+                            *
+                            * Old backups created before the private rebuild can still contain official
+                            * targets, affiliate/tracking URLs and official CDN icon URLs. Normalize them
+                            * on import/sync merge so a private deployment does not keep contacting those
+                            * hosts. Relative /cdn paths stay same-origin; unknown official hosts fall
+                            * back to about:blank or the target site's favicon.
+                            *
+                            * Host names are assembled at runtime so the build-time "no Infinity host"
+                            * scanners do not flag this defensive code.
+                            */
       var __H = {
         inNewtab: "infinity" + "newtab.com",
         inTab: "infinity" + "tab.com",
         inftab: "in" + "ftab.com",
         wetab: "wet" + "ab.link"
       };
+
+      // Web pages are same-origin with the backend, so /cdn and /favicon stay
+      // relative. Extension pages are chrome-extension:// origins, where a leading
+      // slash would resolve to the extension package and 404. When the caller passes
+      // the backend origin, prefix those asset paths with it.
+      function __assetPrefix(base) {
+        if (typeof base !== "string") return "";
+        try {
+          if (/^https?:\/\//.test(base) && (typeof location === "undefined" || base.replace(/\/+$/, "") !== location.origin)) {
+            return base.replace(/\/+$/, "");
+          }
+        } catch (e) {/* ignore */}
+        return "";
+      }
       function __cleanLegacyUrl(u, base) {
         if (typeof u !== "string" || !u) return u;
         if (/^(infinity|chrome-app|chrome):\/\//.test(u)) return u;
@@ -8001,15 +8015,16 @@ i-input {
         }
         var host = x.hostname.toLowerCase().replace(/^www\./, "");
         var path = x.pathname || "";
-        if (/^\/cdn\//.test(path)) return path;
-        if (host === "infinityicon." + __H.inNewtab) return "/cdn/icon" + path;
+        var prefix = __assetPrefix(base);
+        if (/^\/cdn\//.test(path)) return prefix + path;
+        if (host === "infinityicon." + __H.inNewtab) return prefix + "/cdn/icon" + path;
         if (host === "infinitypro-img." + __H.inNewtab) {
-          if (targetHost) return "/favicon/" + encodeURIComponent(targetHost) + ".png";
-          return "/cdn/img" + path;
+          if (targetHost) return prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png";
+          return prefix + "/cdn/img" + path;
         }
-        if (host === "infinity-permanent." + __H.inNewtab) return "/cdn/permanent" + path;
+        if (host === "infinity-permanent." + __H.inNewtab) return prefix + "/cdn/permanent" + path;
         if (host.slice(-__H.inNewtab.length - 1) === "." + __H.inNewtab) {
-          return targetHost ? "/favicon/" + encodeURIComponent(targetHost) + ".png" : u;
+          return targetHost ? prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png" : u;
         }
         return u;
       }
@@ -8030,7 +8045,7 @@ i-input {
           });
         });
       }
-      __normalizeLegacySites(t.sites, location.origin);
+      __normalizeLegacySites(t.sites, "http://127.0.0.1:17841");
       const i = Object(h.getCurrentWeather)();
       if (e) this.setWeatherIcon(t.sites, i), this.sites = t.sites;else {
         const {
@@ -8087,7 +8102,7 @@ i-input {
     findIcon(t, e) {
       let i = {};
       for (let o = Math.max(t || 0, 0); o < this.sites.length; o++) {
-        if (this.sites[o].some((t) => t.id === e ? (i = t, !0) : !!t.children && t.children.some((t) => t.id === e && (i = t, !0)))) return i;
+        if (this.sites[o].some(t => t.id === e ? (i = t, !0) : !!t.children && t.children.some(t => t.id === e && (i = t, !0)))) return i;
       }
       return i;
     }
@@ -8118,7 +8133,7 @@ i-input {
           row: i
         } = s.b.setting.layout,
         o = e * i,
-        n = (t) => {
+        n = t => {
           if (this.sites.length <= t) return;
           const e = this.sites[t].length;
           if (e > o) {
@@ -8152,9 +8167,9 @@ i-input {
       this.sites[i][o].name = e, this.sites[i][o].updatetime = Date.now();
     }
     setWeatherIcon(t, e) {
-      t.forEach((t) => {
-        t && t.forEach((t) => {
-          t.target === p.p.target && (t.name = e.name || p.p.name, t.bgColor = e.bgColor || p.p.bgColor, t.bgImage = e.bgImg || p.p.bgImage), t.children && t.children.forEach((t) => {
+      t.forEach(t => {
+        t && t.forEach(t => {
+          t.target === p.p.target && (t.name = e.name || p.p.name, t.bgColor = e.bgColor || p.p.bgColor, t.bgImage = e.bgImg || p.p.bgImage), t.children && t.children.forEach(t => {
             t.target === p.p.target && (t.name = e.name || p.p.name, t.bgColor = e.bgColor || p.p.bgColor, t.bgImage = e.bgImg || p.p.bgImage);
           });
         });
@@ -8168,7 +8183,7 @@ i-input {
         Object(o.i)(() => {
           if (n = Object.assign(i, t), n.target === p.p.target) {
             const t = Object(h.getCurrentWeather)();
-            this.setWeatherIcon(siteStore.sites, t);
+            this.setWeatherIcon(m.sites, t);
           }
         });
       } else {
@@ -8177,10 +8192,10 @@ i-input {
             id: l.a.randomId("siteId-"),
             type: "web"
           }, t),
-          i = siteStore.addSite(e, this.currentPageIndex);
+          i = m.addSite(e, this.currentPageIndex);
         if (e.target === p.p.target) {
           const t = Object(h.getCurrentWeather)();
-          this.setWeatherIcon(siteStore.sites, t);
+          this.setWeatherIcon(m.sites, t);
         }
         document.querySelector("newtab-main").toPage(i);
       }
@@ -8201,22 +8216,22 @@ i-input {
           newTarget: p.b
         }
       };
-      this.sites.forEach((e) => {
-        e.forEach((e) => {
+      this.sites.forEach(e => {
+        e.forEach(e => {
           var i;
-          (null === (i = e.children) || void 0 === i ? void 0 : i.length) ? e.children.forEach((e) => {
+          (null === (i = e.children) || void 0 === i ? void 0 : i.length) ? e.children.forEach(e => {
             t[e.uuid] && e.target === t[e.uuid].oldTarget && (e.target = t[e.uuid].newTarget);
           }) : t[e.uuid] && e.target === t[e.uuid].oldTarget && (e.target = t[e.uuid].newTarget);
         });
       }), this.sites = [...this.sites], this.updatedIconVersion = "11.0.39";
     }
   }
-  g([o.g], SiteStore.prototype, "sites", void 0), g([o.g], SiteStore.prototype, "editingId", void 0), g([o.g], SiteStore.prototype, "currentPageIndex", void 0), g([o.g], SiteStore.prototype, "redirectVersion", void 0), g([o.g], SiteStore.prototype, "updatedIconVersion", void 0), g([o.e], SiteStore.prototype, "uids", null), g([o.b], SiteStore.prototype, "changeCurrentPage", null), g([o.b], SiteStore.prototype, "mergeRemote", null), g([o.b], SiteStore.prototype, "clearEditSite", null), g([o.b], SiteStore.prototype, "setEditSite", null), g([o.b], SiteStore.prototype, "delSites", null), g([o.b], SiteStore.prototype, "insertSite", null), g([o.b], SiteStore.prototype, "destroyFolder", null), g([o.b], SiteStore.prototype, "manualDestroyFolder", null), g([o.b], SiteStore.prototype, "finishingSites", null), g([o.b], SiteStore.prototype, "reSort", void 0), g([o.b], SiteStore.prototype, "addSite", null), g([o.b], SiteStore.prototype, "changeFolderName", null), g([o.b], SiteStore.prototype, "setWeatherIcon", null), g([o.b], SiteStore.prototype, "submitSite", null), g([o.b], SiteStore.prototype, "setRedirectVersion", null), g([o.b], SiteStore.prototype, "updateIconData", null);
-  const siteStore = new SiteStore();
-  siteStore.initSyncStore(u.i, ["sites", "redirectVersion", "updatedIconVersion"], {
+  g([o.g], f.prototype, "sites", void 0), g([o.g], f.prototype, "editingId", void 0), g([o.g], f.prototype, "currentPageIndex", void 0), g([o.g], f.prototype, "redirectVersion", void 0), g([o.g], f.prototype, "updatedIconVersion", void 0), g([o.e], f.prototype, "uids", null), g([o.b], f.prototype, "changeCurrentPage", null), g([o.b], f.prototype, "mergeRemote", null), g([o.b], f.prototype, "clearEditSite", null), g([o.b], f.prototype, "setEditSite", null), g([o.b], f.prototype, "delSites", null), g([o.b], f.prototype, "insertSite", null), g([o.b], f.prototype, "destroyFolder", null), g([o.b], f.prototype, "manualDestroyFolder", null), g([o.b], f.prototype, "finishingSites", null), g([o.b], f.prototype, "reSort", void 0), g([o.b], f.prototype, "addSite", null), g([o.b], f.prototype, "changeFolderName", null), g([o.b], f.prototype, "setWeatherIcon", null), g([o.b], f.prototype, "submitSite", null), g([o.b], f.prototype, "setRedirectVersion", null), g([o.b], f.prototype, "updateIconData", null);
+  const m = new f();
+  m.initSyncStore(u.i, ["sites", "redirectVersion", "updatedIconVersion"], {
     sites: Object(p.m)(c.C.lang)
-  }), siteStore.initAutoBackup("site", ["sites"]), Object(o.h)(() => [s.b.setting.layout.col, s.b.setting.layout.row].join(","), () => {
-    siteStore.firstSync && setTimeout(() => {
+  }), m.initAutoBackup("site", ["sites"]), Object(o.h)(() => [s.b.setting.layout.col, s.b.setting.layout.row].join(","), () => {
+    m.firstSync && setTimeout(() => {
       Object(s.a)(!1);
     }, 0);
   }, {
@@ -8224,14 +8239,14 @@ i-input {
   });
   const b = () => {
     requestIdleCallback(() => {
-      siteStore.firstSync ? (siteStore.sites.forEach((t, e) => {
+      m.firstSync ? (m.sites.forEach((t, e) => {
         t && 0 !== t.length || Object(o.i)(() => {
-          siteStore.sites.splice(e, 1);
+          m.sites.splice(e, 1);
         });
-      }), siteStore.sites.forEach((t, e) => {
+      }), m.sites.forEach((t, e) => {
         t.forEach((t, i) => {
           t || Object(o.i)(() => {
-            siteStore.sites[e].splice(i, 1);
+            m.sites[e].splice(i, 1);
           });
         });
       })) : b();
@@ -8242,22 +8257,22 @@ i-input {
   }, 60), Object(o.c)(() => {
     if (h.weatherStore.firstSync) {
       const t = Object(h.getCurrentWeather)();
-      siteStore.setWeatherIcon(siteStore.sites, t);
+      m.setWeatherIcon(m.sites, t);
     }
   }, {
     delay: 20
   }), Object(o.c)(() => {
-    siteStore.firstSync && requestIdleCallback(() => {
-      siteStore.updateIconData();
+    m.firstSync && requestIdleCallback(() => {
+      m.updateIconData();
     });
   }, {
     delay: 20
-  }), s.b.changeLayout(siteStore.reSort);
+  }), s.b.changeLayout(m.reSort);
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "a", function () {
-    return searchStore;
+    return u;
   });
   i(7);
   var o = i(2),
@@ -8275,18 +8290,18 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class SearchStore extends n.a {
+  class h extends n.a {
     constructor() {
       super(...arguments), this.list = [], this.defaultSearch = r.j, this.listHash = "", this.version = "", this.lang = "", this.ignoreSuggest = !1, this.searchEngine = {
         custom: [],
         addList: [],
         current: Object(r.l)(),
         all: []
-      }, this.convertBackupEquals = (t) => {
+      }, this.convertBackupEquals = t => {
         var e, i;
         let o = null === (e = null == t ? void 0 : t.searchEngine) || void 0 === e ? void 0 : e.all,
           n = null === (i = null == t ? void 0 : t.searchEngine) || void 0 === i ? void 0 : i.current;
-        if (o && (o = t.searchEngine.all.map((t) => t.uuid)), n && (n = t.searchEngine.current.uuid), o || n) {
+        if (o && (o = t.searchEngine.all.map(t => t.uuid)), n && (n = t.searchEngine.current.uuid), o || n) {
           const e = Object.assign(Object.assign({}, t.searchEngine), {
             all: o,
             current: n
@@ -8302,15 +8317,15 @@ i-input {
           result: e || [],
           isLocalEffective: !1
         };
-        const o = e.filter((t) => !!t),
-          n = (t) => {
+        const o = e.filter(t => !!t),
+          n = t => {
             if ("object" == typeof t) {
-              return Object.keys(t).filter((t) => "uuid" !== t && "updatetime" !== t).sort().reduce((e, i) => e + t[i], "");
+              return Object.keys(t).filter(t => "uuid" !== t && "updatetime" !== t).sort().reduce((e, i) => e + t[i], "");
             }
           },
-          r = ((t) => {
+          r = (t => {
             const e = Object.create(null);
-            return t.forEach((t) => {
+            return t.forEach(t => {
               const i = n(t);
               e[i] = !0;
             }), e;
@@ -8323,7 +8338,7 @@ i-input {
           }
         });
         let s = !1;
-        return t.filter((t) => 0 !== t.updatetime).forEach((t) => {
+        return t.filter(t => 0 !== t.updatetime).forEach(t => {
           const e = n(t);
           if (r[e]) return;
           const l = t[i],
@@ -8332,7 +8347,7 @@ i-input {
             (o[c].updatetime || 0) < (t.updatetime || 0) && (o[c] = t, s = !0);
           } else s = !0, o.push(t);
         }), {
-          result: o.filter((t) => !!t),
+          result: o.filter(t => !!t),
           isLocalEffective: s
         };
       };
@@ -8341,7 +8356,7 @@ i-input {
       return [this.defaultSearch, ...this.searchEngine.all];
     }
     get baiduSearch() {
-      const t = this.list.find((t) => t.uuid === r.a.uuid);
+      const t = this.list.find(t => t.uuid === r.a.uuid);
       return t ? t.types[0].url : "";
     }
     get isCurrentInfinity() {
@@ -8405,11 +8420,11 @@ i-input {
         }
       };
       const e = Object.create(null);
-      this.list.forEach((t) => {
+      this.list.forEach(t => {
         e[t.uuid] = t;
       });
-      const i = (t) => e[t.uuid] ? Object.assign(Object.assign({}, t), e[t.uuid]) : t;
-      const f = (t) => {
+      const i = t => e[t.uuid] ? Object.assign(Object.assign({}, t), e[t.uuid]) : t;
+      const f = t => {
         if (!t || "object" != typeof t) return t;
         const e = Object.assign({}, t);
         if (Array.isArray(e.types)) e.types = e.types.map(function (t) {
@@ -8422,12 +8437,12 @@ i-input {
         if ("string" == typeof e.target) e.target = __C(e.target);
         return e;
       };
-      const a = (t) => Array.isArray(t) ? t.map(f) : t;
+      const a = t => Array.isArray(t) ? t.map(f) : t;
       return {
         custom: a(t.custom),
         addList: a(t.addList),
         current: f(i(t.current)),
-        all: t.all.map((t) => f(i(t)))
+        all: t.all.map(t => f(i(t)))
       };
     }
     setActive(t) {
@@ -8437,7 +8452,7 @@ i-input {
       this.ignoreSuggest = !0;
     }
     delShortcut(t) {
-      const e = this.searchEngine.all.findIndex((e) => e.uuid === t);
+      const e = this.searchEngine.all.findIndex(e => e.uuid === t);
       e > -1 && this.searchEngine.all.splice(e, 1);
     }
     updateShortcut(t) {
@@ -8480,9 +8495,9 @@ i-input {
     }
     transformSearchList(t) {
       const e = {};
-      return t.forEach((t) => {
+      return t.forEach(t => {
         t.searchParams && (e[t.uuid] = t.searchParams);
-      }), this.list.map((t) => {
+      }), this.list.map(t => {
         if (e[t.uuid]) {
           const i = t.types[0].url,
             o = e[t.uuid];
@@ -8490,7 +8505,7 @@ i-input {
           try {
             const t = new URL(i),
               [e, r] = [...t.searchParams].pop() || [""];
-            "" === r && t.searchParams.delete(e), Object.keys(o).forEach((e) => {
+            "" === r && t.searchParams.delete(e), Object.keys(o).forEach(e => {
               null === o[e] ? t.searchParams.delete(e) : t.searchParams.set(e, o[e]);
             }), "" === r && t.searchParams.append(e, r), n = t.toString();
           } catch (t) {}
@@ -8536,7 +8551,7 @@ i-input {
     }) {
       this.list = t, this.listHash = e;
       const i = {};
-      t.forEach((t) => {
+      t.forEach(t => {
         i[t.uuid] = t;
       });
       const o = this.searchEngine.current.uuid;
@@ -8544,7 +8559,7 @@ i-input {
       const n = this.defaultSearch.uuid;
       i[n] && (this.defaultSearch = i[n]);
       const r = [];
-      this.searchEngine.all.forEach((t) => {
+      this.searchEngine.all.forEach(t => {
         const e = t.uuid;
         i[e] ? 0 === t.updatetime ? r.push(Object.assign(Object.assign({}, i[e]), {
           updatetime: 0
@@ -8554,13 +8569,13 @@ i-input {
     sortShortcut(t, e) {
       if (t === e) return;
       const i = [...this.searchEngine.all],
-        o = i.findIndex((e) => e.uuid === t);
+        o = i.findIndex(e => e.uuid === t);
       if (-1 !== o) {
         if ("all" === e) {
           const [t] = i.splice(o, 1);
           i.push(t);
         } else {
-          const t = i.findIndex((t) => t.uuid === e);
+          const t = i.findIndex(t => t.uuid === e);
           if (-1 === t) return;
           const [n] = i.splice(o, 1);
           i.splice(t, 0, n);
@@ -8569,9 +8584,9 @@ i-input {
       }
     }
   }
-  d([o.g], SearchStore.prototype, "list", void 0), d([o.g], SearchStore.prototype, "defaultSearch", void 0), d([o.g], SearchStore.prototype, "listHash", void 0), d([o.g], SearchStore.prototype, "version", void 0), d([o.g], SearchStore.prototype, "lang", void 0), d([o.g], SearchStore.prototype, "ignoreSuggest", void 0), d([o.g], SearchStore.prototype, "searchEngine", void 0), d([o.e], SearchStore.prototype, "allItems", null), d([o.e], SearchStore.prototype, "baiduSearch", null), d([o.e], SearchStore.prototype, "isCurrentInfinity", null), d([o.b], SearchStore.prototype, "mergeRemote", null), d([o.b], SearchStore.prototype, "setActive", null), d([o.b], SearchStore.prototype, "closeSuggestTips", null), d([o.b], SearchStore.prototype, "delShortcut", null), d([o.b], SearchStore.prototype, "updateShortcut", null), d([o.b], SearchStore.prototype, "createEngine", null), d([o.b], SearchStore.prototype, "delEngine", null), d([o.b], SearchStore.prototype, "createEngineAdd", null), d([o.b], SearchStore.prototype, "delEngineAdd", null), d([o.b], SearchStore.prototype, "getEnginesList", null), d([o.b], SearchStore.prototype, "updateEngines", null), d([o.b], SearchStore.prototype, "sortShortcut", null);
-  const searchStore = new SearchStore();
-  searchStore.initSyncStore(p.g, ["searchEngine", "list", "listHash", "ignoreSuggest", "version", "lang"], {
+  d([o.g], h.prototype, "list", void 0), d([o.g], h.prototype, "defaultSearch", void 0), d([o.g], h.prototype, "listHash", void 0), d([o.g], h.prototype, "version", void 0), d([o.g], h.prototype, "lang", void 0), d([o.g], h.prototype, "ignoreSuggest", void 0), d([o.g], h.prototype, "searchEngine", void 0), d([o.e], h.prototype, "allItems", null), d([o.e], h.prototype, "baiduSearch", null), d([o.e], h.prototype, "isCurrentInfinity", null), d([o.b], h.prototype, "mergeRemote", null), d([o.b], h.prototype, "setActive", null), d([o.b], h.prototype, "closeSuggestTips", null), d([o.b], h.prototype, "delShortcut", null), d([o.b], h.prototype, "updateShortcut", null), d([o.b], h.prototype, "createEngine", null), d([o.b], h.prototype, "delEngine", null), d([o.b], h.prototype, "createEngineAdd", null), d([o.b], h.prototype, "delEngineAdd", null), d([o.b], h.prototype, "getEnginesList", null), d([o.b], h.prototype, "updateEngines", null), d([o.b], h.prototype, "sortShortcut", null);
+  const u = new h();
+  u.initSyncStore(p.g, ["searchEngine", "list", "listHash", "ignoreSuggest", "version", "lang"], {
     list: r.n,
     searchEngine: {
       custom: [],
@@ -8579,14 +8594,14 @@ i-input {
       current: Object(r.l)(),
       all: Object(r.k)()
     }
-  }), searchStore.initAutoBackup("searcher", ["searchEngine"]), Object(o.c)(() => {
-    searchStore.firstSync && searchStore.getEnginesList();
+  }), u.initAutoBackup("searcher", ["searchEngine"]), Object(o.c)(() => {
+    u.firstSync && u.getEnginesList();
   });
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "a", function () {
-    return noteStore;
+    return u;
   });
   i(7);
   var o = i(2),
@@ -8611,7 +8626,7 @@ i-input {
     updatetime: 0,
     fontSize: 14
   }];
-  class NoteStore extends a.a {
+  class h extends a.a {
     constructor() {
       super(...arguments), this.linkModal = !1, this.list = d, this.checkedId = this.list[0].id, this.boldActive = !1;
     }
@@ -8625,17 +8640,17 @@ i-input {
       return 0 === this.list.length;
     }
     get checkedNote() {
-      return this.checkedId ? this.list.filter((t) => t.id === this.checkedId)[0] : this.list[0];
+      return this.checkedId ? this.list.filter(t => t.id === this.checkedId)[0] : this.list[0];
     }
     get noteList() {
       const t = [],
         e = [];
-      return this.list.forEach((i) => {
+      return this.list.forEach(i => {
         i.sticky ? t.push(i) : e.push(i);
       }), t.concat(e);
     }
     diffRemote(t) {
-      const e = (t) => {
+      const e = t => {
           if (null == t ? void 0 : t.updatetime) {
             const e = {
               updatetime: void 0
@@ -8677,17 +8692,17 @@ i-input {
       });
     }
     delete(t) {
-      this.list = this.list.filter((e) => e.id !== t), t !== this.checkedId || this.isEmpty || (this.checkedId = this.list[0].id);
+      this.list = this.list.filter(e => e.id !== t), t !== this.checkedId || this.isEmpty || (this.checkedId = this.list[0].id);
     }
     setTop(t) {
-      const e = this.list.findIndex((e) => e.id === t);
+      const e = this.list.findIndex(e => e.id === t);
       if (-1 !== e) {
         const [t] = this.list.splice(e, 1);
         t.sticky = !0, this.list.unshift(t);
       }
     }
     cancelSetTop(t) {
-      const e = this.list.findIndex((e) => e.id === t);
+      const e = this.list.findIndex(e => e.id === t);
       if (-1 !== e) {
         const [t] = this.list.splice(e, 1);
         t.sticky = !1, this.list.unshift(t);
@@ -8700,7 +8715,7 @@ i-input {
       const e = await l.a.getTimestamp();
       Object(o.i)(() => {
         var i;
-        (null === (i = this.list) || void 0 === i ? void 0 : i.length) && (this.list = this.list.map((i) => i.id === t.id ? Object.assign(Object.assign(Object.assign({}, i), t), {
+        (null === (i = this.list) || void 0 === i ? void 0 : i.length) && (this.list = this.list.map(i => i.id === t.id ? Object.assign(Object.assign(Object.assign({}, i), t), {
           updatetime: e
         }) : Object.assign({}, i)));
       });
@@ -8723,9 +8738,9 @@ i-input {
       };
     }
   }
-  p([o.g], NoteStore.prototype, "linkModal", void 0), p([o.b], NoteStore.prototype, "toogleLinkModal", null), p([o.g], NoteStore.prototype, "list", void 0), p([o.g], NoteStore.prototype, "checkedId", void 0), p([o.g], NoteStore.prototype, "boldActive", void 0), p([o.b], NoteStore.prototype, "setBoldActive", null), p([o.e], NoteStore.prototype, "isEmpty", null), p([o.e], NoteStore.prototype, "checkedNote", null), p([o.e], NoteStore.prototype, "noteList", null), p([o.b], NoteStore.prototype, "mergeRemote", null), p([o.b], NoteStore.prototype, "add", null), p([o.b], NoteStore.prototype, "delete", null), p([o.b], NoteStore.prototype, "setTop", null), p([o.b], NoteStore.prototype, "cancelSetTop", null), p([o.b], NoteStore.prototype, "updateId", null), p([o.b], NoteStore.prototype, "updateNote", null), p([o.b], NoteStore.prototype, "upload", null);
-  const noteStore = new NoteStore();
-  noteStore.initSyncStore(c.d, ["list", "checkedId"], {}), noteStore.initAutoBackup("note", ["list", "checkedId"]);
+  p([o.g], h.prototype, "linkModal", void 0), p([o.b], h.prototype, "toogleLinkModal", null), p([o.g], h.prototype, "list", void 0), p([o.g], h.prototype, "checkedId", void 0), p([o.g], h.prototype, "boldActive", void 0), p([o.b], h.prototype, "setBoldActive", null), p([o.e], h.prototype, "isEmpty", null), p([o.e], h.prototype, "checkedNote", null), p([o.e], h.prototype, "noteList", null), p([o.b], h.prototype, "mergeRemote", null), p([o.b], h.prototype, "add", null), p([o.b], h.prototype, "delete", null), p([o.b], h.prototype, "setTop", null), p([o.b], h.prototype, "cancelSetTop", null), p([o.b], h.prototype, "updateId", null), p([o.b], h.prototype, "updateNote", null), p([o.b], h.prototype, "upload", null);
+  const u = new h();
+  u.initSyncStore(c.d, ["list", "checkedId"], {}), u.initAutoBackup("note", ["list", "checkedId"]);
 }, function (t, e) {
   var i,
     o = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346, 404, 466, 532, 581, 655, 733, 815, 901, 991, 1085, 1156, 1258, 1364, 1474, 1588, 1706, 1828, 1921, 2051, 2185, 2323, 2465, 2611, 2761, 2876, 3034, 3196, 3362, 3532, 3706];
@@ -8813,15 +8828,15 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class ExtensionAppListState {
+  class s {
     constructor() {
       this.list = [], this.searchList = [], this.searchTxt = "", this.permissionList = [], this.isShowAppModal = !1;
     }
     get extensionList() {
-      return this.list.length ? this.list.filter((t) => "extension" === t.type) : [];
+      return this.list.length ? this.list.filter(t => "extension" === t.type) : [];
     }
     get appList() {
-      return this.list.length ? this.list.filter((t) => t.isApp) : [];
+      return this.list.length ? this.list.filter(t => t.isApp) : [];
     }
     get compuList() {
       return [...this.extensionList, ...this.appList];
@@ -8830,17 +8845,17 @@ i-input {
       return !(0 !== this.appList.length || 0 !== this.extensionList.length);
     }
     async getAll() {
-      const t = await new n.a((t) => window.chrome.management.getAll(t));
+      const t = await new n.a(t => window.chrome.management.getAll(t));
       Object(r.i)(() => {
         this.list = t;
       });
     }
     toggleOpen(t) {
-      this.list = t ? this.list.map((e) => e.id === t ? Object.assign(Object.assign({}, e), {
+      this.list = t ? this.list.map(e => e.id === t ? Object.assign(Object.assign({}, e), {
         open: !e.open
       }) : Object.assign(Object.assign({}, e), {
         open: !1
-      })) : this.list.map((t) => Object.assign(Object.assign({}, t), {
+      })) : this.list.map(t => Object.assign(Object.assign({}, t), {
         open: !1
       }));
     }
@@ -8853,13 +8868,13 @@ i-input {
       });
     }
     async getPermissionWarningsById(t) {
-      const e = await new n.a((e) => window.chrome.management.getPermissionWarningsById(t, e));
+      const e = await new n.a(e => window.chrome.management.getPermissionWarningsById(t, e));
       Object(r.i)(() => {
         this.permissionList = e;
       });
     }
     search(t) {
-      this.searchTxt = t, this.searchList = this.list.filter((e) => e.name.toLowerCase().includes(t.trim().toLowerCase()));
+      this.searchTxt = t, this.searchList = this.list.filter(e => e.name.toLowerCase().includes(t.trim().toLowerCase()));
     }
     closeModal() {
       this.isShowAppModal = !1;
@@ -8868,14 +8883,14 @@ i-input {
       this.isShowAppModal = !0;
     }
   }
-  a([r.g], ExtensionAppListState.prototype, "list", void 0), a([r.g], ExtensionAppListState.prototype, "searchList", void 0), a([r.g], ExtensionAppListState.prototype, "searchTxt", void 0), a([r.g], ExtensionAppListState.prototype, "permissionList", void 0), a([r.g], ExtensionAppListState.prototype, "isShowAppModal", void 0), a([r.e], ExtensionAppListState.prototype, "extensionList", null), a([r.e], ExtensionAppListState.prototype, "appList", null), a([r.e], ExtensionAppListState.prototype, "compuList", null), a([r.e], ExtensionAppListState.prototype, "isEmpty", null), a([r.b], ExtensionAppListState.prototype, "getAll", null), a([r.b], ExtensionAppListState.prototype, "toggleOpen", null), a([r.b], ExtensionAppListState.prototype, "setEnabled", null), a([r.b], ExtensionAppListState.prototype, "uninstall", null), a([r.b], ExtensionAppListState.prototype, "getPermissionWarningsById", null), a([r.b], ExtensionAppListState.prototype, "search", null), a([r.b], ExtensionAppListState.prototype, "closeModal", null), a([r.b], ExtensionAppListState.prototype, "openModal", null);
-  const extensionAppListState = new ExtensionAppListState();
-  e.a = extensionAppListState;
+  a([r.g], s.prototype, "list", void 0), a([r.g], s.prototype, "searchList", void 0), a([r.g], s.prototype, "searchTxt", void 0), a([r.g], s.prototype, "permissionList", void 0), a([r.g], s.prototype, "isShowAppModal", void 0), a([r.e], s.prototype, "extensionList", null), a([r.e], s.prototype, "appList", null), a([r.e], s.prototype, "compuList", null), a([r.e], s.prototype, "isEmpty", null), a([r.b], s.prototype, "getAll", null), a([r.b], s.prototype, "toggleOpen", null), a([r.b], s.prototype, "setEnabled", null), a([r.b], s.prototype, "uninstall", null), a([r.b], s.prototype, "getPermissionWarningsById", null), a([r.b], s.prototype, "search", null), a([r.b], s.prototype, "closeModal", null), a([r.b], s.prototype, "openModal", null);
+  const l = new s();
+  e.a = l;
 }, function (t, e, i) {
   "use strict";
 
   i.d(e, "a", function () {
-    return styleMap;
+    return r;
   });
   var o = i(136);
   /**
@@ -8892,7 +8907,7 @@ i-input {
    * http://polymer.github.io/PATENTS.txt
    */
   const n = new WeakMap(),
-    styleMap = Object(o.e)((t) => (e) => {
+    r = Object(o.e)(t => e => {
       if (!(e instanceof o.a) || e instanceof o.c || "style" !== e.committer.name || e.committer.parts.length > 1) throw new Error("The `styleMap` directive must be used in the style attribute and must be the only part in the attribute.");
       const {
           committer: i
@@ -8901,7 +8916,7 @@ i-input {
           style: r
         } = i.element;
       let a = n.get(e);
-      void 0 === a && (r.cssText = i.strings.join(" "), n.set(e, a = new Set())), a.forEach((e) => {
+      void 0 === a && (r.cssText = i.strings.join(" "), n.set(e, a = new Set())), a.forEach(e => {
         e in t || (a.delete(e), -1 === e.indexOf("-") ? r[e] = null : r.removeProperty(e));
       });
       for (const e in t) a.add(e), -1 === e.indexOf("-") ? r[e] = t[e] : r.setProperty(e, t[e]);
@@ -9093,9 +9108,9 @@ i-input {
   "use strict";
 
   i.d(e, "a", function () {
-    return generateRandomId;
+    return o;
   });
-  let generateRandomId = (t = 21) => {
+  let o = (t = 21) => {
     let e = "",
       i = crypto.getRandomValues(new Uint8Array(t));
     for (; t--;) {
@@ -9115,7 +9130,7 @@ i-input {
   "use strict";
 
   i.d(e, "a", function () {
-    return nextWallpaperState;
+    return l;
   });
   var o = i(13),
     n = i(2),
@@ -9127,7 +9142,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class NextWallpaperState extends r.a {
+  class s extends r.a {
     constructor() {
       super(...arguments), this.onlyOneItem = !1, this.ready = !1;
     }
@@ -9156,8 +9171,8 @@ i-input {
       this.nextURL = void 0, this.nextRawURL = void 0, this.nextId = void 0, this.nextItem = null;
     }
   }
-  a([n.g], NextWallpaperState.prototype, "onlyOneItem", void 0), a([n.g], NextWallpaperState.prototype, "ready", void 0), a([n.g], NextWallpaperState.prototype, "nextId", void 0), a([n.g], NextWallpaperState.prototype, "nextRawURL", void 0), a([n.g], NextWallpaperState.prototype, "nextURL", void 0), a([n.g], NextWallpaperState.prototype, "nextItem", void 0), a([n.b], NextWallpaperState.prototype, "setOnlyOneItem", null), a([n.b], NextWallpaperState.prototype, "setReady", null), a([n.b], NextWallpaperState.prototype, "setNextId", null), a([n.b], NextWallpaperState.prototype, "setNextRawURL", null), a([n.b], NextWallpaperState.prototype, "setNextURL", null), a([n.b], NextWallpaperState.prototype, "setNextItem", null), a([n.b], NextWallpaperState.prototype, "clearNextData", null);
-  const nextWallpaperState = new NextWallpaperState();
+  a([n.g], s.prototype, "onlyOneItem", void 0), a([n.g], s.prototype, "ready", void 0), a([n.g], s.prototype, "nextId", void 0), a([n.g], s.prototype, "nextRawURL", void 0), a([n.g], s.prototype, "nextURL", void 0), a([n.g], s.prototype, "nextItem", void 0), a([n.b], s.prototype, "setOnlyOneItem", null), a([n.b], s.prototype, "setReady", null), a([n.b], s.prototype, "setNextId", null), a([n.b], s.prototype, "setNextRawURL", null), a([n.b], s.prototype, "setNextURL", null), a([n.b], s.prototype, "setNextItem", null), a([n.b], s.prototype, "clearNextData", null);
+  const l = new s();
 }, function (t, e, i) {
   t.exports = i.p + "images/arrow-right.d51ffb7.svg";
 }, function (t, e, i) {
@@ -9174,7 +9189,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IFavicon = class extends o.a {
+  let l = class extends o.a {
     constructor() {
       super(...arguments), this.url = "", this._once = !1, this.onError = ({
         currentTarget: t
@@ -9197,7 +9212,7 @@ i-input {
       return o.e` <img src="${t}" @error="${this.onError}" /> `;
     }
   };
-  IFavicon.styles = o.b`
+  l.styles = o.b`
     :host {
       display: inline-block;
       flex-shrink: 0;
@@ -9208,7 +9223,7 @@ i-input {
       width: 100%;
       height: 100%;
     }
-  `, s([Object(o.g)()], IFavicon.prototype, "url", void 0), IFavicon = s([Object(o.c)("i-favicon")], IFavicon);
+  `, s([Object(o.g)()], l.prototype, "url", void 0), l = s([Object(o.c)("i-favicon")], l);
 }, function (t, e, i) {
   "use strict";
 
@@ -10266,7 +10281,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ISearch = class extends o.a {
+  let p = class extends o.a {
     constructor() {
       super(...arguments), this.placeholder = "", this.value = "", this.isClear = !1, this.searchBtnPosition = "right", this.type = "black";
     }
@@ -10311,7 +10326,7 @@ i-input {
       })}
           placeholder="${this.placeholder}"
           @blur="${this.handleBlur}"
-          @input=${(t) => {
+          @input=${t => {
         t.target.keyEvent || this.handleInputChange(t);
       }}
         />
@@ -10323,7 +10338,7 @@ i-input {
     `;
     }
   };
-  ISearch.styles = o.b`
+  p.styles = o.b`
     :host {
       display: block;
       width: 100%;
@@ -10407,18 +10422,18 @@ i-input {
     }
   `, c([Object(o.g)({
     type: String
-  })], ISearch.prototype, "placeholder", void 0), c([Object(o.g)({
+  })], p.prototype, "placeholder", void 0), c([Object(o.g)({
     type: String
-  })], ISearch.prototype, "value", void 0), c([Object(o.g)({
+  })], p.prototype, "value", void 0), c([Object(o.g)({
     type: Boolean,
     reflect: !0
-  })], ISearch.prototype, "isClear", void 0), c([Object(o.g)({
+  })], p.prototype, "isClear", void 0), c([Object(o.g)({
     type: String
-  })], ISearch.prototype, "searchBtnPosition", void 0), c([Object(o.g)({
+  })], p.prototype, "searchBtnPosition", void 0), c([Object(o.g)({
     type: String
-  })], ISearch.prototype, "type", void 0), c([Object(o.h)("input")], ISearch.prototype, "forElement", void 0), c([Object(o.d)({
+  })], p.prototype, "type", void 0), c([Object(o.h)("input")], p.prototype, "forElement", void 0), c([Object(o.d)({
     passive: !0
-  })], ISearch.prototype, "handleInputChange", null), ISearch = c([Object(o.c)("i-search")], ISearch);
+  })], p.prototype, "handleInputChange", null), p = c([Object(o.c)("i-search")], p);
 }, function (t, e, i) {
   t.exports = i.p + "images/link.15a4941.svg";
 }, function (t, e, i) {
@@ -16023,7 +16038,7 @@ i-input {
   const u = "STAR",
     g = "FOLDER",
     f = "ITEM";
-  class BookmarkItem extends a.a {
+  class m extends a.a {
     constructor() {
       super(...arguments), this.folder_arrow = !1, this.inPopup = !1;
     }
@@ -16042,17 +16057,17 @@ i-input {
     `;
     }
   }
-  BookmarkItem.styles = d, h([Object(a.g)({
+  m.styles = d, h([Object(a.g)({
     type: String
-  })], BookmarkItem.prototype, "url", void 0), h([Object(a.g)({
+  })], m.prototype, "url", void 0), h([Object(a.g)({
     type: String
-  })], BookmarkItem.prototype, "type", void 0), h([Object(a.g)({
+  })], m.prototype, "type", void 0), h([Object(a.g)({
     type: String
-  })], BookmarkItem.prototype, "text", void 0), h([Object(a.g)({
+  })], m.prototype, "text", void 0), h([Object(a.g)({
     type: Boolean
-  })], BookmarkItem.prototype, "folder_arrow", void 0), h([Object(a.g)({
+  })], m.prototype, "folder_arrow", void 0), h([Object(a.g)({
     type: Boolean
-  })], BookmarkItem.prototype, "inPopup", void 0), window.customElements.define("bookmark-item", BookmarkItem);
+  })], m.prototype, "inPopup", void 0), window.customElements.define("bookmark-item", m);
   var b = i(307),
     v = i(136);
   /**
@@ -16069,7 +16084,7 @@ i-input {
    * http://polymer.github.io/PATENTS.txt
    */
   const y = new WeakMap(),
-    w = Object(v.e)((t) => (e) => {
+    w = Object(v.e)(t => e => {
       if (!(e instanceof v.b)) throw new Error("cache can only be used in text bindings");
       let i = y.get(e);
       void 0 === i && (i = new WeakMap(), y.set(e, i));
@@ -16099,7 +16114,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class TopbarBookmarksState {
+  class k {
     constructor() {
       this.list = null, this.listInTopBar = [], this.listInDropdown = [], this.otherList = null, this.keep_open = !1, this.bookmarkBarHeight = 36, this.popup_bottom = 6, this.maxWidth = 152, this.popupMaxWidth = 2 * this.maxWidth, this.minWidth = 50;
     }
@@ -16107,7 +16122,7 @@ i-input {
       this.keep_open = t;
     }
     async updateBookmarks() {
-      const t = await new r.a((t) => chrome.bookmarks.getTree(t));
+      const t = await new r.a(t => chrome.bookmarks.getTree(t));
       let e, i;
       if (o.n) {
         const {
@@ -16135,8 +16150,8 @@ i-input {
       this.otherList = t;
     }
   }
-  _([x.g], TopbarBookmarksState.prototype, "list", void 0), _([x.g], TopbarBookmarksState.prototype, "listInTopBar", void 0), _([x.g], TopbarBookmarksState.prototype, "listInDropdown", void 0), _([x.g], TopbarBookmarksState.prototype, "otherList", void 0), _([x.g], TopbarBookmarksState.prototype, "keep_open", void 0), _([x.b], TopbarBookmarksState.prototype, "setKeepOpen", null), _([x.g], TopbarBookmarksState.prototype, "maxWidth", void 0), _([x.g], TopbarBookmarksState.prototype, "popupMaxWidth", void 0), _([x.g], TopbarBookmarksState.prototype, "minWidth", void 0), _([x.b], TopbarBookmarksState.prototype, "_updateList", null), _([x.b], TopbarBookmarksState.prototype, "updateListInView", null), _([x.b], TopbarBookmarksState.prototype, "getListInView", null), _([x.b], TopbarBookmarksState.prototype, "_updateOtherList", null);
-  var topbarBookmarksState = new TopbarBookmarksState(),
+  _([x.g], k.prototype, "list", void 0), _([x.g], k.prototype, "listInTopBar", void 0), _([x.g], k.prototype, "listInDropdown", void 0), _([x.g], k.prototype, "otherList", void 0), _([x.g], k.prototype, "keep_open", void 0), _([x.b], k.prototype, "setKeepOpen", null), _([x.g], k.prototype, "maxWidth", void 0), _([x.g], k.prototype, "popupMaxWidth", void 0), _([x.g], k.prototype, "minWidth", void 0), _([x.b], k.prototype, "_updateList", null), _([x.b], k.prototype, "updateListInView", null), _([x.b], k.prototype, "getListInView", null), _([x.b], k.prototype, "_updateOtherList", null);
+  var O = new k(),
     S = i(310),
     A = i(311),
     I = function (t, e, i, o) {
@@ -16146,7 +16161,7 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class BookmarksPopup extends a.a {
+  class j extends a.a {
     constructor() {
       super(...arguments), this.tree = [], this.open = !1, this.popupType = "", this._open = !1, this._children = [], this._pos = {}, this._activeIndex = -1, this._update_threshold = 180;
     }
@@ -16160,7 +16175,7 @@ i-input {
       t.has("open") && this.handleOpenChange(this.open);
     }
     _clickToOpenFolder(t, e, i) {
-      topbarBookmarksState.setKeepOpen(!0);
+      O.setKeepOpen(!0);
       const o = t.currentTarget;
       this._setActiveIndex(i), this._openFolder(o, e, i);
     }
@@ -16175,7 +16190,7 @@ i-input {
     _whenMouseEnterItem(t, e, i) {
       const o = t.currentTarget;
       this._update_throttle_timer && (clearTimeout(this._update_throttle_timer), this._update_throttle_timer = void 0), this._update_throttle_timer = setTimeout(() => {
-        if (topbarBookmarksState.keep_open) {
+        if (O.keep_open) {
           if (Reflect.has(e, "children")) {
             if (this._setActiveIndex(i), this._open) {
               this._children = e.children;
@@ -16219,8 +16234,8 @@ i-input {
           d === p ? (t = i - p, this._popup_type = "right") : (t = d - s, this._popup_type = "left"), c.left = t;
         };
       if (d >= s || i < s) {
-        if (this.popupType ? "right" === this.popupType && p > s ? (c.left = i - p, this._popup_type = this.popupType) : "left" === this.popupType && o > s ? (c.left = o - s, this._popup_type = this.popupType) : h() : h(), l > e) c.top = topbarBookmarksState.bookmarkBarHeight, c.bottom = topbarBookmarksState.popup_bottom;else {
-          const t = e - n - topbarBookmarksState.popup_bottom;
+        if (this.popupType ? "right" === this.popupType && p > s ? (c.left = i - p, this._popup_type = this.popupType) : "left" === this.popupType && o > s ? (c.left = o - s, this._popup_type = this.popupType) : h() : h(), l > e) c.top = O.bookmarkBarHeight, c.bottom = O.popup_bottom;else {
+          const t = e - n - O.popup_bottom;
           if (l < t) c.top = n;else {
             const e = l - t;
             c.top = n - e;
@@ -16229,8 +16244,8 @@ i-input {
       } else if (i > s) {
         c.left = o;
         const t = e - n - a,
-          i = n - topbarBookmarksState.bookmarkBarHeight;
-        Math.max(t, i) === t ? (c.top = n + a, l > t && (c.bottom = topbarBookmarksState.popup_bottom)) : (c.bottom = e - n, l > i && (c.top = topbarBookmarksState.bookmarkBarHeight));
+          i = n - O.bookmarkBarHeight;
+        Math.max(t, i) === t ? (c.top = n + a, l > t && (c.bottom = O.popup_bottom)) : (c.bottom = e - n, l > i && (c.top = O.bookmarkBarHeight));
       }
       this._pos = c;
     }
@@ -16256,7 +16271,7 @@ i-input {
       <section class="bookmarks-popup">
         <ul
           class="bookmarks-popup-tree global-scrollbar"
-          style="max-width: ${topbarBookmarksState.popupMaxWidth}px;min-width: ${topbarBookmarksState.maxWidth}px;"
+          style="max-width: ${O.popupMaxWidth}px;min-width: ${O.maxWidth}px;"
           @scroll=${() => this.hideAllChildrenPopup()}
         >
           ${0 === this.tree.length ? a.e`<li class="bookmark-item-empty">${i18n("empty")}</li>` : null}
@@ -16267,14 +16282,14 @@ i-input {
                     .text=${t.title}
                     .url=${t.url}
                     .type=${Reflect.has(t, "children") ? "FOLDER" : "ITEM"}
-                    style="max-width: ${topbarBookmarksState.popupMaxWidth + "px"};height: 28px;"
+                    style="max-width: ${O.popupMaxWidth + "px"};height: 28px;"
                     ?folder_arrow=${!0}
                     ?inPopup=${!0}
-                    @click=${(i) => {
+                    @click=${i => {
         Reflect.has(t, "children") ? this._clickToOpenFolder(i, t.children, e) : (this._setActiveIndex(-1), this._clickToOpenUrl(t.url, i));
       }}
-                    @mouseenter=${(i) => this._whenMouseEnterItem(i, t, e)}
-                    @mousedown="${(e) => {
+                    @mouseenter=${i => this._whenMouseEnterItem(i, t, e)}
+                    @mousedown="${e => {
         Reflect.has(t, "children") || 1 === e.button && this._midClickToOpenUrl(t.url, e);
       }}"
                   ></bookmark-item>
@@ -16299,7 +16314,7 @@ i-input {
     `;
     }
   }
-  BookmarksPopup.styles = [S.a, a.b`
+  j.styles = [S.a, a.b`
       :host {
         width: auto;
         height: auto;
@@ -16358,13 +16373,13 @@ i-input {
       }
     `], I([Object(a.g)({
     type: Array
-  })], BookmarksPopup.prototype, "tree", void 0), I([Object(a.g)({
+  })], j.prototype, "tree", void 0), I([Object(a.g)({
     type: Boolean
-  })], BookmarksPopup.prototype, "open", void 0), I([Object(a.g)({
+  })], j.prototype, "open", void 0), I([Object(a.g)({
     type: String
-  })], BookmarksPopup.prototype, "popupType", void 0), I([Object(a.g)({
+  })], j.prototype, "popupType", void 0), I([Object(a.g)({
     type: Object
-  })], BookmarksPopup.prototype, "closeFolder", void 0), I([Object(a.f)()], BookmarksPopup.prototype, "_open", void 0), I([Object(a.f)()], BookmarksPopup.prototype, "_children", void 0), I([Object(a.f)()], BookmarksPopup.prototype, "_pos", void 0), I([Object(a.f)()], BookmarksPopup.prototype, "_popup_type", void 0), window.customElements.define("bookmarks-popup", BookmarksPopup);
+  })], j.prototype, "closeFolder", void 0), I([Object(a.f)()], j.prototype, "_open", void 0), I([Object(a.f)()], j.prototype, "_children", void 0), I([Object(a.f)()], j.prototype, "_pos", void 0), I([Object(a.f)()], j.prototype, "_popup_type", void 0), window.customElements.define("bookmarks-popup", j);
   var $ = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -16372,12 +16387,12 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  class TopbarBookmarks extends s.a {
+  class C extends s.a {
     constructor() {
       super(), this._zindex = 1e7, this._activeIndex = -1, this._popup_index = -1, this._children = [], this._open = !1, this._popup_pos = {}, this._popup_zindex = -1, this._emitUpdateList = () => {
         this._throttleUpdateList();
       }, this._bookmarks_url = "chrome://bookmarks", this._closeFolder = () => {
-        this._popup_pos = {}, topbarBookmarksState.keep_open && topbarBookmarksState.setKeepOpen(!1), this._open && (this._open = !1), this._popup_zindex = -1, this._activeIndex = -1;
+        this._popup_pos = {}, O.keep_open && O.setKeepOpen(!1), this._open && (this._open = !1), this._popup_zindex = -1, this._activeIndex = -1;
       }, c.a.send({
         key: "bg-run-start-watch-bookmarks"
       });
@@ -16388,18 +16403,18 @@ i-input {
     _bookmarksToLocal(t) {
       var e;
       const i = Math.ceil(window.screen.width / this._itemsContainer.clientWidth) * t,
-        o = Object(x.j)((null === (e = topbarBookmarksState.list) || void 0 === e ? void 0 : e.children) || []);
+        o = Object(x.j)((null === (e = O.list) || void 0 === e ? void 0 : e.children) || []);
       o.length > i && o.splice(i), localStorage.setItem("bookmarks", JSON.stringify(o));
     }
     _initPage() {
-      this._throttleUpdateList = c.a.throttle(this._updateList, 40), topbarBookmarksState.updateBookmarks().finally(() => {
+      this._throttleUpdateList = c.a.throttle(this._updateList, 40), O.updateBookmarks().finally(() => {
         r.a.resolve().then(() => this.updateComplete).then(() => {
           this.style.display = "block";
-        }).then(() => this.updateComplete).then(() => new r.a((t) => setTimeout(t, 100))).finally(() => {
+        }).then(() => this.updateComplete).then(() => new r.a(t => setTimeout(t, 100))).finally(() => {
           const t = document.querySelector(".top-bookmark");
           t && t.parentElement.removeChild(t);
         });
-      }), this._updateListDisposer = Object(x.h)(() => topbarBookmarksState.list, () => this._throttleUpdateList(!0)), this._updateOtherListDisposer = Object(x.h)(() => topbarBookmarksState.otherList, () => this._throttleUpdateList(!0)), this._watchListDisposer = Object(x.h)(() => topbarBookmarksState.listInTopBar.length, (t) => this._bookmarksToLocal(t), {
+      }), this._updateListDisposer = Object(x.h)(() => O.list, () => this._throttleUpdateList(!0)), this._updateOtherListDisposer = Object(x.h)(() => O.otherList, () => this._throttleUpdateList(!0)), this._watchListDisposer = Object(x.h)(() => O.listInTopBar.length, t => this._bookmarksToLocal(t), {
         fireImmediately: !0
       }), window.addEventListener("resize", this._emitUpdateList), window.addEventListener("blur", this._closeFolder);
     }
@@ -16410,30 +16425,30 @@ i-input {
         } = this._itemsContainer,
         {
           minWidth: i
-        } = topbarBookmarksState;
+        } = O;
       let n = Math.floor(e / i);
       o.i && n--;
       const {
           children: r
-        } = topbarBookmarksState.list,
+        } = O.list,
         a = r.slice(0, n),
         s = r.slice(n);
-      topbarBookmarksState.updateListInView(a, s), this.updateComplete.then(() => {
+      O.updateListInView(a, s), this.updateComplete.then(() => {
         let t = 0;
         const e = this.shadowRoot.querySelectorAll('.bookmark-items>bookmark-item:not([type="STAR"])');
         for (let i = 0, o = e.length - 1; o >= i; o--) {
           if (!(e[o].offsetTop > 10)) break;
           t++;
         }
-        0 !== t && (s.unshift(...a.splice(-t)), topbarBookmarksState.updateListInView(a, s));
+        0 !== t && (s.unshift(...a.splice(-t)), O.updateListInView(a, s));
       });
     }
     disconnectedCallback() {
       this._throttleUpdateList && (window.removeEventListener("resize", this._emitUpdateList), window.removeEventListener("blur", this._closeFolder)), this._updateListDisposer && this._updateListDisposer(), this._updateOtherListDisposer && this._updateOtherListDisposer(), this._watchListDisposer && this._watchListDisposer();
     }
     _clickToOpenFolder(t, e, i) {
-      if (topbarBookmarksState.keep_open) return this._popup_pos = {}, this._open = !1, topbarBookmarksState.setKeepOpen(!1), this._popup_zindex = -1, void (this._activeIndex = -1);
-      this._popup_index = i, this._setActiveIndex(i), topbarBookmarksState.setKeepOpen(!0), this._open = !0, this._children = e;
+      if (O.keep_open) return this._popup_pos = {}, this._open = !1, O.setKeepOpen(!1), this._popup_zindex = -1, void (this._activeIndex = -1);
+      this._popup_index = i, this._setActiveIndex(i), O.setKeepOpen(!0), this._open = !0, this._children = e;
       const {
         offsetLeft: o
       } = t.currentTarget;
@@ -16442,9 +16457,9 @@ i-input {
       });
     }
     _whenMouseEnterItem(t, e, i) {
-      if (topbarBookmarksState.keep_open) {
+      if (O.keep_open) {
         this._setActiveIndex(i);
-        const o = (e) => {
+        const o = e => {
             this._popup_zindex = -1, this._open || (this._open = !0), this._children = e, this._popup_pos = {};
             const {
               offsetLeft: i
@@ -16453,7 +16468,7 @@ i-input {
               this._updatePopupPos(i), this._popup_zindex = this._zindex;
             });
           },
-          n = (t) => {
+          n = t => {
             this._popup_index !== i && this._bookmarksPopup.hideAllChildrenPopup(), this._popup_index = i, o(t);
           };
         Array.isArray(e) ? n(e) : Reflect.has(e, "children") && n(e.children);
@@ -16469,7 +16484,7 @@ i-input {
           offsetHeight: n
         } = this._bookmarksPopup,
         r = Object.assign({}, this._popup_pos);
-      t + o > e ? r.right = 0 : r.left = t, r.top = topbarBookmarksState.bookmarkBarHeight, n > i && (r.bottom = topbarBookmarksState.popup_bottom), this._popup_pos = r;
+      t + o > e ? r.right = 0 : r.left = t, r.top = O.bookmarkBarHeight, n > i && (r.bottom = O.popup_bottom), this._popup_pos = r;
     }
     _clickToOpenUrl(t, e) {
       A.a.sendEvent({
@@ -16491,9 +16506,9 @@ i-input {
                     type="STAR"
                     .text=${i18n("bookmarks")}
                     .url=${this._bookmarks_url}
-                    style="max-width: ${topbarBookmarksState.maxWidth + "px"}"
-                    @click=${(t) => this._clickToOpenUrl(this._bookmarks_url, t)}
-                    @mousedown="${(t) => {
+                    style="max-width: ${O.maxWidth + "px"}"
+                    @click=${t => this._clickToOpenUrl(this._bookmarks_url, t)}
+                    @mousedown="${t => {
         1 === t.button && this._clickToOpenUrl(this._bookmarks_url, t);
       }}"
                     .title=${i18n("bookmarks")}
@@ -16502,37 +16517,37 @@ i-input {
         this._open && (this._open = !1);
       }} -->
                 ` : null}
-            ${topbarBookmarksState.listInTopBar.map((t, e) => a.e`
+            ${O.listInTopBar.map((t, e) => a.e`
                     <bookmark-item
                       class="${this._activeIndex === e ? "active" : ""}"
                       .title=${Reflect.has(t, "children") ? "" : t.title}
                       .text=${t.title}
                       .url=${t.url}
                       .type=${Reflect.has(t, "children") ? "FOLDER" : "ITEM"}
-                      style="max-width: ${topbarBookmarksState.maxWidth + "px"}"
-                      @click=${(i) => {
+                      style="max-width: ${O.maxWidth + "px"}"
+                      @click=${i => {
         Reflect.has(t, "children") ? this._clickToOpenFolder(i, t.children, e) : (this._setActiveIndex(-1), this._clickToOpenUrl(t.url, i));
       }}
-                      @mousedown="${(e) => {
+                      @mousedown="${e => {
         Reflect.has(t, "children") || 1 === e.button && this._clickToOpenUrl(t.url, e);
       }}"
-                      @mouseenter=${(i) => this._whenMouseEnterItem(i, t, e)}
+                      @mouseenter=${i => this._whenMouseEnterItem(i, t, e)}
                     ></bookmark-item>
                   `)}
           </section>
 
           <i
             class="bookmark-item bookmark-dropdown-entry${-2 === this._activeIndex ? " active" : ""}"
-            style="background-image: url(${i(559)});${0 === topbarBookmarksState.listInDropdown.length ? "visibility: hidden;" : ""}"
-            @click=${(t) => this._clickToOpenFolder(t, topbarBookmarksState.listInDropdown, -2)}
-            @mouseenter=${(t) => this._whenMouseEnterItem(t, topbarBookmarksState.listInDropdown, -2)}
+            style="background-image: url(${i(559)});${0 === O.listInDropdown.length ? "visibility: hidden;" : ""}"
+            @click=${t => this._clickToOpenFolder(t, O.listInDropdown, -2)}
+            @mouseenter=${t => this._whenMouseEnterItem(t, O.listInDropdown, -2)}
           ></i>
           <i class="bookmark-split-line"></i>
           <section
-            @click=${(t) => this._clickToOpenFolder(t, topbarBookmarksState.otherList.children, -3)}
-            @mouseenter=${(t) => this._whenMouseEnterItem(t, topbarBookmarksState.otherList, -3)}
+            @click=${t => this._clickToOpenFolder(t, O.otherList.children, -3)}
+            @mouseenter=${t => this._whenMouseEnterItem(t, O.otherList, -3)}
             class="bookmark-item other-bookmark${-3 === this._activeIndex ? " active" : ""}"
-            style="max-width: ${topbarBookmarksState.maxWidth}px"
+            style="max-width: ${O.maxWidth}px"
           >
             <img class="bookmark-icon" src=${i(475)} />
             <span class="bookmark-text">${i18n("other_bookmarks")}</span>
@@ -16563,7 +16578,7 @@ i-input {
     `;
     }
   }
-  TopbarBookmarks.styles = [p, d], $([Object(a.f)()], TopbarBookmarks.prototype, "_children", void 0), $([Object(a.f)()], TopbarBookmarks.prototype, "_open", void 0), $([Object(a.f)()], TopbarBookmarks.prototype, "_popup_pos", void 0), $([Object(a.f)()], TopbarBookmarks.prototype, "_popup_zindex", void 0), window.customElements.define("topbar-bookmarks", TopbarBookmarks);
+  C.styles = [p, d], $([Object(a.f)()], C.prototype, "_children", void 0), $([Object(a.f)()], C.prototype, "_open", void 0), $([Object(a.f)()], C.prototype, "_popup_pos", void 0), $([Object(a.f)()], C.prototype, "_popup_zindex", void 0), window.customElements.define("topbar-bookmarks", C);
   var T = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -16571,7 +16586,7 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let NewtabTopbar = class extends s.a {
+  let E = class extends s.a {
     firstUpdated() {
       this.style.zIndex = "100000";
     }
@@ -16586,12 +16601,12 @@ i-input {
     `;
     }
   };
-  NewtabTopbar.styles = a.b`
+  E.styles = a.b`
     .newtab-topbar {
       position: relative;
       z-index: 102;
     }
-  `, NewtabTopbar = T([Object(a.c)("newtab-topbar")], NewtabTopbar);
+  `, E = T([Object(a.c)("newtab-topbar")], E);
   i(19);
   var P = i(163),
     L = a.b`.main {
@@ -16920,8 +16935,8 @@ a.icp-link:hover {
 }
 `,
     R = i(396);
-  class AddIconActiveState extends R.a {}
-  const addIconActiveState = Object(R.b)(new AddIconActiveState());
+  class M extends R.a {}
+  const D = Object(R.b)(new M());
   var N = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -16929,7 +16944,7 @@ a.icp-link:hover {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  class IconsUiState {
+  class U {
     constructor() {
       this.flipStatus = !1, this.iconEditing = !1, this.folderIndexs = null, this.folderFlipData = null, this.focusName = !1, this.offsetX = 0, this.iconActive = !1, this.isChatTipsShow = !1;
     }
@@ -16973,26 +16988,26 @@ a.icp-link:hover {
       this.iconActive = t;
     }
   }
-  N([x.g], IconsUiState.prototype, "flipStatus", void 0), N([x.g], IconsUiState.prototype, "iconEditing", void 0), N([x.g], IconsUiState.prototype, "folderIndexs", void 0), N([x.g], IconsUiState.prototype, "folderFlipData", void 0), N([x.g], IconsUiState.prototype, "focusName", void 0), N([x.g], IconsUiState.prototype, "offsetX", void 0), N([x.g], IconsUiState.prototype, "iconActive", void 0), N([x.g], IconsUiState.prototype, "isChatTipsShow", void 0), N([x.e], IconsUiState.prototype, "folderStatus", null), N([x.e], IconsUiState.prototype, "folderItem", null), N([x.b], IconsUiState.prototype, "changeChatTipsStatus", null), N([x.b], IconsUiState.prototype, "changeIconEditing", null), N([x.b], IconsUiState.prototype, "openFolderWithIndexs", null), N([x.b], IconsUiState.prototype, "closeFolder", null), N([x.b], IconsUiState.prototype, "changeFolderFlipData", null), N([x.b], IconsUiState.prototype, "changeFlipStatus", null), N([x.b], IconsUiState.prototype, "changeFocusStatus", null), N([x.b], IconsUiState.prototype, "changeOffsetX", null), N([x.b], IconsUiState.prototype, "changeIconActive", null);
-  const iconsUiState = new IconsUiState(),
+  N([x.g], U.prototype, "flipStatus", void 0), N([x.g], U.prototype, "iconEditing", void 0), N([x.g], U.prototype, "folderIndexs", void 0), N([x.g], U.prototype, "folderFlipData", void 0), N([x.g], U.prototype, "focusName", void 0), N([x.g], U.prototype, "offsetX", void 0), N([x.g], U.prototype, "iconActive", void 0), N([x.g], U.prototype, "isChatTipsShow", void 0), N([x.e], U.prototype, "folderStatus", null), N([x.e], U.prototype, "folderItem", null), N([x.b], U.prototype, "changeChatTipsStatus", null), N([x.b], U.prototype, "changeIconEditing", null), N([x.b], U.prototype, "openFolderWithIndexs", null), N([x.b], U.prototype, "closeFolder", null), N([x.b], U.prototype, "changeFolderFlipData", null), N([x.b], U.prototype, "changeFlipStatus", null), N([x.b], U.prototype, "changeFocusStatus", null), N([x.b], U.prototype, "changeOffsetX", null), N([x.b], U.prototype, "changeIconActive", null);
+  const B = new U(),
     z = () => {
-      if (iconsUiState.iconActive) {
+      if (B.iconActive) {
         if (l.pluginStore.pluginViews.includes("infinity://settings") || l.pluginStore.pluginViews.includes("profile")) {
           const t = l.pluginStore.pluginViews.slice(-1)[0];
           if ("infinity://settings" === t || "profile" === t) {
             const t = (innerWidth - parseInt(document.body.style.getPropertyValue("--icon-box-width"))) / 2;
-            if (t < 350 && t > 10) return void iconsUiState.changeOffsetX(Math.max(t - 400, -t));
+            if (t < 350 && t > 10) return void B.changeOffsetX(Math.max(t - 400, -t));
           }
         }
-        iconsUiState.changeOffsetX(0);
-      } else iconsUiState.changeOffsetX(0);
+        B.changeOffsetX(0);
+      } else B.changeOffsetX(0);
     };
   Object(x.c)(z, {
     delay: 50
   }), window.addEventListener("resize", c.a.throttle(() => {
     document.querySelector("i-menu").toHide(), z();
-  }, 50)), addIconActiveState.setAddIconActiveStatus = (t) => {
-    iconsUiState.changeIconActive(t);
+  }, 50)), D.setAddIconActiveStatus = t => {
+    B.changeIconActive(t);
   };
   var F = a.b`:host {
   display: block;
@@ -17058,14 +17073,14 @@ a.icp-link:hover {
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
   let W = null,
-    IMenu = class extends a.a {
+    q = class extends a.a {
       constructor() {
         super(...arguments), this.show = !1, this.menus = [], this.position = {
           left: 0,
           top: 0
-        }, this._renderMenu = () => this.menus.map((t) => a.e`<span
+        }, this._renderMenu = () => this.menus.map(t => a.e`<span
         class="menu-item"
-        @click="${(e) => {
+        @click="${e => {
           this.toHide(), t.handler(e);
         }}"
       >
@@ -17115,22 +17130,22 @@ a.icp-link:hover {
     `;
       }
     };
-  IMenu.styles = F, H([Object(a.h)(".menu-box")], IMenu.prototype, "$menuBox", void 0), H([Object(a.g)({
+  q.styles = F, H([Object(a.h)(".menu-box")], q.prototype, "$menuBox", void 0), H([Object(a.g)({
     type: Boolean
-  })], IMenu.prototype, "show", void 0), H([Object(a.g)({
+  })], q.prototype, "show", void 0), H([Object(a.g)({
     type: Array,
     attribute: !1
-  })], IMenu.prototype, "menus", void 0), H([Object(a.g)({
+  })], q.prototype, "menus", void 0), H([Object(a.g)({
     type: Object
-  })], IMenu.prototype, "position", void 0), IMenu = H([Object(a.c)("i-menu")], IMenu);
+  })], q.prototype, "position", void 0), q = H([Object(a.c)("i-menu")], q);
   var G = i(468);
-  const V = (t) => {
+  const V = t => {
     const e = [];
-    return t ? (t.querySelectorAll("[flipkey]").forEach((t) => {
+    return t ? (t.querySelectorAll("[flipkey]").forEach(t => {
       e.push(t);
     }), e) : e;
   };
-  class FlipAnimator {
+  class Q {
     constructor({
       root: t = document.body,
       selector: e = V,
@@ -17144,7 +17159,7 @@ a.icp-link:hover {
       const e = {},
         i = this.selector(this.root);
       let o;
-      return this.viewBox && (o = this.viewBox.getBoundingClientRect()), i.forEach((i) => {
+      return this.viewBox && (o = this.viewBox.getBoundingClientRect()), i.forEach(i => {
         const n = i.getAttribute("flipkey");
         if (n && "undefined" !== n) {
           e[n] && console.warn("当前[flipkey]重复：", n);
@@ -17183,11 +17198,11 @@ a.icp-link:hover {
       props: ["scale", "position"],
       created: null
     }) {
-      return new r.a((o) => {
+      return new r.a(o => {
         this._last = this._read(!0);
         let n = 0,
           r = 0;
-        Object.keys(this._last).forEach((a) => {
+        Object.keys(this._last).forEach(a => {
           const s = {},
             l = {},
             c = this._last[a],
@@ -17224,7 +17239,7 @@ a.icp-link:hover {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class IconDragState {
+  class tt {
     constructor() {
       this.dragId = "", this.dragIndexs = [], this.startMove = !1, this.mobileDrag = !1, this.dragXLimit = !1, this.dragStage = null, this.dragMergeHolderIndexs = null, this.dropTargetId = "", this.dragIns = null, this.dragNone = {
         dom: null,
@@ -17332,7 +17347,7 @@ a.icp-link:hover {
       const c = l.siteStore.sites[n][r];
       3 === this.dragIndexs.length && (s = s.children[o]);
       const p = c.children.length;
-      iconDragState.setMergeStatus("merge", c.id), l.siteStore.insertSite([...t, p], s);
+      et.setMergeStatus("merge", c.id), l.siteStore.insertSite([...t, p], s);
       const {
           clearPageIndex: d
         } = l.siteStore.delSites(this.dragIndexs, !1),
@@ -17340,19 +17355,19 @@ a.icp-link:hover {
       this.dragIndexs = h;
     }
   }
-  J([x.g], IconDragState.prototype, "dragId", void 0), J([x.g], IconDragState.prototype, "dragIndexs", void 0), J([x.g], IconDragState.prototype, "startMove", void 0), J([x.g], IconDragState.prototype, "mobileDrag", void 0), J([x.g], IconDragState.prototype, "dragXLimit", void 0), J([x.g], IconDragState.prototype, "dragStage", void 0), J([x.g], IconDragState.prototype, "dragMergeHolderIndexs", void 0), J([x.g], IconDragState.prototype, "dropTargetId", void 0), J([x.g], IconDragState.prototype, "dragIns", void 0), J([x.e], IconDragState.prototype, "withHolderPageSites", null), J([x.b], IconDragState.prototype, "setDragStatus", null), J([x.b], IconDragState.prototype, "changeXLimitStatus", null), J([x.b], IconDragState.prototype, "setStartMove", null), J([x.b], IconDragState.prototype, "clearDragStatus", null), J([x.b], IconDragState.prototype, "clearDragIndexs", null), J([x.b], IconDragState.prototype, "setMergeStatus", null), J([x.b], IconDragState.prototype, "checkDragIndexs", null), J([x.b], IconDragState.prototype, "setMobileDrag", null), J([x.b], IconDragState.prototype, "setHolderIndexs", null), J([x.b], IconDragState.prototype, "clearMergeStatus", null), J([x.b], IconDragState.prototype, "setDragIns", null), J([x.b], IconDragState.prototype, "sortSites", null), J([x.b], IconDragState.prototype, "createFolder", null), J([x.b], IconDragState.prototype, "intoFolder", null);
-  const iconDragState = new IconDragState();
+  J([x.g], tt.prototype, "dragId", void 0), J([x.g], tt.prototype, "dragIndexs", void 0), J([x.g], tt.prototype, "startMove", void 0), J([x.g], tt.prototype, "mobileDrag", void 0), J([x.g], tt.prototype, "dragXLimit", void 0), J([x.g], tt.prototype, "dragStage", void 0), J([x.g], tt.prototype, "dragMergeHolderIndexs", void 0), J([x.g], tt.prototype, "dropTargetId", void 0), J([x.g], tt.prototype, "dragIns", void 0), J([x.e], tt.prototype, "withHolderPageSites", null), J([x.b], tt.prototype, "setDragStatus", null), J([x.b], tt.prototype, "changeXLimitStatus", null), J([x.b], tt.prototype, "setStartMove", null), J([x.b], tt.prototype, "clearDragStatus", null), J([x.b], tt.prototype, "clearDragIndexs", null), J([x.b], tt.prototype, "setMergeStatus", null), J([x.b], tt.prototype, "checkDragIndexs", null), J([x.b], tt.prototype, "setMobileDrag", null), J([x.b], tt.prototype, "setHolderIndexs", null), J([x.b], tt.prototype, "clearMergeStatus", null), J([x.b], tt.prototype, "setDragIns", null), J([x.b], tt.prototype, "sortSites", null), J([x.b], tt.prototype, "createFolder", null), J([x.b], tt.prototype, "intoFolder", null);
+  const et = new tt();
   Object(x.h)(() => ({
-    dragId: iconDragState.dragId,
-    folderStatus: iconsUiState.folderStatus
-  }), (t) => {
+    dragId: et.dragId,
+    folderStatus: B.folderStatus
+  }), t => {
     var e;
     if (t.dragId) {
       const i = document.body.querySelector(".drag-icon-box");
       if (i) {
         let o = 0,
           n = 0;
-        if (t.folderStatus) iconsUiState.folderFlipData && (n = 116), iconDragState.folderTimer = setTimeout(() => {
+        if (t.folderStatus) B.folderFlipData && (n = 116), et.folderTimer = setTimeout(() => {
           var t;
           const e = null === (t = document.querySelector("newtab-main").shadowRoot.querySelector("icon-folder").shadowRoot.querySelector("icon-box")) || void 0 === t ? void 0 : t.shadowRoot.querySelector("icon-content");
           if (e) {
@@ -17364,16 +17379,16 @@ a.icp-link:hover {
             const {
               width: r
             } = e.shadowRoot.querySelector(".icon-content").getBoundingClientRect();
-            o = (t - r) / 2, iconDragState.drag.width = r;
+            o = (t - r) / 2, et.drag.width = r;
           }
           const n = i.querySelector(".icon-content"),
             r = i.querySelector(".icon-name");
-          n.style.width = "calc(var(--icon-width) * 0.8)", n.style.height = "calc(var(--icon-width) * 0.8)", r.style.width = "calc(var(--icon-width) * 1.2)", iconDragState.drag.offsetX = .8 * iconDragState.drag.oraginOffsetX + o, iconDragState.drag.offsetY = .8 * iconDragState.drag.oraginOffsetY, iconDragState.drag.marginX = o;
-          const a = iconDragState.drag.x - iconDragState.drag.offsetX,
-            s = iconDragState.drag.y - iconDragState.drag.offsetY;
+          n.style.width = "calc(var(--icon-width) * 0.8)", n.style.height = "calc(var(--icon-width) * 0.8)", r.style.width = "calc(var(--icon-width) * 1.2)", et.drag.offsetX = .8 * et.drag.oraginOffsetX + o, et.drag.offsetY = .8 * et.drag.oraginOffsetY, et.drag.marginX = o;
+          const a = et.drag.x - et.drag.offsetX,
+            s = et.drag.y - et.drag.offsetY;
           i.style.left = a + "px", i.style.top = s + "px";
         }, n);else {
-          iconDragState.folderTimer && clearTimeout(iconDragState.folderTimer);
+          et.folderTimer && clearTimeout(et.folderTimer);
           const t = null === (e = document.querySelector("newtab-main").shadowRoot.querySelector("newtab-icons").shadowRoot.querySelector("icon-box")) || void 0 === e ? void 0 : e.shadowRoot.querySelector("icon-content");
           if (t) {
             const {
@@ -17384,27 +17399,27 @@ a.icp-link:hover {
             const {
               width: r
             } = t.shadowRoot.querySelector(".icon-content").getBoundingClientRect();
-            o = (e - r) / 2, iconDragState.drag.width = r;
+            o = (e - r) / 2, et.drag.width = r;
           }
           const n = i.querySelector(".icon-content"),
             r = i.querySelector(".icon-name");
-          n.style.width = "var(--icon-width)", n.style.height = "var(--icon-width)", r.style.width = "calc(var(--icon-width) * 1.5)", iconDragState.drag.offsetX = iconDragState.drag.oraginOffsetX + o, iconDragState.drag.offsetY = iconDragState.drag.oraginOffsetY, iconDragState.drag.marginX = o;
-          const a = iconDragState.drag.x - iconDragState.drag.offsetX,
-            s = iconDragState.drag.y - iconDragState.drag.offsetY;
+          n.style.width = "var(--icon-width)", n.style.height = "var(--icon-width)", r.style.width = "calc(var(--icon-width) * 1.5)", et.drag.offsetX = et.drag.oraginOffsetX + o, et.drag.offsetY = et.drag.oraginOffsetY, et.drag.marginX = o;
+          const a = et.drag.x - et.drag.offsetX,
+            s = et.drag.y - et.drag.offsetY;
           i.style.left = a + "px", i.style.top = s + "px";
         }
       }
     }
   }), Object(x.c)(() => {
-    if (iconDragState.dragIns) {
+    if (et.dragIns) {
       const t = document.querySelector("newtab-main");
-      iconsUiState.folderStatus ? iconDragState.dragIns.updateOption({
+      B.folderStatus ? et.dragIns.updateOption({
         dropPointShadowRoot: t.$folderBox.shadowRoot
-      }) : iconDragState.dragIns.updateOption({
+      }) : et.dragIns.updateOption({
         dropPointShadowRoot: t.$items.shadowRoot
-      }), iconsUiState.iconEditing ? iconDragState.dragIns.updateOption({
+      }), B.iconEditing ? et.dragIns.updateOption({
         mobileStartDelayTime: 0
-      }) : iconDragState.dragIns.updateOption({
+      }) : et.dragIns.updateOption({
         mobileStartDelayTime: 500
       });
     }
@@ -17419,7 +17434,7 @@ a.icp-link:hover {
   const st = {
     IS_WEB: {
       list: ["history", "bookmarks", "extension", "chrome-apps", "extensions", "chatai"],
-      exec: (t) => {
+      exec: t => {
         l.settingStore.toggleSettingHomeModal(), l.settingStore.setWebClickName(t);
       }
     },
@@ -17450,12 +17465,12 @@ a.icp-link:hover {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IconContent = class extends s.a {
+  let dt = class extends s.a {
     constructor() {
       super(...arguments), this.icon = null, this.indexs = [], this.flipkey = "", this.mousedown = !1, this.isFolderItem = !1, this.menu = null, this.menus = [{
         text: Object(Z.i18n)("open_folder_icons"),
         handler: () => {
-          this.icon.children.forEach((t) => {
+          this.icon.children.forEach(t => {
             if ("web" === t.type) {
               const e = {
                 url: t.target,
@@ -17468,7 +17483,7 @@ a.icp-link:hover {
       }, {
         text: Object(Z.i18n)("rename_folder"),
         handler: () => {
-          iconsUiState.changeFolderFlipData({}), iconsUiState.openFolderWithIndexs(this.indexs), iconsUiState.changeFocusStatus(!0);
+          B.changeFolderFlipData({}), B.openFolderWithIndexs(this.indexs), B.changeFocusStatus(!0);
         }
       }, {
         text: Object(Z.i18n)("del_folder"),
@@ -17496,7 +17511,7 @@ a.icp-link:hover {
         window.removeEventListener("mouseup", this._mouseUp, {
           capture: !0
         }), this.mousedown = !1;
-      }, this.onMousedown = (t) => {
+      }, this.onMousedown = t => {
         const {
           button: e
         } = t;
@@ -17507,14 +17522,14 @@ a.icp-link:hover {
             capture: !0
           });
         }
-      }, this.onTouchStart = (t) => {
+      }, this.onTouchStart = t => {
         !0 !== this.mousedown && (this.mousedown = !0, t.target.addEventListener("touchend", this._mouseUp));
-      }, this._handleClick = (t) => {
-        if (this.menu.toHide(), this.icon.children) iconsUiState.changeFolderFlipData({}), iconsUiState.openFolderWithIndexs(this.indexs), A.a.sendEvent({
+      }, this._handleClick = t => {
+        if (this.menu.toHide(), this.icon.children) B.changeFolderFlipData({}), B.openFolderWithIndexs(this.indexs), A.a.sendEvent({
           action: "openFolder"
         });else {
           const e = this.icon;
-          if (iconsUiState.iconEditing) {
+          if (B.iconEditing) {
             if (e.target === K.p.target) return;
             l.siteStore.setEditSite(e.id), l.pluginStore.show("editIcon"), A.a.sendEvent({
               action: {
@@ -17773,10 +17788,10 @@ a.icp-link:hover {
     `;
     }
     async firstUpdated() {
-      this.menu = IMenu.create();
+      this.menu = q.create();
     }
     delAmimation() {
-      return new r.a((t) => {
+      return new r.a(t => {
         this.$icon.animate([{
           transform: "scale(1)",
           opacity: 1
@@ -17796,7 +17811,7 @@ a.icp-link:hover {
       if (t.stopPropagation(), await this.delAmimation(), l.siteStore.delSites(this.indexs), 3 === this.indexs.length) {
         const [t, o] = this.indexs,
           n = l.siteStore.sites[t][o];
-        0 === (null === (e = n.children) || void 0 === e ? void 0 : e.length) ? (iconsUiState.closeFolder(), l.siteStore.delSites(this.indexs)) : 1 === (null === (i = n.children) || void 0 === i ? void 0 : i.length) && (iconsUiState.closeFolder(), l.siteStore.destroyFolder(this.indexs));
+        0 === (null === (e = n.children) || void 0 === e ? void 0 : e.length) ? (B.closeFolder(), l.siteStore.delSites(this.indexs)) : 1 === (null === (i = n.children) || void 0 === i ? void 0 : i.length) && (B.closeFolder(), l.siteStore.destroyFolder(this.indexs));
       }
     }
     _rightClick(t) {
@@ -17806,9 +17821,9 @@ a.icp-link:hover {
             left: t.pageX,
             top: t.pageY
           };
-          return this.menus[0].text = Object(Z.i18n)("open_all") + "(" + this.icon.children.filter((t) => "web" === t.type).length + ")", this.menu.toShow(this.menus, e), !1;
+          return this.menus[0].text = Object(Z.i18n)("open_all") + "(" + this.icon.children.filter(t => "web" === t.type).length + ")", this.menu.toShow(this.menus, e), !1;
         }
-        this.menu.toHide(), iconsUiState.changeIconEditing(!0);
+        this.menu.toHide(), B.changeIconEditing(!0);
       } else l.userStore.toggleLoginTipModal();
     }
     _clickIcon(t) {
@@ -17827,7 +17842,7 @@ a.icp-link:hover {
         dragStage: e,
         dropTargetId: o,
         mobileDrag: n
-      } = iconDragState;
+      } = et;
       if (!this.icon) return;
       const {
         bgType: r,
@@ -17845,7 +17860,7 @@ a.icp-link:hover {
       <div class="icon-item">
         <section
           class="${Object(Y.a)({
-        editing: iconsUiState.iconEditing,
+        editing: B.iconEditing,
         "with-drag": t,
         mousedown: this.mousedown,
         "icon-content": !0,
@@ -17870,7 +17885,7 @@ a.icp-link:hover {
                 class="mini-icon-box"
                 style="width: 100%;height: 100%;display:flex;flex-wrap: wrap;align-content: flex-start;"
               >
-                ${p.filter((t) => Object(ct.a)(t, iconsUiState.iconEditing, l.userStore.renderAI)).map((t, e) => {
+                ${p.filter(t => Object(ct.a)(t, B.iconEditing, l.userStore.renderAI)).map((t, e) => {
         if (e > 8) return null;
         const {
           bgType: i,
@@ -17894,7 +17909,7 @@ a.icp-link:hover {
                 <div class="op" style="display:none">
                   <div class="edit-icon-box">
                     <img
-                      @dragstart="${(t) => {
+                      @dragstart="${t => {
         t.preventDefault();
       }}"
                       draggable="false"
@@ -17905,10 +17920,10 @@ a.icp-link:hover {
                   </div>
                   <span
                     class="del"
-                    @mousedown="${(t) => {
+                    @mousedown="${t => {
         t.stopPropagation();
       }}"
-                    @touchstart="${(t) => {
+                    @touchstart="${t => {
         t.stopPropagation();
       }}"
                     @click="${this._delItem}"
@@ -17926,15 +17941,15 @@ a.icp-link:hover {
   };
   pt([Object(a.g)({
     type: Object
-  })], IconContent.prototype, "icon", void 0), pt([Object(a.g)({
+  })], dt.prototype, "icon", void 0), pt([Object(a.g)({
     type: Array
-  })], IconContent.prototype, "indexs", void 0), pt([Object(a.g)({
+  })], dt.prototype, "indexs", void 0), pt([Object(a.g)({
     type: String
-  })], IconContent.prototype, "flipkey", void 0), pt([Object(a.g)({
+  })], dt.prototype, "flipkey", void 0), pt([Object(a.g)({
     type: Boolean
-  })], IconContent.prototype, "mousedown", void 0), pt([Object(a.g)({
+  })], dt.prototype, "mousedown", void 0), pt([Object(a.g)({
     type: Boolean
-  })], IconContent.prototype, "isFolderItem", void 0), pt([Object(a.h)(".icon-content")], IconContent.prototype, "$icon", void 0), IconContent = pt([Object(a.c)("icon-content")], IconContent);
+  })], dt.prototype, "isFolderItem", void 0), pt([Object(a.h)(".icon-content")], dt.prototype, "$icon", void 0), dt = pt([Object(a.c)("icon-content")], dt);
   var ht = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -17942,7 +17957,7 @@ a.icp-link:hover {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let IconBox = class extends s.a {
+  let ut = class extends s.a {
     constructor() {
       super(...arguments), this.icon = null, this.indexs = [], this.flipkey = "", this.isFolderItem = !1;
     }
@@ -17971,7 +17986,7 @@ a.icp-link:hover {
     `;
     }
     render() {
-      return a.e`<div class="icon ${iconDragState.startMove && this.icon.id === iconDragState.dragId ? "hide" : ""}">
+      return a.e`<div class="icon ${et.startMove && this.icon.id === et.dragId ? "hide" : ""}">
       <icon-content
         flipkey="${this.flipkey}"
         .isFolderItem=${this.isFolderItem}
@@ -17983,7 +17998,7 @@ a.icp-link:hover {
   };
   ht([Object(a.g)({
     type: Object
-  })], IconBox.prototype, "icon", void 0), ht([Object(a.g)({
+  })], ut.prototype, "icon", void 0), ht([Object(a.g)({
     type: Array,
     hasChanged(t, e) {
       if (t === e) return !1;
@@ -17992,11 +18007,11 @@ a.icp-link:hover {
       }
       return !0;
     }
-  })], IconBox.prototype, "indexs", void 0), ht([Object(a.g)({
+  })], ut.prototype, "indexs", void 0), ht([Object(a.g)({
     type: String
-  })], IconBox.prototype, "flipkey", void 0), ht([Object(a.g)({
+  })], ut.prototype, "flipkey", void 0), ht([Object(a.g)({
     type: Boolean
-  })], IconBox.prototype, "isFolderItem", void 0), IconBox = ht([Object(a.c)("icon-box")], IconBox);
+  })], ut.prototype, "isFolderItem", void 0), ut = ht([Object(a.c)("icon-box")], ut);
   var gt = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -18004,26 +18019,26 @@ a.icp-link:hover {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let IconFolder = class extends s.a {
+  let ft = class extends s.a {
     constructor() {
       super(...arguments), this.flipping = null, this.folderName = "";
     }
     firstUpdated() {
-      this.$foldername.addEventListener("keydown", (t) => {
+      this.$foldername.addEventListener("keydown", t => {
         if ("Enter" === t.key) return t.stopPropagation(), t.preventDefault(), this.$foldername.blur(), !1;
-      }), this.$foldername.addEventListener("blur", (t) => {
+      }), this.$foldername.addEventListener("blur", t => {
         const e = t.target.value;
-        l.siteStore.changeFolderName(iconsUiState.folderIndexs, e);
-      }), this.flipping = new FlipAnimator({
+        l.siteStore.changeFolderName(B.folderIndexs, e);
+      }), this.flipping = new Q({
         root: this.$iconbox
       }), this.flipping.read();
     }
     update(t) {
-      this.flipping && (iconsUiState.changeFlipStatus(!0), this.flipping.read()), super.update(t);
+      this.flipping && (B.changeFlipStatus(!0), this.flipping.read()), super.update(t);
     }
     updated() {
       var t;
-      iconsUiState.folderFlipData && (this.$mask.animate([{
+      B.folderFlipData && (this.$mask.animate([{
         opacity: "0"
       }, {
         opacity: "1"
@@ -18039,43 +18054,43 @@ a.icp-link:hover {
       }], {
         duration: window.__ANIMATION__.aniFolderTime,
         easing: window.__ANIMATION__.aniFolderFn
-      }), iconsUiState.changeFolderFlipData(null), this.folderName = null === (t = iconsUiState.folderItem) || void 0 === t ? void 0 : t.name), this.flipping.play().then(() => {
-        iconsUiState.changeFlipStatus(!1);
-      }), iconsUiState.focusName && (this.focusName(), iconsUiState.changeFocusStatus(!1));
+      }), B.changeFolderFlipData(null), this.folderName = null === (t = B.folderItem) || void 0 === t ? void 0 : t.name), this.flipping.play().then(() => {
+        B.changeFlipStatus(!1);
+      }), B.focusName && (this.focusName(), B.changeFocusStatus(!1));
     }
     close() {
-      this.$foldername.blur(), iconsUiState.closeFolder();
+      this.$foldername.blur(), B.closeFolder();
     }
     clickMask(t) {
       t.stopPropagation(), document.querySelector("i-menu").toHide(), this.close();
     }
     _renderIcons() {
-      if (!iconsUiState.folderStatus) return null;
+      if (!B.folderStatus) return null;
       const {
         children: t
-      } = iconsUiState.folderItem;
-      return t ? a.e` ${t.filter((t) => Object(ct.a)(t, iconsUiState.iconEditing, l.userStore.renderAI)).map((t, e) => a.e`<icon-box
+      } = B.folderItem;
+      return t ? a.e` ${t.filter(t => Object(ct.a)(t, B.iconEditing, l.userStore.renderAI)).map((t, e) => a.e`<icon-box
           class="icon-drop"
           data-dropid="${t.id}"
           .icon=${t}
           .isFolderItem=${!0}
-          .indexs="${[...iconsUiState.folderIndexs, e]}"
+          .indexs="${[...B.folderIndexs, e]}"
           flipkey="${t.id}"
-        ></icon-box>`)}` : (iconsUiState.closeFolder(), null);
+        ></icon-box>`)}` : (B.closeFolder(), null);
     }
     _changeFolderName(t) {
       const e = t.target.value;
-      e.length > 80 && (t.target.value = e.slice(0, 80), l.siteStore.changeFolderName(iconsUiState.folderIndexs, e.slice(0, 80))), this.folderName = t.target.value;
+      e.length > 80 && (t.target.value = e.slice(0, 80), l.siteStore.changeFolderName(B.folderIndexs, e.slice(0, 80))), this.folderName = t.target.value;
     }
     focusName() {
       this.shadowRoot.querySelector(".folder-name").focus();
     }
     render() {
-      iconsUiState.folderStatus ? this.style.display = "" : this.style.display = "none";
+      B.folderStatus ? this.style.display = "" : this.style.display = "none";
       const {
         name: t = "",
         id: e = ""
-      } = iconsUiState.folderItem || {};
+      } = B.folderItem || {};
       return a.e`
       <section @click="${this.clickMask}}" @contextmenu="${c.a.stopShowMenu}" class="mask"></section>
       <section class="icon-folder">
@@ -18101,7 +18116,7 @@ a.icp-link:hover {
     `;
     }
   };
-  IconFolder.styles = [S.a, a.b`
+  ft.styles = [S.a, a.b`
       :host {
         position: absolute;
         top: 0;
@@ -18205,7 +18220,7 @@ a.icp-link:hover {
         align-items: center;
         justify-items: center;
       }
-    `], gt([Object(a.h)(".mask")], IconFolder.prototype, "$mask", void 0), gt([Object(a.h)(".icon-folder")], IconFolder.prototype, "$body", void 0), gt([Object(a.h)(".icon-box")], IconFolder.prototype, "$iconbox", void 0), gt([Object(a.h)(".folder-name")], IconFolder.prototype, "$foldername", void 0), gt([Object(a.f)()], IconFolder.prototype, "folderName", void 0), IconFolder = gt([Object(a.c)("icon-folder")], IconFolder);
+    `], gt([Object(a.h)(".mask")], ft.prototype, "$mask", void 0), gt([Object(a.h)(".icon-folder")], ft.prototype, "$body", void 0), gt([Object(a.h)(".icon-box")], ft.prototype, "$iconbox", void 0), gt([Object(a.h)(".folder-name")], ft.prototype, "$foldername", void 0), gt([Object(a.f)()], ft.prototype, "folderName", void 0), ft = gt([Object(a.c)("icon-folder")], ft);
   i(64);
   var mt = a.b`[hidden] {
   display: none !important;
@@ -18653,7 +18668,7 @@ button {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IMask = class extends a.a {
+  let yt = class extends a.a {
     constructor() {
       super(...arguments), this.zIndex = 11, this.show = !1, this.box = null;
     }
@@ -18683,7 +18698,7 @@ button {
     `;
     }
   };
-  IMask.styles = a.b`
+  yt.styles = a.b`
     .i-mask {
       position: absolute;
       top: 0;
@@ -18705,9 +18720,9 @@ button {
     }
   `, vt([Object(a.g)({
     type: Number
-  })], IMask.prototype, "zIndex", void 0), vt([Object(a.g)({
+  })], yt.prototype, "zIndex", void 0), vt([Object(a.g)({
     type: Boolean
-  })], IMask.prototype, "show", void 0), IMask = vt([Object(a.c)("i-mask")], IMask);
+  })], yt.prototype, "show", void 0), yt = vt([Object(a.c)("i-mask")], yt);
   var wt = i(455),
     xt = function (t, e) {
       return (xt = Object.setPrototypeOf || {
@@ -19681,7 +19696,7 @@ button {
         return null;
       })(n.elementFromPoint(i, o), e);
     },
-    Ue = (t) => {
+    Ue = t => {
       t.stopPropagation(), window.removeEventListener("click", Ue, !0);
     },
     Be = () => {
@@ -19690,7 +19705,7 @@ button {
       }, 0);
     },
     ze = (t, e) => Math.max(Math.abs(t.x - e.x), Math.abs(t.y - e.y));
-  class MouseDragHandler {
+  class Fe {
     constructor(t) {
       this.dragElement = null, this.startMove = !1, this.option = t, this.init();
     }
@@ -19707,7 +19722,7 @@ button {
       this.option.dropPointShadowRoot = r || i;
       const s = Wt(document, "mouseup"),
         l = Wt(document, "mousemove"),
-        c = Wt(t, "mousedown").pipe(zt((t) => {
+        c = Wt(t, "mousedown").pipe(zt(t => {
           const e = t.composedPath();
           return {
             event: t,
@@ -19737,12 +19752,12 @@ button {
             }
           };
           return this.dragElement = e, this.startMove = !1, i;
-        })).pipe(ye((t) => Yt(t, Object.assign(Object.assign({}, t), {
+        })).pipe(ye(t => Yt(t, Object.assign(Object.assign({}, t), {
           fork: "forDrop"
         }), Object.assign(Object.assign({}, t), {
           fork: "forMove"
-        }))), ae((t) => {
-          if ("forMove" === t.fork) return pe(l.pipe(_e(s), Ie(0, fe), zt((e) => {
+        }))), ae(t => {
+          if ("forMove" === t.fork) return pe(l.pipe(_e(s), Ie(0, fe), zt(e => {
             if (!this.startMove) {
               ze(t.payload, {
                 x: e.clientX,
@@ -19758,7 +19773,7 @@ button {
                 dragElement: this.dragElement
               }
             };
-          })), s.pipe(zt((t) => {
+          })), s.pipe(zt(t => {
             const e = {
               type: "dragEnd",
               payload: {
@@ -19775,7 +19790,7 @@ button {
               x: e,
               y: r
             } = t.payload;
-            return (n ? l : Wt(i, "mousemove")).pipe(_e(s), Ie(20), zt((t) => {
+            return (n ? l : Wt(i, "mousemove")).pipe(_e(s), Ie(20), zt(t => {
               if (!o) return {
                 event: t,
                 target: document.body
@@ -20008,7 +20023,7 @@ button {
         return this.destination.complete();
       }, e;
     }(Lt);
-  class TouchDragHandler {
+  class ii {
     constructor(t) {
       this.dragElement = null, this.touchTarget = null, this.mobileStartDelayLimit = 2, this.startMove = !1, this.option = t, this.init();
     }
@@ -20023,7 +20038,7 @@ button {
         moveDistanceLimit: a = 1
       } = this.option;
       this.option.dropPointShadowRoot = r || i;
-      const s = Wt(t, "touchstart").pipe(zt((t) => {
+      const s = Wt(t, "touchstart").pipe(zt(t => {
         const e = t.composedPath();
         return this.touchTarget = e[0], {
           event: t,
@@ -20042,7 +20057,7 @@ button {
           return arguments.length >= 2 && (i = !0), function (o) {
             return o.lift(new Xe(t, e, i));
           };
-        }((t) => t + 1, 0), me((t) => t > this.mobileStartDelayLimit), Je(() => {
+        }(t => t + 1, 0), me(t => t > this.mobileStartDelayLimit), Je(() => {
           this.touchTarget = null;
         })), Wt(this.touchTarget, "touchend").pipe(Je(() => {
           this.touchTarget = null;
@@ -20068,12 +20083,12 @@ button {
           }
         };
         return this.dragElement = e, this.startMove = !1, i;
-      })).pipe(ye((t) => Yt(t, Object.assign(Object.assign({}, t), {
+      })).pipe(ye(t => Yt(t, Object.assign(Object.assign({}, t), {
         fork: "forDrop"
       }), Object.assign(Object.assign({}, t), {
         fork: "forMove"
-      }))), ae((t) => {
-        if ("forMove" === t.fork) return pe(Wt(this.touchTarget, "touchmove").pipe(_e(Wt(this.touchTarget, "touchend")), Ie(0, fe), zt((e) => {
+      }))), ae(t => {
+        if ("forMove" === t.fork) return pe(Wt(this.touchTarget, "touchmove").pipe(_e(Wt(this.touchTarget, "touchend")), Ie(0, fe), zt(e => {
           if (!this.startMove) {
             ze(t.payload, {
               x: e.touches[0].clientX,
@@ -20089,7 +20104,7 @@ button {
               dragElement: this.dragElement
             }
           };
-        })), Wt(this.touchTarget, "touchend").pipe(zt((t) => {
+        })), Wt(this.touchTarget, "touchend").pipe(zt(t => {
           const e = {
             type: "dragEnd",
             payload: {
@@ -20106,7 +20121,7 @@ button {
             x: e,
             y: i
           } = t.payload;
-          return Wt(this.touchTarget, "touchmove").pipe(_e(Wt(this.touchTarget, "touchend")), Ie(50), zt((t) => {
+          return Wt(this.touchTarget, "touchmove").pipe(_e(Wt(this.touchTarget, "touchend")), Ie(50), zt(t => {
             if (!o) return {
               event: t,
               target: document.body
@@ -20144,9 +20159,9 @@ button {
       this.option = Object.assign(Object.assign({}, this.option), t);
     }
   }
-  class DragHandler {
+  class oi {
     constructor(t) {
-      this.pc = new MouseDragHandler(t), window.TouchEvent && (this.mobile = new TouchDragHandler(t));
+      this.pc = new Fe(t), window.TouchEvent && (this.mobile = new ii(t));
     }
     subscribe(t) {
       var e, i;
@@ -20164,7 +20179,7 @@ button {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let NewtabSearch = class extends s.a {
+  let ri = class extends s.a {
     constructor() {
       super(...arguments), this.activeType = 0, this.shortcutListStatus = !1, this.suggestList = [], this.suggesStatus = !1, this.suggesTipsStatus = !1, this.dragId = null, this.dragMoved = !1, this.dragFakeDom = null, this.suggestActiveIndex = null, this.dragOffsetX = 0, this.dragOffsetY = 0, this.focusElement = null, this.input = null, this.flipping = !1, this.oraginValue = "", this.baseUrl = "", this.setSearchCardMaxHeight = () => {
         if (this.shortcutListStatus) {
@@ -20183,13 +20198,13 @@ button {
           this.$suggesList.style.maxHeight = Math.floor(i) - 20 + "px", this.$suggesListUl.style.maxHeight = Math.floor(i) - 20 + "px";
         }
       }, this.initDrag = () => {
-        new DragHandler({
+        new oi({
           dragRoot: this.dragWrapper,
           dragSelector: ".shortcut-drag",
           dropRoot: this.dragWrapper,
           dropSelector: ".shortcut-drop",
           mobileStartDelayTime: 0
-        }).subscribe((t) => {
+        }).subscribe(t => {
           switch (t.type) {
             case "dragStart":
               document.querySelector("i-menu").toHide(), this.dragStart(t.payload);
@@ -20234,13 +20249,13 @@ button {
         l.searchStore.sortShortcut(e, i);
       }, this.dragEnd = () => {
         this.dragMoved = !1, this.dragFakeDom && (this.dragFakeWrapper.removeChild(this.dragFakeDom), this.dragFakeDom = null, this.dragId = null);
-      }, this.handleClick = (t) => {
+      }, this.handleClick = t => {
         l.searchStore.setActive(t), this.activeType = 0, this.shortcutListStatus = !1;
       }, this.closeSugges = () => {
         setTimeout(() => {
           this.suggesStatus = !1, this.focusElement || (this.suggesTipsStatus = !1);
         }, 0);
-      }, this._renderShortcutList = (t) => a.e` <div
+      }, this._renderShortcutList = t => a.e` <div
       @contextmenu="${c.a.stopShowMenu}"
       data-uuid="all"
       class="shortcut-list shortcut-drop show-up ${this.dragMoved ? "has-drag" : ""} ${this.shortcutListStatus ? "show" : "hide"}"
@@ -20262,7 +20277,7 @@ button {
               <span class="name">${t.name}</span>
               <div
                 class="del-shortcut ${i ? "hide" : ""}"
-                @click="${(e) => {
+                @click="${e => {
           e.stopPropagation(), this.delShortcutList(t.uuid);
         }}"
               >
@@ -20288,7 +20303,7 @@ button {
     >
       <ul class="search-suggest-list-ul global-scrollbar">
         ${this.suggestList.map((t, e) => a.e`<li
-            @mousedown="${(e) => {
+            @mousedown="${e => {
         if (0 !== e.button) return e.stopPropagation(), void e.preventDefault();
         let i = "",
           o = "";
@@ -20304,7 +20319,7 @@ button {
     </div>`, this._renderSuggestTips = () => a.e`<ul
       @contextmenu="${c.a.stopShowMenu}"
       tabindex="0"
-      @focus="${(t) => {
+      @focus="${t => {
         this.focusElement = t.target;
       }}"
       @blur="${() => {
@@ -20328,12 +20343,12 @@ button {
       }, 50);
     }
     async firstUpdated() {
-      this.input = this.shadowRoot.querySelector(".search-card-input"), (o.h || o.s) && (document.referrer.includes(o.v) && !sessionStorage.getItem("tutorial_reffer") || this.focusSearch()), this.initDrag(), this.flip = new FlipAnimator({
+      this.input = this.shadowRoot.querySelector(".search-card-input"), (o.h || o.s) && (document.referrer.includes(o.v) && !sessionStorage.getItem("tutorial_reffer") || this.focusSearch()), this.initDrag(), this.flip = new Q({
         root: this.dragWrapper
-      }), this.flip.read(), this.addEventListener("keydown", (t) => {
+      }), this.flip.read(), this.addEventListener("keydown", t => {
         if ("ArrowUp" === t.key) return t.preventDefault(), t.stopPropagation(), this.changeSuggesIndex("up"), !1;
         "ArrowDown" === t.key && this.changeSuggesIndex("down");
-      }), this.addEventListener("dragstart", (t) => {
+      }), this.addEventListener("dragstart", t => {
         t.preventDefault(), t.stopPropagation();
       }), document.querySelector("#fake_focus").addEventListener("focus", () => {
         var t;
@@ -20452,7 +20467,7 @@ button {
         shadow: r
       })}"
           @contextmenu="${c.a.stopShowMenu}"
-          @submit="${(t) => {
+          @submit="${t => {
         t.preventDefault(), t.stopPropagation(), this.toSearch(this.baseUrl, this.input.value, t);
       }}"
         >
@@ -20468,7 +20483,7 @@ button {
           </button>
           <div class="search-input-box">
             <input
-              style="${iconDragState.startMove ? "cursor: default;" : ""}"
+              style="${et.startMove ? "cursor: default;" : ""}"
               @input="${this.changeInputVal}"
               @focus="${this.focusInput}"
               @blur="${() => {
@@ -20487,7 +20502,7 @@ button {
           </div>
 
           <button
-            @click="${(t) => {
+            @click="${t => {
         t.stopPropagation(), t.preventDefault(), this.toSearch(void 0, void 0, t);
       }}"
             .hidden="${s}"
@@ -20510,17 +20525,17 @@ button {
     `;
     }
   };
-  NewtabSearch.styles = [S.a, mt], ni([Object(a.g)({
+  ri.styles = [S.a, mt], ni([Object(a.g)({
     type: Number
-  })], NewtabSearch.prototype, "activeType", void 0), ni([Object(a.g)({
+  })], ri.prototype, "activeType", void 0), ni([Object(a.g)({
     type: Boolean
-  })], NewtabSearch.prototype, "shortcutListStatus", void 0), ni([Object(a.g)({
+  })], ri.prototype, "shortcutListStatus", void 0), ni([Object(a.g)({
     type: Array
-  })], NewtabSearch.prototype, "suggestList", void 0), ni([Object(a.g)({
+  })], ri.prototype, "suggestList", void 0), ni([Object(a.g)({
     type: Boolean
-  })], NewtabSearch.prototype, "suggesStatus", void 0), ni([Object(a.g)({
+  })], ri.prototype, "suggesStatus", void 0), ni([Object(a.g)({
     type: Boolean
-  })], NewtabSearch.prototype, "suggesTipsStatus", void 0), ni([Object(a.f)()], NewtabSearch.prototype, "dragId", void 0), ni([Object(a.f)()], NewtabSearch.prototype, "dragMoved", void 0), ni([Object(a.f)()], NewtabSearch.prototype, "dragFakeDom", void 0), ni([Object(a.f)()], NewtabSearch.prototype, "suggestActiveIndex", void 0), ni([Object(a.h)(".shortcut-list")], NewtabSearch.prototype, "dragWrapper", void 0), ni([Object(a.h)(".shortcut-list-ul-box")], NewtabSearch.prototype, "$shortcutListUlBox", void 0), ni([Object(a.h)(".search-suggest-list")], NewtabSearch.prototype, "$suggesList", void 0), ni([Object(a.h)(".search-suggest-list-ul")], NewtabSearch.prototype, "$suggesListUl", void 0), ni([Object(a.h)(".drag-fake-wrapper")], NewtabSearch.prototype, "dragFakeWrapper", void 0), NewtabSearch = ni([Object(a.c)("newtab-search")], NewtabSearch);
+  })], ri.prototype, "suggesTipsStatus", void 0), ni([Object(a.f)()], ri.prototype, "dragId", void 0), ni([Object(a.f)()], ri.prototype, "dragMoved", void 0), ni([Object(a.f)()], ri.prototype, "dragFakeDom", void 0), ni([Object(a.f)()], ri.prototype, "suggestActiveIndex", void 0), ni([Object(a.h)(".shortcut-list")], ri.prototype, "dragWrapper", void 0), ni([Object(a.h)(".shortcut-list-ul-box")], ri.prototype, "$shortcutListUlBox", void 0), ni([Object(a.h)(".search-suggest-list")], ri.prototype, "$suggesList", void 0), ni([Object(a.h)(".search-suggest-list-ul")], ri.prototype, "$suggesListUl", void 0), ni([Object(a.h)(".drag-fake-wrapper")], ri.prototype, "dragFakeWrapper", void 0), ri = ni([Object(a.c)("newtab-search")], ri);
   var ai = i(665),
     si = function (t, e, i, o) {
       var n,
@@ -20529,11 +20544,11 @@ button {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let NewtabIcons = class extends s.a {
+  let li = class extends s.a {
     constructor() {
-      super(...arguments), this.isSliding = !1, this.currentPage = 0, this.pageLength = 1, this.lethargyX = new ai.Lethargy(5), this.lethargyY = new ai.Lethargy(5), this.mouseDownClientX = null, this.mouseMoveCount = 0, this.firstTime = !0, this.layoutCol = l.settingStore.setting.layout.col, this.layoutRow = l.settingStore.setting.layout.row, this._touchDown = !1, this.pageOffset = 0, this.inertia = localStorage.getItem("platforn-inertia"), this.wheelCount = 0, this._mouseMove = c.a.throttle((t) => {
+      super(...arguments), this.isSliding = !1, this.currentPage = 0, this.pageLength = 1, this.lethargyX = new ai.Lethargy(5), this.lethargyY = new ai.Lethargy(5), this.mouseDownClientX = null, this.mouseMoveCount = 0, this.firstTime = !0, this.layoutCol = l.settingStore.setting.layout.col, this.layoutRow = l.settingStore.setting.layout.row, this._touchDown = !1, this.pageOffset = 0, this.inertia = localStorage.getItem("platforn-inertia"), this.wheelCount = 0, this._mouseMove = c.a.throttle(t => {
         if (null === this.mouseDownClientX) return;
-        if (iconDragState.dragId) return;
+        if (et.dragId) return;
         this.mouseMoveCount += 1;
         const e = this.$items.style.transform.split("("),
           i = e[e.length - 1].split("%")[0];
@@ -20543,12 +20558,12 @@ button {
         this.pageOffset = n;
         let r = i + "% ";
         r += n > 0 ? "+ " + Math.abs(n) + "px" : "- " + Math.abs(n) + "px", this.$items.style.transform = `translateX(calc(${r}))`;
-      }, 20), this._mouseUp = (t) => {
+      }, 20), this._mouseUp = t => {
         if (this._touchDown = !1, this.pageOffset = 0, window.removeEventListener("mousemove", this._mouseMove), window.removeEventListener("mouseup", this._mouseUp), window.removeEventListener("touchmove", this._mouseMove), window.removeEventListener("touchend", this._mouseUp), this.mouseMoveCount < 3) return this.mouseDownClientX = null, void (this.mouseMoveCount && this.changePage(this.currentPage));
         let e;
         e = window.TouchEvent && t instanceof TouchEvent ? t.changedTouches[0].clientX : t.clientX;
         const i = e - this.mouseDownClientX;
-        Math.abs(i) > 150 && iconDragState.withHolderPageSites.length > 1 ? i > 0 ? this.slideToLeft() : this.slideToRight() : (i || iconDragState.withHolderPageSites.length < 2) && this.changePage(this.currentPage), this.mouseDownClientX = null;
+        Math.abs(i) > 150 && et.withHolderPageSites.length > 1 ? i > 0 ? this.slideToLeft() : this.slideToRight() : (i || et.withHolderPageSites.length < 2) && this.changePage(this.currentPage), this.mouseDownClientX = null;
       }, this._scrollEnd = () => {
         !1 !== this.isSliding && (-1 === this.currentPage ? (this.$items.style.transitionProperty = "none", this.currentPage = this.pageLength - 1, setTimeout(() => {
           requestAnimationFrame(() => {
@@ -20563,10 +20578,10 @@ button {
         const t = performance.now(),
           e = this.lastWheelTime;
         return this.lastWheelTime = t, !(t - e < 90);
-      }, this.wheelScroll = (t) => {
+      }, this.wheelScroll = t => {
         var e, i;
         if ((null === (e = this.searchComponent) || void 0 === e ? void 0 : e.shortcutListStatus) || (null === (i = this.searchComponent) || void 0 === i ? void 0 : i.suggesStatus)) return;
-        if (iconsUiState.folderStatus) return;
+        if (B.folderStatus) return;
         let o, n;
         t.stopPropagation(), t.preventDefault(), Math.abs(t.deltaX) > Math.abs(t.deltaY) ? (o = this.lethargyX.check({
           deltaY: t.deltaX
@@ -20652,19 +20667,19 @@ button {
     `;
     }
     async firstUpdated() {
-      this.flipping = new FlipAnimator({
+      this.flipping = new Q({
         root: this.$items,
         viewBox: document.querySelector("newtab-main").shadowRoot.querySelector("newtab-icons")
-      }), this.flipping.read(), this.$items.addEventListener("transitionend", (t) => {
+      }), this.flipping.read(), this.$items.addEventListener("transitionend", t => {
         "opacity" === l.settingStore.setting.animation.easing ? "opacity" === t.propertyName && this._scrollEnd() : "transform" === t.propertyName && this._scrollEnd();
-      }), this.addEventListener("mousedown", (t) => {
+      }), this.addEventListener("mousedown", t => {
         0 === t.button && !0 !== this._touchDown && (this._touchDown = !0, this.mouseDownClientX = t.clientX, this.mouseMoveCount = 0, this.$items.style.transitionProperty = "none", this.isSliding && (this._scrollEnd(), this.isSliding = !1), window.addEventListener("mousemove", this._mouseMove), window.addEventListener("mouseup", this._mouseUp), document.querySelector("i-menu").toHide());
-      }), this.addEventListener("touchstart", (t) => {
+      }), this.addEventListener("touchstart", t => {
         !0 !== this._touchDown && (this._touchDown = !0, this.mouseDownClientX = t.touches[0].clientX, this.mouseMoveCount = 0, this.$items.style.transitionProperty = "none", this.isSliding && (this._scrollEnd(), this.isSliding = !1), window.addEventListener("touchmove", this._mouseMove), window.addEventListener("touchend", this._mouseUp), document.querySelector("i-menu").toHide());
       }), this.searchComponent = document.querySelector("newtab-main").shadowRoot.querySelector("newtab-search");
     }
     update(t) {
-      this.flipping && !this.firstTime && (iconsUiState.changeFlipStatus(!0), this.flipping.read()), super.update(t);
+      this.flipping && !this.firstTime && (B.changeFlipStatus(!0), this.flipping.read()), super.update(t);
     }
     updated(t) {
       if (this.firstTime) {
@@ -20681,19 +20696,19 @@ button {
           col: t,
           row: e
         } = l.settingStore.setting.layout;
-        this.layoutCol !== t || this.layoutRow !== e ? (0 !== l.siteStore.currentPageIndex && this.changePage(0), this.layoutRow = e, this.layoutCol = t, iconsUiState.changeFlipStatus(!1), setTimeout(() => {
+        this.layoutCol !== t || this.layoutRow !== e ? (0 !== l.siteStore.currentPageIndex && this.changePage(0), this.layoutRow = e, this.layoutCol = t, B.changeFlipStatus(!1), setTimeout(() => {
           this.flipping.play({
             created: "scale",
             props: ["position"]
           }).then(() => {
-            iconsUiState.changeFlipStatus(!1);
+            B.changeFlipStatus(!1);
           });
         }, 0)) : requestAnimationFrame(() => {
           this.flipping.play({
             created: "scale",
             props: ["position"]
           }).then(() => {
-            iconsUiState.changeFlipStatus(!1);
+            B.changeFlipStatus(!1);
           });
         });
       }
@@ -20708,17 +20723,17 @@ button {
       this.dispatchEvent(e);
     }
     slideToLeft(t = !1, e = !1) {
-      0 !== this.pageOffset && (t = !0), this.isSliding || (this.isSliding = !0, this.sendChangePage("left"), iconDragState.withHolderPageSites.length < 2 && e ? this._offsetAnimate(-1).then(() => {
+      0 !== this.pageOffset && (t = !0), this.isSliding || (this.isSliding = !0, this.sendChangePage("left"), et.withHolderPageSites.length < 2 && e ? this._offsetAnimate(-1).then(() => {
         this.isSliding = !1;
       }) : this.changePage(this.currentPage - 1, t)), t && (this.isSliding = !1);
     }
     slideToRight(t = !1, e = !1) {
-      0 !== this.pageOffset && (t = !0), this.isSliding || (this.sendChangePage("right"), this.isSliding = !0, iconDragState.withHolderPageSites.length < 2 && e ? this._offsetAnimate(1).then(() => {
+      0 !== this.pageOffset && (t = !0), this.isSliding || (this.sendChangePage("right"), this.isSliding = !0, et.withHolderPageSites.length < 2 && e ? this._offsetAnimate(1).then(() => {
         this.isSliding = !1;
       }) : this.changePage(this.currentPage + 1, t)), t && (this.isSliding = !1);
     }
     _offsetAnimate(t) {
-      return new r.a((e) => {
+      return new r.a(e => {
         let i = "";
         i = t > 0 ? "offset-animate-left" : "offset-animate-right", this.shadowRoot.querySelector(".active").classList.add(i), setTimeout(() => {
           var t;
@@ -20728,19 +20743,19 @@ button {
     }
     changePage(t, e = !1) {
       let i = t;
-      this.pageLength = iconDragState.withHolderPageSites.length;
+      this.pageLength = et.withHolderPageSites.length;
       let n = " ";
-      if (this.pageOffset > 0 ? n += "+ " + Math.abs(this.pageOffset) + "px" : n += "- " + Math.abs(this.pageOffset) + "px", iconDragState.withHolderPageSites.length < 2) return l.siteStore.changeCurrentPage(0), this.currentPage = 0, this.$items.style.transitionProperty = e ? "none" : "transform", void (this.$items.style.transform = `translateX(calc(-100%${n}))`);
+      if (this.pageOffset > 0 ? n += "+ " + Math.abs(this.pageOffset) + "px" : n += "- " + Math.abs(this.pageOffset) + "px", et.withHolderPageSites.length < 2) return l.siteStore.changeCurrentPage(0), this.currentPage = 0, this.$items.style.transitionProperty = e ? "none" : "transform", void (this.$items.style.transform = `translateX(calc(-100%${n}))`);
       i < -1 ? i = -1 : i > this.pageLength && (i = this.pageLength), -1 === i ? l.siteStore.changeCurrentPage(this.pageLength - 1) : i === this.pageLength ? l.siteStore.changeCurrentPage(0) : l.siteStore.changeCurrentPage(i), this.currentPage = i, this.$items.style.transitionProperty = e ? "none" : "transform", o.r ? requestAnimationFrame(() => {
         this.$items.style.transform = `translateX(calc(${-1 * (this.currentPage + 1) * 100}%${n}))`;
       }) : this.$items.style.transform = `translateX(calc(${-1 * (this.currentPage + 1) * 100}%${n}))`;
     }
     _renderItem(t, e) {
-      const i = iconDragState.withHolderPageSites[t] || [];
+      const i = et.withHolderPageSites[t] || [];
       return a.e`
       <div class="items-card-wrap ${t === l.siteStore.currentPageIndex ? "active" : ""}">
         <div data-dropid="end" class="items-card icon-drop">
-          ${i.filter((t) => t && Object(ct.a)(t, iconsUiState.iconEditing, l.userStore.renderAI)).map((i, o) => "merge" === iconDragState.dragStage && iconDragState.dragMergeHolderIndexs && e && iconDragState.dragMergeHolderIndexs[0] === t && iconDragState.dragMergeHolderIndexs[1] === o ? a.e` <div
+          ${i.filter(t => t && Object(ct.a)(t, B.iconEditing, l.userStore.renderAI)).map((i, o) => "merge" === et.dragStage && et.dragMergeHolderIndexs && e && et.dragMergeHolderIndexs[0] === t && et.dragMergeHolderIndexs[1] === o ? a.e` <div
                       class="icon-drop merge-holder"
                       data-dropid="holder"
                       data-dropindexs="${[t, o].join(",")}"
@@ -20783,7 +20798,7 @@ button {
     render() {
       const {
         withHolderPageSites: t
-      } = iconDragState;
+      } = et;
       return this.pageLength = t.length, a.e`
       <div style="transform:translateX(-100%);" class="items-container ${l.settingStore.setting.animation.easing}">
         ${this.renderPage(t)}
@@ -20791,7 +20806,7 @@ button {
     `;
     }
   };
-  si([Object(a.h)(".items-container")], NewtabIcons.prototype, "$items", void 0), NewtabIcons = si([Object(a.c)("newtab-icons")], NewtabIcons);
+  si([Object(a.h)(".items-container")], li.prototype, "$items", void 0), li = si([Object(a.c)("newtab-icons")], li);
   var ci = a.b`.icon-search {
   position: absolute;
   z-index: 1;
@@ -20888,14 +20903,14 @@ icon-box {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IconSearchIcons = class extends a.a {
+  let hi = class extends a.a {
     constructor() {
-      super(...arguments), this.icons = [], this.cause = "", this.stopClick = (t) => {
+      super(...arguments), this.icons = [], this.cause = "", this.stopClick = t => {
         t.stopPropagation();
       };
     }
     firstUpdated() {
-      this.flipping = new FlipAnimator({
+      this.flipping = new Q({
         root: this.$items
       }), this.flipping.read();
     }
@@ -20916,7 +20931,7 @@ icon-box {
       >
         ${this.icons.filter(({
         item: t
-      }) => Object(ct.a)(t, iconsUiState.iconEditing, l.userStore.renderAI)).map(({
+      }) => Object(ct.a)(t, B.iconEditing, l.userStore.renderAI)).map(({
         item: t,
         indexs: e
       }) => a.e` <icon-box flipkey="${t.id}" .icon=${t} .indexs="${e}"></icon-box> `)}
@@ -20924,11 +20939,11 @@ icon-box {
     `;
     }
   };
-  IconSearchIcons.styles = pi, di([Object(a.h)(".icon-search-icons")], IconSearchIcons.prototype, "$items", void 0), di([Object(a.g)({
+  hi.styles = pi, di([Object(a.h)(".icon-search-icons")], hi.prototype, "$items", void 0), di([Object(a.g)({
     type: Array
-  })], IconSearchIcons.prototype, "icons", void 0), di([Object(a.g)({
+  })], hi.prototype, "icons", void 0), di([Object(a.g)({
     type: String
-  })], IconSearchIcons.prototype, "cause", void 0), IconSearchIcons = di([Object(a.c)("icon-search-icons")], IconSearchIcons);
+  })], hi.prototype, "cause", void 0), hi = di([Object(a.c)("icon-search-icons")], hi);
   var ui = i(454),
     gi = i.n(ui),
     fi = function (t, e, i, o) {
@@ -20938,12 +20953,12 @@ icon-box {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IconSearch = class extends a.a {
+  let mi = class extends a.a {
     constructor() {
-      super(...arguments), this.show = !1, this.icons = [], this.allIcons = [], this.searchKey = "", this.cause = "", this.onInputChange = (t) => {
+      super(...arguments), this.show = !1, this.icons = [], this.allIcons = [], this.searchKey = "", this.cause = "", this.onInputChange = t => {
         const e = t.currentTarget.value;
         this.searchKey = e;
-      }, this.changeIcons = (t) => {
+      }, this.changeIcons = t => {
         this.cause = t || "", this.searchKey ? this.icons = this.allIcons.filter(({
           item: t
         }) => {
@@ -20954,18 +20969,18 @@ icon-box {
         }) : this.icons = this.allIcons;
       }, this.searchIcons = gi()(this.changeIcons.bind(this, "search"), 200, {
         leading: !1
-      }), this.onClose = (t) => {
-        if (l.settingStore.setting.icon.miniMode && iconsUiState.iconEditing) return void iconsUiState.changeIconEditing(!1);
+      }), this.onClose = t => {
+        if (l.settingStore.setting.icon.miniMode && B.iconEditing) return void B.changeIconEditing(!1);
         const e = new CustomEvent("on-close");
         this.dispatchEvent(e), setTimeout(() => {
           this.icons = [], this.searchKey = "", this.$input.value = "";
         }, 0), t.stopPropagation();
-      }, this.stopClick = (t) => {
+      }, this.stopClick = t => {
         t.stopPropagation();
       };
     }
     firstUpdated() {
-      this.oncontextmenu = (t) => (t.stopPropagation(), !1);
+      this.oncontextmenu = t => (t.stopPropagation(), !1);
     }
     updated(t) {
       t.has("allIcons") ? this.changeIcons("allIcons") : t.has("searchKey") && this.searchIcons(), t.has("show") && !0 === this.show && (this.$input.focus(), this.cause = "show"), super.updated(t);
@@ -20978,14 +20993,14 @@ icon-box {
             <img class="img" src="http://127.0.0.1:17841/cdn/icon/assets/search.svg" />
           </div>
           <input
-            @contextmenu="${(t) => {
+            @contextmenu="${t => {
         t.stopPropagation();
       }}"
             class="input"
             autocomplete="off"
             type="text"
             .placeholder="${i18n("search")}"
-            @input=${(t) => {
+            @input=${t => {
         this.onInputChange(t);
       }}
           />
@@ -20997,9 +21012,9 @@ icon-box {
     `;
     }
   };
-  IconSearch.styles = [S.a, ci], fi([Object(a.h)(".input")], IconSearch.prototype, "$input", void 0), fi([Object(a.g)({
+  mi.styles = [S.a, ci], fi([Object(a.h)(".input")], mi.prototype, "$input", void 0), fi([Object(a.g)({
     type: Boolean
-  })], IconSearch.prototype, "show", void 0), fi([Object(a.f)()], IconSearch.prototype, "icons", void 0), fi([Object(a.f)()], IconSearch.prototype, "allIcons", void 0), fi([Object(a.f)()], IconSearch.prototype, "searchKey", void 0), fi([Object(a.f)()], IconSearch.prototype, "cause", void 0), IconSearch = fi([Object(a.c)("icon-search")], IconSearch);
+  })], mi.prototype, "show", void 0), fi([Object(a.f)()], mi.prototype, "icons", void 0), fi([Object(a.f)()], mi.prototype, "allIcons", void 0), fi([Object(a.f)()], mi.prototype, "searchKey", void 0), fi([Object(a.f)()], mi.prototype, "cause", void 0), mi = fi([Object(a.c)("icon-search")], mi);
   var bi = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -21012,7 +21027,7 @@ icon-box {
   } = o.C;
   let yi = class extends a.a {
     closeTips() {
-      localStorage.setItem("chat-tips-closed", o.z), iconsUiState.changeChatTipsStatus(!1);
+      localStorage.setItem("chat-tips-closed", o.z), B.changeChatTipsStatus(!1);
     }
     render() {
       return a.e`
@@ -21139,26 +21154,26 @@ modal-notification-cards {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class NotificationStore extends l.LocalSync {
+  class Oi extends l.LocalSync {
     constructor() {
       super(...arguments), this.notifications = [], this.isCardShow = !1;
     }
     get unreadNotifications() {
-      return this.notifications.filter((t) => !t.closed);
+      return this.notifications.filter(t => !t.closed);
     }
     get readedNotifications() {
-      return this.notifications.filter((t) => t.closed).map((t) => t.id);
+      return this.notifications.filter(t => t.closed).map(t => t.id);
     }
     get isBtnShow() {
       return this.unreadNotifications.length > 0;
     }
     updateNotifications(t) {
-      this.notifications = t.map((t) => Object.assign(Object.assign({}, t), {
+      this.notifications = t.map(t => Object.assign(Object.assign({}, t), {
         closed: this.readedNotifications.includes(t.id)
       }));
     }
     autoupdateCardShow() {
-      this.isCardShow || (this.isCardShow = this.unreadNotifications.some((t) => t.expand));
+      this.isCardShow || (this.isCardShow = this.unreadNotifications.some(t => t.expand));
     }
     async retrieveList() {
       const {
@@ -21190,14 +21205,14 @@ modal-notification-cards {
       this.isCardShow = !this.isCardShow;
     }
     closeNotification(t) {
-      this.notifications = this.notifications.map((e) => Object.assign(Object.assign({}, e), {
+      this.notifications = this.notifications.map(e => Object.assign(Object.assign({}, e), {
         closed: e.id === t || e.closed
       }));
     }
   }
-  ki([x.g], NotificationStore.prototype, "notifications", void 0), ki([x.g], NotificationStore.prototype, "isCardShow", void 0), ki([x.e], NotificationStore.prototype, "unreadNotifications", null), ki([x.e], NotificationStore.prototype, "readedNotifications", null), ki([x.e], NotificationStore.prototype, "isBtnShow", null), ki([x.b], NotificationStore.prototype, "updateNotifications", null), ki([x.b], NotificationStore.prototype, "autoupdateCardShow", null), ki([x.b], NotificationStore.prototype, "retrieveList", null), ki([x.b], NotificationStore.prototype, "toggleCardShow", null), ki([x.b], NotificationStore.prototype, "closeNotification", null);
-  const notificationStore = new NotificationStore();
-  notificationStore.initSyncStore(_i.e, ["notifications"]);
+  ki([x.g], Oi.prototype, "notifications", void 0), ki([x.g], Oi.prototype, "isCardShow", void 0), ki([x.e], Oi.prototype, "unreadNotifications", null), ki([x.e], Oi.prototype, "readedNotifications", null), ki([x.e], Oi.prototype, "isBtnShow", null), ki([x.b], Oi.prototype, "updateNotifications", null), ki([x.b], Oi.prototype, "autoupdateCardShow", null), ki([x.b], Oi.prototype, "retrieveList", null), ki([x.b], Oi.prototype, "toggleCardShow", null), ki([x.b], Oi.prototype, "closeNotification", null);
+  const Si = new Oi();
+  Si.initSyncStore(_i.e, ["notifications"]);
   var Ai = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -21205,7 +21220,7 @@ modal-notification-cards {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalNotificationCards = class extends s.a {
+  let Ii = class extends s.a {
     constructor() {
       super(...arguments), this.isShow = !1, this.notifications = [], this.needInAnimate = !1, this.needPositionAnimate = !1, this.prePosition = new Map();
     }
@@ -21218,10 +21233,10 @@ modal-notification-cards {
       }], {
         duration: 200,
         easing: "ease-in-out"
-      }).onfinish = () => notificationStore.closeNotification(e);
+      }).onfinish = () => Si.closeNotification(e);
     }
     update(t) {
-      t.has("isShow") ? this.isShow && (this.needInAnimate = !0) : t.has("notifications") && this.notifications.length > 0 && (this.prePosition.clear(), this.shadowRoot.querySelectorAll(".modal-notification-card").forEach((t) => {
+      t.has("isShow") ? this.isShow && (this.needInAnimate = !0) : t.has("notifications") && this.notifications.length > 0 && (this.prePosition.clear(), this.shadowRoot.querySelectorAll(".modal-notification-card").forEach(t => {
         this.prePosition.set(t.getAttribute("data-id"), t.getBoundingClientRect());
       }), this.needPositionAnimate = !0), super.update(t);
     }
@@ -21233,7 +21248,7 @@ modal-notification-cards {
       }], {
         duration: 300,
         easing: "ease-in-out"
-      }), this.needInAnimate = !1) : this.needPositionAnimate && (this.shadowRoot.querySelectorAll(".modal-notification-card").forEach((t) => {
+      }), this.needInAnimate = !1) : this.needPositionAnimate && (this.shadowRoot.querySelectorAll(".modal-notification-card").forEach(t => {
         const e = t.getAttribute("data-id"),
           i = this.prePosition.get(e),
           o = t.getBoundingClientRect();
@@ -21251,7 +21266,7 @@ modal-notification-cards {
       return a.e`<article data-id="${t.id}" class="modal-notification-card">
       <div class="header">
         <div class="card-title">${t.title}</div>
-        <div class="close" @click="${(e) => this.closeCard(e, t.id)}">${a.e`
+        <div class="close" @click="${e => this.closeCard(e, t.id)}">${a.e`
     <svg width="14px" height="14px" viewBox="0 0 14 14">
       <g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" opacity="1">
         <g transform="translate(-1086.000000, -226.000000)" fill="#333333" fill-rule="nonzero">
@@ -21275,14 +21290,14 @@ modal-notification-cards {
     </article>`;
     }
     render() {
-      return this.isShow ? a.e`${this.notifications.map((t) => this._renderCard(t))}` : null;
+      return this.isShow ? a.e`${this.notifications.map(t => this._renderCard(t))}` : null;
     }
   };
-  ModalNotificationCards.styles = wi, Ai([Object(a.g)({
+  Ii.styles = wi, Ai([Object(a.g)({
     type: Boolean
-  })], ModalNotificationCards.prototype, "isShow", void 0), Ai([Object(a.g)({
+  })], Ii.prototype, "isShow", void 0), Ai([Object(a.g)({
     type: Array
-  })], ModalNotificationCards.prototype, "notifications", void 0), ModalNotificationCards = Ai([Object(a.c)("modal-notification-cards")], ModalNotificationCards);
+  })], Ii.prototype, "notifications", void 0), Ii = Ai([Object(a.c)("modal-notification-cards")], Ii);
   var ji = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -21290,17 +21305,17 @@ modal-notification-cards {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalNotification = class extends s.a {
+  let $i = class extends s.a {
     firstUpdated() {
       requestIdleCallback(() => {
-        notificationStore.retrieveList();
+        Si.retrieveList();
       });
     }
     stopUp(t) {
       t.stopPropagation();
     }
     showCard(t) {
-      if (t.stopPropagation(), t.preventDefault(), notificationStore.isCardShow) {
+      if (t.stopPropagation(), t.preventDefault(), Si.isCardShow) {
         this.shadowRoot.querySelector("modal-notification-cards").animate([{
           opacity: "1"
         }, {
@@ -21309,25 +21324,25 @@ modal-notification-cards {
           duration: 200,
           easing: "ease-in-out"
         }).onfinish = () => {
-          notificationStore.toggleCardShow();
+          Si.toggleCardShow();
         };
-      } else notificationStore.toggleCardShow();
+      } else Si.toggleCardShow();
     }
     _renderCard() {
       return a.e`<modal-notification-cards
       @click="${this.stopUp}"
-      .notifications="${notificationStore.unreadNotifications}"
-      .isShow="${notificationStore.isCardShow}"
+      .notifications="${Si.unreadNotifications}"
+      .isShow="${Si.isCardShow}"
     ></modal-notification-cards>`;
     }
     render() {
-      return notificationStore.isBtnShow ? a.e`<div @click="${this.showCard}" class="startup">
+      return Si.isBtnShow ? a.e`<div @click="${this.showCard}" class="startup">
           <img class="starup-img" src="http://127.0.0.1:17841/cdn/icon/assets/btn-notification2.png" alt="" />
         </div>
         ${this._renderCard()}` : null;
     }
   };
-  ModalNotification.styles = wi, ModalNotification = ji([Object(a.c)("modal-notification")], ModalNotification);
+  $i.styles = wi, $i = ji([Object(a.c)("modal-notification")], $i);
   var Ci = i(165),
     Ti = i(395),
     Ei = i(36),
@@ -21338,7 +21353,7 @@ modal-notification-cards {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let NewtabMain = class extends s.a {
+  let Li = class extends s.a {
     constructor() {
       super(...arguments), this.capture = !1, this.sidePageAnimate = {
         $el: null,
@@ -21349,7 +21364,7 @@ modal-notification-cards {
         keyboard: "",
         text: i18n("edit_icon"),
         handler: () => {
-          l.userStore.isLogin || !o.s ? iconsUiState.changeIconEditing(!0) : l.userStore.toggleLoginTipModal();
+          l.userStore.isLogin || !o.s ? B.changeIconEditing(!0) : l.userStore.toggleLoginTipModal();
         }
       }, {
         text: i18n("random_wallpaper"),
@@ -21360,19 +21375,19 @@ modal-notification-cards {
             }
           }), this.changeWallpaper();
         }
-      }], this.moveTimer = null, this.moveArea = "", this.dropId = "", this.dropIndexs = [], this.dragFolderOragin = null, this.dragFolderTimer = null, this.clearAsideMethod = null, this.iconSearchShow = !1, this.showIconSearch = (t) => {
-        iconDragState.dragId || l.pluginStore.pluginViews.length || (null == t || t.preventDefault(), this.menu.toHide(), this.iconSearchShow = !0);
+      }], this.moveTimer = null, this.moveArea = "", this.dropId = "", this.dropIndexs = [], this.dragFolderOragin = null, this.dragFolderTimer = null, this.clearAsideMethod = null, this.iconSearchShow = !1, this.showIconSearch = t => {
+        et.dragId || l.pluginStore.pluginViews.length || (null == t || t.preventDefault(), this.menu.toHide(), this.iconSearchShow = !0);
       }, this.hideIconSearch = () => {
         this.iconSearchShow = !1;
       }, this.clearDropStatus = () => {
         this.moveTimer && (clearTimeout(this.moveTimer), this.moveTimer = null, this.moveArea = "", this.dropId = "", this.dropIndexs = []);
       }, this.dragToEnd = () => {
-        if (iconsUiState.folderStatus) this.dropIndexs = [...iconsUiState.folderIndexs, iconsUiState.folderItem.children.length - 1];else {
-          const t = iconDragState.withHolderPageSites[l.siteStore.currentPageIndex].length - 1;
+        if (B.folderStatus) this.dropIndexs = [...B.folderIndexs, B.folderItem.children.length - 1];else {
+          const t = et.withHolderPageSites[l.siteStore.currentPageIndex].length - 1;
           this.dropIndexs = [l.siteStore.currentPageIndex, t < 0 ? 0 : t];
         }
         const t = this.dropIndexs[1] === l.settingStore.setting.layout.row * l.settingStore.setting.layout.col - 1 ? "left" : "right";
-        iconDragState.sortSites(this.dropIndexs, t);
+        et.sortSites(this.dropIndexs, t);
       }, this._scheduler = (t, e) => {
         if (e !== this.dropId || t !== this.moveArea) {
           const i = 200,
@@ -21380,23 +21395,23 @@ modal-notification-cards {
             n = 350,
             {
               dragId: r
-            } = iconDragState;
-          if (clearTimeout(this.moveTimer), this.moveArea = t, this.dropId = e, iconDragState.checkDragIndexs(), 0 === iconDragState.dragIndexs.length) return;
-          "center" !== t || iconsUiState.folderStatus || !l.siteStore.isIcon(0, r) ? this.moveTimer = setTimeout(() => {
-            if (iconDragState.clearMergeStatus(), "end" === e) if (iconsUiState.folderStatus) this.dropIndexs = [...iconsUiState.folderIndexs, iconsUiState.folderItem.children.length - 1];else {
-              const t = iconDragState.withHolderPageSites[l.siteStore.currentPageIndex].length - 1;
+            } = et;
+          if (clearTimeout(this.moveTimer), this.moveArea = t, this.dropId = e, et.checkDragIndexs(), 0 === et.dragIndexs.length) return;
+          "center" !== t || B.folderStatus || !l.siteStore.isIcon(0, r) ? this.moveTimer = setTimeout(() => {
+            if (et.clearMergeStatus(), "end" === e) if (B.folderStatus) this.dropIndexs = [...B.folderIndexs, B.folderItem.children.length - 1];else {
+              const t = et.withHolderPageSites[l.siteStore.currentPageIndex].length - 1;
               this.dropIndexs = [l.siteStore.currentPageIndex, t < 0 ? 0 : t];
             }
-            iconDragState.sortSites(this.dropIndexs, t);
-          }, i) : l.siteStore.isIcon(l.siteStore.currentPageIndex, e) ? (iconDragState.setMergeStatus("hover", e), iconDragState.setHolderIndexs(this.dropIndexs), this.moveTimer = setTimeout(() => {
+            et.sortSites(this.dropIndexs, t);
+          }, i) : l.siteStore.isIcon(l.siteStore.currentPageIndex, e) ? (et.setMergeStatus("hover", e), et.setHolderIndexs(this.dropIndexs), this.moveTimer = setTimeout(() => {
             const {
               folderId: t
-            } = iconDragState.createFolder(this.dropIndexs);
+            } = et.createFolder(this.dropIndexs);
             this.dropId = t, this.moveTimer = setTimeout(() => {
               this._handleFolderStatus(this.dropId);
             }, o);
-          }, n)) : (iconDragState.setMergeStatus("hover", e), iconDragState.setHolderIndexs(this.dropIndexs), this.moveTimer = setTimeout(() => {
-            iconDragState.intoFolder(this.dropIndexs), this.moveTimer = setTimeout(() => {
+          }, n)) : (et.setMergeStatus("hover", e), et.setHolderIndexs(this.dropIndexs), this.moveTimer = setTimeout(() => {
+            et.intoFolder(this.dropIndexs), this.moveTimer = setTimeout(() => {
               this._handleFolderStatus(this.dropId);
             }, o);
           }, n));
@@ -21405,7 +21420,7 @@ modal-notification-cards {
         this.$items.slideToLeft(t, !0);
       }, this._toNextPage = () => {
         this.$items.slideToRight(void 0, !0);
-      }, this._clearStatus = (t) => {
+      }, this._clearStatus = t => {
         var e, i;
         !1 !== this.capture && (null === (e = this.sidePageAnimate.instanceIn) || void 0 === e || e.cancel(), null === (i = this.sidePageAnimate.instanceOut) || void 0 === i || i.cancel(), t.style.opacity = "0", this.capture = !1);
       };
@@ -21434,28 +21449,28 @@ modal-notification-cards {
         const t = this.shadowRoot.querySelector(".chatai-red-dot");
         t && t.classList.remove("hide");
       }
-      this.menu = IMenu.create(), this.addEventListener("click", () => {
-        iconsUiState.changeIconEditing(!1), this.menu.toHide(), notificationStore.isCardShow && notificationStore.toggleCardShow();
-      }), this.oncontextmenu = (t) => (t.stopPropagation(), this.rightClickMenu(t)), this.$main.addEventListener("mouseleave", () => {
+      this.menu = q.create(), this.addEventListener("click", () => {
+        B.changeIconEditing(!1), this.menu.toHide(), Si.isCardShow && Si.toggleCardShow();
+      }), this.oncontextmenu = t => (t.stopPropagation(), this.rightClickMenu(t)), this.$main.addEventListener("mouseleave", () => {
         this.$main.blur();
-      }), this.$main.addEventListener("wheel", this.$items.wheelScroll), window.addEventListener("keydown", (t) => {
+      }), this.$main.addEventListener("wheel", this.$items.wheelScroll), window.addEventListener("keydown", t => {
         this.keyboardScroll(t);
       }), this.initDrag(), document.body.addEventListener("mousemove", c.a.throttle(() => {
-        iconDragState.setMobileDrag(!1);
+        et.setMobileDrag(!1);
       }, 50)), document.body.addEventListener("touchmove", c.a.throttle(() => {
-        iconDragState.setMobileDrag(!0);
-      }, 50)), document.addEventListener("keydown", (t) => {
+        et.setMobileDrag(!0);
+      }, 50)), document.addEventListener("keydown", t => {
         !t.ctrlKey || "f" !== t.key.toLocaleLowerCase() || t.metaKey || t.altKey || t.shiftKey || this.showIconSearch(t);
       }), this.setPreAiStatus(), this.checkChatTipsStatus();
     }
     initDrag() {
-      const t = new DragHandler({
+      const t = new oi({
         dragRoot: this.$mainBox,
         dragSelector: ".icon-drag",
         dropRoot: this.$mainBox,
         dropSelector: ".icon-drop"
       });
-      t.subscribe((t) => {
+      t.subscribe(t => {
         switch (t.type) {
           case "dragStart":
             this.dragStart(t.payload);
@@ -21469,7 +21484,7 @@ modal-notification-cards {
           case "drop":
             this.drop(t.payload);
         }
-      }), iconDragState.setDragIns(t);
+      }), et.setDragIns(t);
     }
     dragStart({
       x: t,
@@ -21484,48 +21499,48 @@ modal-notification-cards {
         } = i.getBoundingClientRect(),
         s = t - o,
         l = e - n;
-      iconsUiState.folderStatus ? (iconDragState.drag.oraginOffsetX = 1.25 * s, iconDragState.drag.oraginOffsetY = 1.25 * l) : (iconDragState.drag.oraginOffsetX = s, iconDragState.drag.oraginOffsetY = l), iconDragState.drag.width = r, iconDragState.drag.height = a, iconDragState.drag.x = t, iconDragState.drag.y = e;
+      B.folderStatus ? (et.drag.oraginOffsetX = 1.25 * s, et.drag.oraginOffsetY = 1.25 * l) : (et.drag.oraginOffsetX = s, et.drag.oraginOffsetY = l), et.drag.width = r, et.drag.height = a, et.drag.x = t, et.drag.y = e;
       const c = i.parentElement.cloneNode(!0);
-      c.classList.add("drag-icon-box"), c.style.transformOrigin = "top left", c.style.position = "fixed", c.style.zIndex = "10", c.style.pointerEvents = "none", c.style.display = "none", c.style.overflow = "visible", iconDragState.drag.dom = c, document.body.appendChild(iconDragState.drag.dom);
+      c.classList.add("drag-icon-box"), c.style.transformOrigin = "top left", c.style.position = "fixed", c.style.zIndex = "10", c.style.pointerEvents = "none", c.style.display = "none", c.style.overflow = "visible", et.drag.dom = c, document.body.appendChild(et.drag.dom);
       const p = i.dataset.dragid,
         d = i.parentElement.parentNode.host.indexs;
-      iconDragState.setDragStatus(p, d);
+      et.setDragStatus(p, d);
     }
     dragEnd({
       x: t,
       y: e
     }) {
-      this.sidePageAnimate.$el && this._clearStatus(this.sidePageAnimate.$el), iconDragState.changeXLimitStatus(!1), iconDragState.checkDragIndexs(), iconDragState.dragIndexs.length && iconDragState.dragIndexs[0] !== l.siteStore.currentPageIndex ? this.dragToEnd() : iconsUiState.folderStatus || iconDragState.dragStage || 3 !== iconDragState.dragIndexs.length || this.dragToEnd(), setTimeout(() => {
+      this.sidePageAnimate.$el && this._clearStatus(this.sidePageAnimate.$el), et.changeXLimitStatus(!1), et.checkDragIndexs(), et.dragIndexs.length && et.dragIndexs[0] !== l.siteStore.currentPageIndex ? this.dragToEnd() : B.folderStatus || et.dragStage || 3 !== et.dragIndexs.length || this.dragToEnd(), setTimeout(() => {
         this.cancelDragAnimate(), this.dragEndAnimate(t, e), this.clearDropStatus();
       }, 20);
     }
     cancelDragAnimate() {
-      this.$items.flipping.cancel(iconDragState.dragId), this.$folderBox.flipping.cancel(iconDragState.dragId);
+      this.$items.flipping.cancel(et.dragId), this.$folderBox.flipping.cancel(et.dragId);
     }
     dragEndAnimate(t, e) {
       var i;
-      if (!iconDragState.startMove || 0 === iconDragState.dragIndexs.length) return iconDragState.drag = Object.assign({}, iconDragState.dragNone), this.tryRemoveFakerDom(), void iconDragState.clearDragStatus();
+      if (!et.startMove || 0 === et.dragIndexs.length) return et.drag = Object.assign({}, et.dragNone), this.tryRemoveFakerDom(), void et.clearDragStatus();
       let o = null;
-      if (3 === iconDragState.dragIndexs.length) {
-        if (iconsUiState.folderStatus) o = this.$folderBox.shadowRoot.querySelector(`[flipkey="${iconDragState.dragId}"]`).shadowRoot.querySelector("icon-content").shadowRoot.querySelector(".icon-content");else {
-          const t = this.$items.shadowRoot.querySelector(`[flipkey="${iconDragState.dropTargetId}"]`).shadowRoot.querySelector("icon-content").shadowRoot.querySelectorAll(".mini-icon");
+      if (3 === et.dragIndexs.length) {
+        if (B.folderStatus) o = this.$folderBox.shadowRoot.querySelector(`[flipkey="${et.dragId}"]`).shadowRoot.querySelector("icon-content").shadowRoot.querySelector(".icon-content");else {
+          const t = this.$items.shadowRoot.querySelector(`[flipkey="${et.dropTargetId}"]`).shadowRoot.querySelector("icon-content").shadowRoot.querySelectorAll(".mini-icon");
           o = t[t.length - 1];
         }
-      } else if (2 === iconDragState.dragIndexs.length) {
-        const t = this.$items.shadowRoot.querySelector(`[flipkey="${iconDragState.dragId}"]`);
+      } else if (2 === et.dragIndexs.length) {
+        const t = this.$items.shadowRoot.querySelector(`[flipkey="${et.dragId}"]`);
         o = null === (i = null == t ? void 0 : t.shadowRoot.querySelector("icon-content")) || void 0 === i ? void 0 : i.shadowRoot.querySelector(".icon-content");
       }
-      if (!o) return iconDragState.drag = Object.assign({}, iconDragState.dragNone), this.tryRemoveFakerDom(), void iconDragState.clearDragStatus();
+      if (!o) return et.drag = Object.assign({}, et.dragNone), this.tryRemoveFakerDom(), void et.clearDragStatus();
       const {
         left: n,
         top: r,
         width: a
       } = o.getBoundingClientRect();
       if (n > 0 && n < innerWidth) {
-        const i = n - t + iconDragState.drag.offsetX - iconDragState.drag.marginX + "px",
-          o = r - e + iconDragState.drag.offsetY + "px",
-          s = a / iconDragState.drag.width,
-          l = iconDragState.drag.dom.animate([{
+        const i = n - t + et.drag.offsetX - et.drag.marginX + "px",
+          o = r - e + et.drag.offsetY + "px",
+          s = a / et.drag.width,
+          l = et.drag.dom.animate([{
             transform: "translate(0,0) scale(1)"
           }, {
             transform: `translate(${i},${o}) scale(${Math.min(s, 1)})`
@@ -21533,8 +21548,8 @@ modal-notification-cards {
             duration: 200,
             easing: "ease-in"
           });
-        iconDragState.clearDragIndexs(), l.onfinish = () => {
-          iconDragState.drag = Object.assign({}, iconDragState.dragNone), this.tryRemoveFakerDom(), iconDragState.clearDragStatus();
+        et.clearDragIndexs(), l.onfinish = () => {
+          et.drag = Object.assign({}, et.dragNone), this.tryRemoveFakerDom(), et.clearDragStatus();
         };
       } else o.animate([{
         transform: "scale(0.1)",
@@ -21545,7 +21560,7 @@ modal-notification-cards {
       }], {
         duration: 300,
         easing: "ease-in"
-      }), iconDragState.drag = Object.assign({}, iconDragState.dragNone), this.tryRemoveFakerDom(), iconDragState.clearDragStatus();
+      }), et.drag = Object.assign({}, et.dragNone), this.tryRemoveFakerDom(), et.clearDragStatus();
     }
     tryRemoveFakerDom() {
       try {
@@ -21557,11 +21572,11 @@ modal-notification-cards {
       y: e,
       startMove: i
     }) {
-      if (!iconDragState.drag.dom) return;
-      iconDragState.drag.x = t, iconDragState.drag.y = e;
-      const o = t - iconDragState.drag.offsetX,
-        n = e - iconDragState.drag.offsetY;
-      !iconDragState.startMove && i ? (iconDragState.setStartMove(!0), iconDragState.setMobileDrag(!0), iconDragState.changeXLimitStatus(!0), iconDragState.drag.dom.style.left = o + "px", iconDragState.drag.dom.style.top = n + "px", iconDragState.drag.dom.style.display = "block", this.menu.toHide()) : iconDragState.startMove && (iconDragState.drag.dom.style.left = o + "px", iconDragState.drag.dom.style.top = n + "px"), this.dragOutFolder(t, e);
+      if (!et.drag.dom) return;
+      et.drag.x = t, et.drag.y = e;
+      const o = t - et.drag.offsetX,
+        n = e - et.drag.offsetY;
+      !et.startMove && i ? (et.setStartMove(!0), et.setMobileDrag(!0), et.changeXLimitStatus(!0), et.drag.dom.style.left = o + "px", et.drag.dom.style.top = n + "px", et.drag.dom.style.display = "block", this.menu.toHide()) : et.startMove && (et.drag.dom.style.left = o + "px", et.drag.dom.style.top = n + "px"), this.dragOutFolder(t, e);
     }
     drop({
       dropElement: t,
@@ -21569,16 +21584,16 @@ modal-notification-cards {
       y: i
     }) {
       var o;
-      if (!iconDragState.drag.dom) return;
+      if (!et.drag.dom) return;
       const {
         flipStatus: n
-      } = iconsUiState;
+      } = B;
       if (n || this.$items.isSliding) return;
       const r = t.dataset.dropid;
-      if ("aside-left" === r) return this.clearDropStatus(), iconDragState.clearMergeStatus(), this._captureToPrev(), void (this.clearAsideMethod = "_stopCaptureToPrev");
-      if ("aside-right" === r) return this.clearDropStatus(), iconDragState.clearMergeStatus(), this._captureToNext(), void (this.clearAsideMethod = "_stopCaptureToNext");
-      if (this.clearAsideMethod && (this[this.clearAsideMethod](), this.clearAsideMethod = null), iconDragState.dragId === r || "wrapper" === r) return this.clearDropStatus(), void iconDragState.clearMergeStatus();
-      this.dropIndexs = t.indexs || (null === (o = t.dataset.dropindexs) || void 0 === o ? void 0 : o.split(",").map((t) => Number(t)));
+      if ("aside-left" === r) return this.clearDropStatus(), et.clearMergeStatus(), this._captureToPrev(), void (this.clearAsideMethod = "_stopCaptureToPrev");
+      if ("aside-right" === r) return this.clearDropStatus(), et.clearMergeStatus(), this._captureToNext(), void (this.clearAsideMethod = "_stopCaptureToNext");
+      if (this.clearAsideMethod && (this[this.clearAsideMethod](), this.clearAsideMethod = null), et.dragId === r || "wrapper" === r) return this.clearDropStatus(), void et.clearMergeStatus();
+      this.dropIndexs = t.indexs || (null === (o = t.dataset.dropindexs) || void 0 === o ? void 0 : o.split(",").map(t => Number(t)));
       let a = "";
       if ("end" === r) a = "right";else if ("holder" === r) a = "left";else {
         const {
@@ -21587,8 +21602,8 @@ modal-notification-cards {
             width: r,
             height: s
           } = t.shadowRoot.querySelector("icon-content").shadowRoot.querySelector(".icon-content").getBoundingClientRect(),
-          l = e - iconDragState.drag.offsetX + iconDragState.drag.marginX + r / 2,
-          c = i - iconDragState.drag.offsetY + s / 2;
+          l = e - et.drag.offsetX + et.drag.marginX + r / 2,
+          c = i - et.drag.offsetY + s / 2;
         a = this._calcArea({
           pointX: e,
           centerX: l,
@@ -21614,7 +21629,7 @@ modal-notification-cards {
       return s = t > o + r / 2 ? "right" : "left", e > o + .2 * r && i > n && e < o + .8 * r && i < n + a && (s = "center"), s;
     }
     dragOutFolder(t, e) {
-      if (!iconsUiState.folderStatus) return clearTimeout(this.dragFolderTimer), this.dragFolderOragin = null, void (this.dragFolderTimer = null);
+      if (!B.folderStatus) return clearTimeout(this.dragFolderTimer), this.dragFolderOragin = null, void (this.dragFolderTimer = null);
       const {
         width: i,
         height: o,
@@ -21627,14 +21642,14 @@ modal-notification-cards {
           x: t,
           y: e
         }), this.dragFolderTimer = setTimeout(() => {
-          (Math.abs(t - this.dragFolderOragin.x) > 20 || Math.abs(e - this.dragFolderOragin.y) > 20) && iconsUiState.closeFolder(), this.dragFolderTimer = null;
+          (Math.abs(t - this.dragFolderOragin.x) > 20 || Math.abs(e - this.dragFolderOragin.y) > 20) && B.closeFolder(), this.dragFolderTimer = null;
         }, 250);
       }
     }
     _handleFolderStatus(t) {
-      iconsUiState.changeFolderFlipData({});
+      B.changeFolderFlipData({});
       const e = l.siteStore.findIndex(l.siteStore.currentPageIndex, t);
-      iconsUiState.openFolderWithIndexs(e), iconDragState.setMergeStatus("open", t);
+      B.openFolderWithIndexs(e), et.setMergeStatus("open", t);
     }
     updaterRightClick(t) {
       t.stopPropagation(), t.preventDefault();
@@ -21698,13 +21713,13 @@ modal-notification-cards {
           handler: () => {
             this.showIconSearch();
           }
-        }), l.wallpaperStore.firstSync && this.menu.toShow(o, i), iconsUiState.changeIconEditing(!1), !1;
+        }), l.wallpaperStore.firstSync && this.menu.toShow(o, i), B.changeIconEditing(!1), !1;
       }
     }
     keyboardScroll(t) {
       var e;
       const i = t.composedPath()[0];
-      c.a.isInputType(i) || l.pluginStore.pluginViews.length > 0 || iconsUiState.folderStatus || (null === (e = this.shadowRoot.querySelector("newtab-search")) || void 0 === e ? void 0 : e.shortcutListStatus) || ("ArrowLeft" === t.key ? this._toPrevPage() : "ArrowRight" === t.key && this._toNextPage());
+      c.a.isInputType(i) || l.pluginStore.pluginViews.length > 0 || B.folderStatus || (null === (e = this.shadowRoot.querySelector("newtab-search")) || void 0 === e ? void 0 : e.shortcutListStatus) || ("ArrowLeft" === t.key ? this._toPrevPage() : "ArrowRight" === t.key && this._toNextPage());
     }
     openSetting() {
       l.userStore.isLogin || !o.s ? l.pluginStore.show("profile") : l.userStore.toggleLoginTipModal();
@@ -21767,10 +21782,10 @@ modal-notification-cards {
       };
     }
     _captureToChange(t, e) {
-      !0 === this.capture || iconsUiState.folderStatus || (this.capture = !0, this.clearDropStatus(), iconDragState.clearMergeStatus(), this.sidePageAnimate.$el = t, this.sidePageAnimate.cb = e, this.__captureToChangeAnimate());
+      !0 === this.capture || B.folderStatus || (this.capture = !0, this.clearDropStatus(), et.clearMergeStatus(), this.sidePageAnimate.$el = t, this.sidePageAnimate.cb = e, this.__captureToChangeAnimate());
     }
     changePage() {
-      this.clearDropStatus(), iconDragState.clearMergeStatus();
+      this.clearDropStatus(), et.clearMergeStatus();
     }
     _captureToPrev() {
       this._captureToChange(this.$left, this._toPrevPage);
@@ -21806,7 +21821,7 @@ modal-notification-cards {
       ` : null;
     }
     checkChatTipsStatus() {
-      o.l && "10.0.123" === o.z && localStorage.getItem("chat-tips-closed") !== o.z && iconsUiState.changeChatTipsStatus(!0), o.l && "10.0.125" === o.z && !o.C.isZh && localStorage.getItem("chat-tips-closed") !== o.z && iconsUiState.changeChatTipsStatus(!0);
+      o.l && "10.0.123" === o.z && localStorage.getItem("chat-tips-closed") !== o.z && B.changeChatTipsStatus(!0), o.l && "10.0.125" === o.z && !o.C.isZh && localStorage.getItem("chat-tips-closed") !== o.z && B.changeChatTipsStatus(!0);
     }
     render() {
       const {
@@ -21819,13 +21834,13 @@ modal-notification-cards {
         } = e,
         {
           withHolderPageSites: r
-        } = iconDragState;
+        } = et;
       return this.style.display = t ? "" : "none", a.e`
       <main class="main">
         <!-- <i-check-olddata></i-check-olddata> -->
         <!-- <i-check-badversion></i-check-badversion> -->
         <aside
-          .hidden="${!1 === iconDragState.dragXLimit || r.length < 2}"
+          .hidden="${!1 === et.dragXLimit || r.length < 2}"
           @mouseleave="${this._stopCaptureToPrev}"
           @mouseenter="${this._captureToPrev}"
           class="main-left icon-drop"
@@ -21840,7 +21855,7 @@ modal-notification-cards {
             <section .hidden="${i.miniMode}" class="swiper-container">
               <div
                 class="swiper-content"
-                style="transition: transform 300ms ease-out;${iconsUiState.offsetX ? `transform:translateX(${iconsUiState.offsetX}px)` : ""}"
+                style="transition: transform 300ms ease-out;${B.offsetX ? `transform:translateX(${B.offsetX}px)` : ""}"
               >
                 <newtab-icons @on-changepage="${this.changePage}"></newtab-icons>
               </div>
@@ -21879,7 +21894,7 @@ modal-notification-cards {
                         class="btn-setting-home"
                         data-menu="none"
                         src="http://127.0.0.1:17841/cdn/icon/assets/home.png"
-                        @click=${(t) => {
+                        @click=${t => {
         t.stopPropagation(), l.settingStore.toggleSettingHomeModal();
       }}
                         @mouseover=${this.handleMouseOver}
@@ -21900,7 +21915,7 @@ modal-notification-cards {
                         alt=""
                       />
                       <div class="chatai-red-dot hide"></div>
-                      ${iconsUiState.isChatTipsShow ? a.e`<modal-chatai-tips></modal-chatai-tips>` : null}
+                      ${B.isChatTipsShow ? a.e`<modal-chatai-tips></modal-chatai-tips>` : null}
                     </div>
                   ` : null}
             ${o.s || "basic" === o.e ? a.e`
@@ -21934,7 +21949,7 @@ modal-notification-cards {
           ${this._renderSyncTips()}
         </section>
         <aside
-          .hidden="${!1 === iconDragState.dragXLimit || r.length < 2}"
+          .hidden="${!1 === et.dragXLimit || r.length < 2}"
           @mouseleave="${this._stopCaptureToNext}"
           @mouseenter="${this._captureToNext}"
           class="main-right icon-drop"
@@ -21951,9 +21966,9 @@ modal-notification-cards {
     `;
     }
   };
-  NewtabMain.styles = L, Pi([Object(a.h)("newtab-icons")], NewtabMain.prototype, "$items", void 0), Pi([Object(a.h)(".main-middle")], NewtabMain.prototype, "$mainBox", void 0), Pi([Object(a.h)("icon-folder")], NewtabMain.prototype, "$folderBox", void 0), Pi([Object(a.h)(".main-middle-center")], NewtabMain.prototype, "$main", void 0), Pi([Object(a.h)(".main-left")], NewtabMain.prototype, "$left", void 0), Pi([Object(a.h)(".main-right")], NewtabMain.prototype, "$right", void 0), Pi([Object(a.h)("img#windmill")], NewtabMain.prototype, "_$windmill", void 0), Pi([Object(a.h)(".setting-home-text")], NewtabMain.prototype, "$settingTips", void 0), Pi([Object(a.g)({
+  Li.styles = L, Pi([Object(a.h)("newtab-icons")], Li.prototype, "$items", void 0), Pi([Object(a.h)(".main-middle")], Li.prototype, "$mainBox", void 0), Pi([Object(a.h)("icon-folder")], Li.prototype, "$folderBox", void 0), Pi([Object(a.h)(".main-middle-center")], Li.prototype, "$main", void 0), Pi([Object(a.h)(".main-left")], Li.prototype, "$left", void 0), Pi([Object(a.h)(".main-right")], Li.prototype, "$right", void 0), Pi([Object(a.h)("img#windmill")], Li.prototype, "_$windmill", void 0), Pi([Object(a.h)(".setting-home-text")], Li.prototype, "$settingTips", void 0), Pi([Object(a.g)({
     type: Boolean
-  })], NewtabMain.prototype, "iconSearchShow", void 0), NewtabMain = Pi([Object(a.c)("newtab-main")], NewtabMain);
+  })], Li.prototype, "iconSearchShow", void 0), Li = Pi([Object(a.c)("newtab-main")], Li);
   var Ri = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -21961,19 +21976,19 @@ modal-notification-cards {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  class TopSitesState {
+  class Mi {
     constructor() {
       this.topSites = [], this.minWidth = 60, this.maxWidth = 160;
     }
     getTopSites() {
-      chrome.topSites.get((t) => this.setData(t));
+      chrome.topSites.get(t => this.setData(t));
     }
     setData(t) {
       this.topSites = t, localStorage.setItem("topSites", JSON.stringify(t));
     }
   }
-  Ri([x.g], TopSitesState.prototype, "topSites", void 0), Ri([x.b], TopSitesState.prototype, "getTopSites", null), Ri([x.b], TopSitesState.prototype, "setData", null);
-  var topSitesState = new TopSitesState(),
+  Ri([x.g], Mi.prototype, "topSites", void 0), Ri([x.b], Mi.prototype, "getTopSites", null), Ri([x.b], Mi.prototype, "setData", null);
+  var Di = new Mi(),
     Ni = (i(626), function (t, e, i, o) {
       var n,
         r = arguments.length,
@@ -21981,9 +21996,9 @@ modal-notification-cards {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     });
-  let TopbarUseful = class extends s.a {
+  let Ui = class extends s.a {
     constructor() {
-      super(...arguments), this.store = topSitesState;
+      super(...arguments), this.store = Di;
     }
     openUrl(t, e) {
       A.a.sendEvent({
@@ -21996,13 +22011,13 @@ modal-notification-cards {
       return a.e`
       <div class="topbar-useful">
         <div class="flex">
-          ${topSitesState.topSites.map((t) => a.e`
+          ${Di.topSites.map(t => a.e`
               <div
                 class="item"
                 .title=${t.title}
-                style="max-width: ${topSitesState.maxWidth}px;min-width: ${topSitesState.minWidth}px;"
-                @click=${(e) => this.openUrl(t.url, e)}
-                @mousedown="${(e) => {
+                style="max-width: ${Di.maxWidth}px;min-width: ${Di.minWidth}px;"
+                @click=${e => this.openUrl(t.url, e)}
+                @mousedown="${e => {
         1 === e.button && this.openUrl(t.url, e);
       }}"
               >
@@ -22018,13 +22033,13 @@ modal-notification-cards {
       this.store.getTopSites(), this._hideFake();
     }
     _hideFake() {
-      r.a.resolve().then(() => this.updateComplete).then(() => new r.a((t) => setTimeout(t, 100))).finally(() => {
+      r.a.resolve().then(() => this.updateComplete).then(() => new r.a(t => setTimeout(t, 100))).finally(() => {
         const t = document.querySelector(".top-useful");
         t && t.parentElement.removeChild(t);
       });
     }
   };
-  TopbarUseful.styles = a.b`
+  Ui.styles = a.b`
     .topbar-useful {
       width: 100%;
       height: 36px;
@@ -22088,7 +22103,7 @@ modal-notification-cards {
       position: relative;
       z-index: 1;
     }
-  `, TopbarUseful = Ni([Object(a.c)("topbar-useful")], TopbarUseful);
+  `, Ui = Ni([Object(a.c)("topbar-useful")], Ui);
   var Bi = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -22096,7 +22111,7 @@ modal-notification-cards {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let NewtabTopsite = class extends s.a {
+  let zi = class extends s.a {
     render() {
       return a.e`
       <div class="newtab-topsite">
@@ -22105,7 +22120,7 @@ modal-notification-cards {
     `;
     }
   };
-  NewtabTopsite = Bi([Object(a.c)("newtab-topsite")], NewtabTopsite);
+  zi = Bi([Object(a.c)("newtab-topsite")], zi);
   i(470);
   var Fi = i(161);
   var Hi = function (t, e, i, o) {
@@ -22115,13 +22130,13 @@ modal-notification-cards {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ISide2 = class extends a.a {
+  let Wi = class extends a.a {
     constructor() {
       super(...arguments), this.show = !1, this.maskClosable = !0, this.duration = window.__ANIMATION__.aniSideTime, this.statusQueue = [];
     }
     firstUpdated() {
       var t, e;
-      const i = null === (t = this.$slot.assignedNodes()) || void 0 === t ? void 0 : t.find((t) => 1 === t.nodeType);
+      const i = null === (t = this.$slot.assignedNodes()) || void 0 === t ? void 0 : t.find(t => 1 === t.nodeType);
       null === (e = null == i ? void 0 : i.style) || void 0 === e || e.setProperty("backface-visibility", "hidden");
     }
     updated(t) {
@@ -22150,14 +22165,14 @@ modal-notification-cards {
     }
     async callLifeCycle(t) {
       "beforeHide" === t ? this.$close.classList.add("hide-close") : "afterShow" === t && this.$close.classList.remove("hide-close");
-      const e = this.$slot.assignedNodes().find((t) => 1 === t.nodeType);
+      const e = this.$slot.assignedNodes().find(t => 1 === t.nodeType);
       (null == e ? void 0 : e[t]) && (await e[t]());
     }
     transformAnimate(t = !1) {
-      return new r.a((e) => {
+      return new r.a(e => {
         const i = `transform ${window.__ANIMATION__.aniSideTime}ms ${window.__ANIMATION__.aniSideFn} 0s`;
         0 === this.statusQueue.length && this.$content.style.setProperty("transition", i), this.statusQueue.push(t), requestAnimationFrame(async () => {
-          await new r.a((t) => setTimeout(t, 0)), t ? (this.$mask.style.setProperty("pointer-events", "none"), this.$content.style.setProperty("transform", "translateX(calc(100% * var(--side-ratio))) scale(var(--side-ratio)) translateZ(0)")) : (this.$mask.style.setProperty("pointer-events", "auto"), this.$content.style.setProperty("transform", "translateX(0) scale(var(--side-ratio)) translateZ(0)")), setTimeout(() => {
+          await new r.a(t => setTimeout(t, 0)), t ? (this.$mask.style.setProperty("pointer-events", "none"), this.$content.style.setProperty("transform", "translateX(calc(100% * var(--side-ratio))) scale(var(--side-ratio)) translateZ(0)")) : (this.$mask.style.setProperty("pointer-events", "auto"), this.$content.style.setProperty("transform", "translateX(0) scale(var(--side-ratio)) translateZ(0)")), setTimeout(() => {
             this.statusQueue.shift(), 0 === this.statusQueue.length && this.$content.style.removeProperty("transition"), e(null);
           }, window.__ANIMATION__.aniSideTime);
         });
@@ -22177,7 +22192,7 @@ modal-notification-cards {
     `;
     }
   };
-  ISide2.styles = a.b`
+  Wi.styles = a.b`
     :host {
       --side-width: 420px;
     }
@@ -22230,11 +22245,11 @@ modal-notification-cards {
     }
   `, Hi([Object(a.g)({
     type: Boolean
-  })], ISide2.prototype, "show", void 0), Hi([Object(a.g)({
+  })], Wi.prototype, "show", void 0), Hi([Object(a.g)({
     type: Boolean
-  })], ISide2.prototype, "maskClosable", void 0), Hi([Object(a.g)({
+  })], Wi.prototype, "maskClosable", void 0), Hi([Object(a.g)({
     type: Number
-  })], ISide2.prototype, "duration", void 0), Hi([Object(a.h)(".content")], ISide2.prototype, "$content", void 0), Hi([Object(a.h)(".mask")], ISide2.prototype, "$mask", void 0), Hi([Object(a.h)("slot")], ISide2.prototype, "$slot", void 0), Hi([Object(a.h)(".close")], ISide2.prototype, "$close", void 0), ISide2 = Hi([Object(a.c)("i-side2")], ISide2);
+  })], Wi.prototype, "duration", void 0), Hi([Object(a.h)(".content")], Wi.prototype, "$content", void 0), Hi([Object(a.h)(".mask")], Wi.prototype, "$mask", void 0), Hi([Object(a.h)("slot")], Wi.prototype, "$slot", void 0), Hi([Object(a.h)(".close")], Wi.prototype, "$close", void 0), Wi = Hi([Object(a.c)("i-side2")], Wi);
   i(435);
   var qi = i(667),
     Gi = i.n(qi),
@@ -22245,7 +22260,7 @@ modal-notification-cards {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ISide2Header = class extends a.a {
+  let Qi = class extends a.a {
     constructor() {
       super(...arguments), this.title = "", this.borderBottom = !0, this.showSetting = !1;
     }
@@ -22275,7 +22290,7 @@ modal-notification-cards {
     `;
     }
   };
-  ISide2Header.styles = a.b`
+  Qi.styles = a.b`
     .i-side2-header {
       height: var(--side-header-height);
       box-sizing: border-box;
@@ -22327,11 +22342,11 @@ modal-notification-cards {
     }
   `, Vi([Object(a.g)({
     type: String
-  })], ISide2Header.prototype, "title", void 0), Vi([Object(a.g)({
+  })], Qi.prototype, "title", void 0), Vi([Object(a.g)({
     type: Boolean
-  })], ISide2Header.prototype, "borderBottom", void 0), Vi([Object(a.g)({
+  })], Qi.prototype, "borderBottom", void 0), Vi([Object(a.g)({
     type: Boolean
-  })], ISide2Header.prototype, "showSetting", void 0), ISide2Header = Vi([Object(a.c)("i-side2-header")], ISide2Header);
+  })], Qi.prototype, "showSetting", void 0), Qi = Vi([Object(a.c)("i-side2-header")], Qi);
   var Yi = i(618),
     Xi = a.b`button {
   border: none;
@@ -22652,7 +22667,7 @@ i-dot-expanded:focus {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let WeatherItem = class extends s.a {
+  let Ki = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.weatherStore, this.parentEle = this.parentElement;
     }
@@ -22705,7 +22720,7 @@ i-dot-expanded:focus {
     }
     render() {
       var t, e, i, o, n;
-      const r = this.store.formateList.filter((t) => t.cid === this.cid),
+      const r = this.store.formateList.filter(t => t.cid === this.cid),
         {
           name: s = "",
           items: l = [],
@@ -22727,7 +22742,7 @@ i-dot-expanded:focus {
                   <img
                     draggable="false"
                     src="${null === (i = null == l ? void 0 : l[0]) || void 0 === i ? void 0 : i._bgImg}"
-                    @dragstart=${(t) => t.preventDefault()}
+                    @dragstart=${t => t.preventDefault()}
                   />
                 </div>
                 <p class="weather-status">${null === (o = null == l ? void 0 : l[0]) || void 0 === o ? void 0 : o._text}</p>
@@ -22737,11 +22752,11 @@ i-dot-expanded:focus {
               <div class="temp">${this.renderTemp(null === (n = null == l ? void 0 : l[0]) || void 0 === n ? void 0 : n.tmpMax)}</div>
               <i-dot-expanded>
                 ${d ? null : a.e`
-                      <li class="weather-dot-item" @click=${(t) => this.toTop(t, p)}>
+                      <li class="weather-dot-item" @click=${t => this.toTop(t, p)}>
                         ${Object(Z.i18n)("set_top")}
                       </li>
                     `}
-                <li class="weather-dot-item" @click="${(t) => this.delete(t, c)}">${Object(Z.i18n)("del_folder")}</li>
+                <li class="weather-dot-item" @click="${t => this.delete(t, c)}">${Object(Z.i18n)("del_folder")}</li>
               </i-dot-expanded>
             </div>
           </div>
@@ -22756,13 +22771,13 @@ i-dot-expanded:focus {
           @click=${this.handleToggle}
         >
           <ul>
-            ${this._slice(l).map((t) => a.e`
+            ${this._slice(l).map(t => a.e`
                 <li>
                   <div class="date">${this.renderDate(t.time)}</div>
                   <img
                     draggable="false"
                     src="${t._bgImg}"
-                    @dragstart=${(t) => t.preventDefault()}
+                    @dragstart=${t => t.preventDefault()}
                   />
                   <div class="temp">${this.renderTemp(t.tmpMin)}/${this.renderTemp(t.tmpMax)}</div>
                   <div class="detail-name">${Object(Z.i18n)("wind_force")}</div>
@@ -22782,13 +22797,13 @@ i-dot-expanded:focus {
       return this;
     }
   };
-  WeatherItem.styles = Xi, Zi([Object(a.h)(".body-panel")], WeatherItem.prototype, "bodyPanel", void 0), Zi([Object(a.g)({
+  Ki.styles = Xi, Zi([Object(a.h)(".body-panel")], Ki.prototype, "bodyPanel", void 0), Zi([Object(a.g)({
     type: String,
     reflect: !0
-  })], WeatherItem.prototype, "cid", void 0), Zi([Object(a.g)({
+  })], Ki.prototype, "cid", void 0), Zi([Object(a.g)({
     type: String,
     reflect: !0
-  })], WeatherItem.prototype, "open", void 0), WeatherItem = Zi([Object(a.c)("weather-item")], WeatherItem);
+  })], Ki.prototype, "open", void 0), Ki = Zi([Object(a.c)("weather-item")], Ki);
   var Ji = i(635),
     to = i.n(Ji),
     eo = i(637),
@@ -22806,9 +22821,9 @@ i-dot-expanded:focus {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let AddWeatherModal = class extends s.a {
+  let po = class extends s.a {
     constructor() {
-      super(), this.store = l.weatherStore, this.selectedIdx = -1, document.addEventListener("keydown", (t) => {
+      super(), this.store = l.weatherStore, this.selectedIdx = -1, document.addEventListener("keydown", t => {
         const {
             citys: e
           } = this.store,
@@ -22886,7 +22901,7 @@ i-dot-expanded:focus {
         country: n,
         selected: r
       } = t;
-      return e.some((t) => t.cid === i) ? null : a.e`
+      return e.some(t => t.cid === i) ? null : a.e`
       <li class="default ${r ? "selected" : ""}" @click="${() => this.addToLocal(i, o)}">
         <div class="padding-box">
           <div class="pre">
@@ -22908,7 +22923,7 @@ i-dot-expanded:focus {
           <p>${Object(Z.i18n)("searching")}</p>
         </div>
       ` : "done" === e ? t.length ? a.e`
-        ${t.map((t) => a.e`
+        ${t.map(t => a.e`
             <li
               class="default ${t.selected ? "selected" : ""} ${t.isAdded ? "disabled" : ""}"
               @click="${() => this.addToLocal(t.cid, t.city)}"
@@ -22933,7 +22948,7 @@ i-dot-expanded:focus {
       ` : void 0;
     }
   };
-  AddWeatherModal.styles = [S.a, a.b`
+  po.styles = [S.a, a.b`
       :host {
         display: block;
       }
@@ -23072,7 +23087,7 @@ i-dot-expanded:focus {
       }
     `], co([Object(a.g)({
     type: Number
-  })], AddWeatherModal.prototype, "selectedIdx", void 0), co([Object(a.h)("i-search")], AddWeatherModal.prototype, "searchEle", void 0), AddWeatherModal = co([Object(a.c)("add-weather-modal")], AddWeatherModal);
+  })], po.prototype, "selectedIdx", void 0), co([Object(a.h)("i-search")], po.prototype, "searchEle", void 0), po = co([Object(a.c)("add-weather-modal")], po);
   var ho = i(671),
     uo = i.n(ho),
     go = function (t, e, i, o) {
@@ -23082,14 +23097,14 @@ i-dot-expanded:focus {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let SideWeather = class extends s.a {
+  let fo = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.weatherStore, this.flipping = !1, this.cloneEle = null, this.dragOffsetY = 0, this.dropTime = 0, this.endtime = 0, this.startMove = !1, this.dragId = null, this.sortedList = [], this.opt = "", this.itemHeight = 99 * l.settingStore.sideRatio, this.dragStart = ({
         y: t,
         dragElement: e
       }) => {
         this.weatherMainContent.style.cursor = "pointer";
-        this.weatherWrapper.querySelectorAll(".item").forEach((t) => {
+        this.weatherWrapper.querySelectorAll(".item").forEach(t => {
           t.querySelector("weather-item").removeAttribute("open");
         });
         const {
@@ -23113,7 +23128,7 @@ i-dot-expanded:focus {
         let i = document.body.style.getPropertyValue("--top-bar-height");
         i = Number(i.substring(0, i.length - 2)), this.endtime = Date.now();
         if (this.endtime - this.dropTime > 150) {
-          this.weatherWrapper.querySelectorAll(".weather-drag").forEach((o) => {
+          this.weatherWrapper.querySelectorAll(".weather-drag").forEach(o => {
             if (o.dataset.id === e) {
               const e = o.getBoundingClientRect().top;
               t = e / l.settingStore.sideRatio - i / l.settingStore.sideRatio;
@@ -23122,7 +23137,7 @@ i-dot-expanded:focus {
             this.cloneEle && (this.weatherWrapper.removeChild(this.cloneEle), this.cloneEle = null, this.dragId = null), this.dragEndTimer = void 0;
           }, 300);
         } else this.weatherWrapper.removeChild(this.cloneEle), this.cloneEle = null, this.dragId = null;
-        this.weatherWrapper.querySelectorAll(".weather-drag").forEach((t) => {
+        this.weatherWrapper.querySelectorAll(".weather-drag").forEach(t => {
           t.style.opacity = "1";
         }), this.weatherMainContent.style.cursor = "auto";
       }, this.dragDrop = async ({
@@ -23134,7 +23149,7 @@ i-dot-expanded:focus {
         const e = t.dataset.id,
           i = this.cloneEle.dataset.id;
         if (this.store.changeIndex(i, e), await this.updateComplete, e !== i) {
-          this.weatherWrapper.querySelectorAll(".weather-drag").forEach((t) => {
+          this.weatherWrapper.querySelectorAll(".weather-drag").forEach(t => {
             const e = t.dataset.id;
             t.style.opacity = e === i ? ".4" : "1";
           });
@@ -23146,7 +23161,7 @@ i-dot-expanded:focus {
     firstUpdated() {
       this.initDrag();
       let t = 300;
-      l.settingStore.sideScaleRatio > 1 && (t *= l.settingStore.sideScaleRatio), this.flip = new FlipAnimator({
+      l.settingStore.sideScaleRatio > 1 && (t *= l.settingStore.sideScaleRatio), this.flip = new Q({
         root: this.weatherWrapper,
         duration: t
       }), this.flip.read(), window.addEventListener("click", () => this.store.closeSetting());
@@ -23162,13 +23177,13 @@ i-dot-expanded:focus {
       });
     }
     initDrag() {
-      new DragHandler({
+      new oi({
         dragRoot: this,
         dragSelector: ".weather-drag",
         dropRoot: this.shadowRoot,
         dropSelector: ".weather-drop",
         dropLine: "y"
-      }).subscribe((t) => {
+      }).subscribe(t => {
         switch (t.type) {
           case "dragStart":
             this.startMove = !1;
@@ -23194,7 +23209,7 @@ i-dot-expanded:focus {
       this.weatherWrapper.parentElement.scrollTop = 0;
       const t = this.weatherWrapper.querySelectorAll(".item");
       t.length && setTimeout(() => {
-        t.forEach((t) => {
+        t.forEach(t => {
           t.querySelector("weather-item").removeAttribute("open");
         });
       }, 500);
@@ -23234,7 +23249,7 @@ i-dot-expanded:focus {
         "z-index": "8"
       })}
         >
-          <div class="unit-setting-wrapper ${i ? "" : "hide"}" @click=${(t) => t.stopPropagation()}>
+          <div class="unit-setting-wrapper ${i ? "" : "hide"}" @click=${t => t.stopPropagation()}>
             <div style="display:${"celsius" !== e ? "flex" : "none"}" class="unit">
               C/<span class="active">F</span>
             </div>
@@ -23279,7 +23294,7 @@ i-dot-expanded:focus {
         formateList: t
       } = this.store;
       return a.e`
-      ${t.map((t) => a.e`
+      ${t.map(t => a.e`
             <div class="item sort-item weather-drop" data-id=${t.cid} flipkey=${t.cid}>
               <weather-item
                 class="weather-drag"
@@ -23294,14 +23309,14 @@ i-dot-expanded:focus {
     async handleDelete(t) {
       this.opt = "delete", t.target.parentNode.classList.add("hide"), setTimeout(() => {
         this.store.deleteCityWeather(t.detail.cid);
-        this.weatherWrapper.querySelectorAll(".sort-item").forEach((t) => t.classList.remove("hide"));
+        this.weatherWrapper.querySelectorAll(".sort-item").forEach(t => t.classList.remove("hide"));
       }, 200);
     }
     addCity() {
       this.store.initLocal(), this.store.openModal();
     }
   };
-  SideWeather.styles = [Xi, S.a, a.b`
+  fo.styles = [Xi, S.a, a.b`
       :host {
         display: block;
         height: 100%;
@@ -23322,11 +23337,11 @@ i-dot-expanded:focus {
         height: 52px;
         margin: 12px 0 15px 0;
       }
-    `], go([Object(a.f)()], SideWeather.prototype, "dragId", void 0), go([Object(a.h)(".drag-fake-wrapper")], SideWeather.prototype, "dragFakeWrapper", void 0), go([Object(a.h)("#weather-main-content")], SideWeather.prototype, "weatherMainContent", void 0), go([Object(a.h)(".side-weather-list")], SideWeather.prototype, "weatherWrapper", void 0), go([Object(a.h)(".main-list")], SideWeather.prototype, "mainWrapper", void 0), go([Object(a.g)({
+    `], go([Object(a.f)()], fo.prototype, "dragId", void 0), go([Object(a.h)(".drag-fake-wrapper")], fo.prototype, "dragFakeWrapper", void 0), go([Object(a.h)("#weather-main-content")], fo.prototype, "weatherMainContent", void 0), go([Object(a.h)(".side-weather-list")], fo.prototype, "weatherWrapper", void 0), go([Object(a.h)(".main-list")], fo.prototype, "mainWrapper", void 0), go([Object(a.g)({
     type: Array
-  })], SideWeather.prototype, "sortedList", void 0), go([Object(a.g)({
+  })], fo.prototype, "sortedList", void 0), go([Object(a.g)({
     type: String
-  })], SideWeather.prototype, "opt", void 0), SideWeather = go([Object(a.c)("side-weather")], SideWeather);
+  })], fo.prototype, "opt", void 0), fo = go([Object(a.c)("side-weather")], fo);
   var mo = a.b`.side-todos-container {
   display: flex;
   flex-direction: column;
@@ -23837,12 +23852,12 @@ infinito-button {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IDatepicker = class extends a.a {
+  let Ao = class extends a.a {
     constructor() {
       super(...arguments), this.HEIGHT = 32, this.monthData = {}, this.choosedDate = "", this.choosedTime = "", this.choosedHour = "", this.choosedMins = "", this.showTime = !1, this.hours = [], this.mins = [], this.defaultDates = {}, this.showClearTime = !1;
     }
     firstUpdated() {
-      this.monthData = bo(), this.datepickerWrapper.addEventListener("click", (t) => {
+      this.monthData = bo(), this.datepickerWrapper.addEventListener("click", t => {
         t.stopPropagation(), this.showTime = !1;
       }, !1);
       const {
@@ -23928,7 +23943,7 @@ infinito-button {
           dataset: i
         } = t.target,
         o = this.shadowRoot.querySelectorAll("td");
-      Array.from(o).map((t) => t.classList.remove("active")), e.add("active");
+      Array.from(o).map(t => t.classList.remove("active")), e.add("active");
       const {
           monthData: {
             year: n,
@@ -23950,7 +23965,7 @@ infinito-button {
       }));
     }
     setClasses(t, e) {
-      const i = (t) => t <= 9 ? "0" + t : t;
+      const i = t => t <= 9 ? "0" + t : t;
       let {
         month: o,
         showDate: n
@@ -23990,7 +24005,7 @@ infinito-button {
               <input name="date" placeholder="${Object(Z.i18n)("select_date")}" readonly value="${t}" />
               <div
                 class="icon ${t ? "show" : ""}"
-                @click="${(t) => {
+                @click="${t => {
         t.stopPropagation(), this.choosedDate = "", this.choosedTime = "", this.showTime = !1, this.choosedHour = this.setDefaultHour() + "", this.choosedMins = this.setDefaultMin() + "", this.timeInput.value = "";
       }}"
               >
@@ -23998,11 +24013,11 @@ infinito-button {
               </div>
             </div>
             <div class="spacer"></div>
-            <div class="input-control" @click="${(t) => this.chooseTime(t)}">
+            <div class="input-control" @click="${t => this.chooseTime(t)}">
               <input readonly id="timeInput" placeholder="${Object(Z.i18n)("select_time")}" value="${e}" />
               <div
                 class="icon ${this.showClearTime ? "show" : ""}"
-                @click=${(t) => {
+                @click=${t => {
         t.stopPropagation(), this.choosedTime = "", this.choosedHour = this.setDefaultHour() + "", this.choosedMins = this.setDefaultMin() + "", this.timeInput.value = "", this.showClearTime = !1;
       }}
               >
@@ -24037,12 +24052,12 @@ infinito-button {
               </tr>
             </thead>
             <tbody>
-              ${c.length ? c.map((e) => a.e`<tr>
-                      ${e.map((e) => a.e`<td
+              ${c.length ? c.map(e => a.e`<tr>
+                      ${e.map(e => a.e`<td
                           data-date="${e.date}"
                           class="? 'today' : ''}"
                           class=${Object(Y.a)(this.setClasses(t, e))}
-                          @click="${(t) => this.handleClick(t)}"
+                          @click="${t => this.handleClick(t)}"
                         >
                           ${e.showDate}
                         </td>`)}
@@ -24051,7 +24066,7 @@ infinito-button {
           </table>
         </div>
         <div class="datepicker-footer">
-          <infinito-button primary @click="${(t) => this.submit(t)}">${Object(Z.i18n)("done")}</infinito-button>
+          <infinito-button primary @click="${t => this.submit(t)}">${Object(Z.i18n)("done")}</infinito-button>
         </div>
         ${a.e`
           <div
@@ -24067,12 +24082,12 @@ infinito-button {
             <div class="body">
               <div class="global-scrollbar time-range-wrapper hours-panel">
                 <div>
-                  ${s.length ? s.map((t) => a.e` <div
+                  ${s.length ? s.map(t => a.e` <div
                           class=${Object(Y.a)({
         "range-item": !0,
         active: Number(t) === Number(this.choosedHour)
       })}
-                          @click="${(e) => this.selectHour(e, t)}"
+                          @click="${e => this.selectHour(e, t)}"
                         >
                           ${t}
                         </div>`) : ""}
@@ -24081,12 +24096,12 @@ infinito-button {
               <div class="space"></div>
               <div class="global-scrollbar time-range-wrapper mins-panel">
                 <div>
-                  ${l.length ? l.map((t) => a.e` <div
+                  ${l.length ? l.map(t => a.e` <div
                           class=${Object(Y.a)({
         "range-item": !0,
         active: Number(t) === Number(this.choosedMins)
       })}
-                          @click="${(e) => this.selectMins(e, t)}"
+                          @click="${e => this.selectMins(e, t)}"
                         >
                           ${t}
                         </div>`) : ""}
@@ -24099,27 +24114,27 @@ infinito-button {
     `;
     }
   };
-  IDatepicker.styles = [S.a, Oo], So([Object(a.h)(".datepicker-wrapper")], IDatepicker.prototype, "datepickerWrapper", void 0), So([Object(a.h)("#timeInput")], IDatepicker.prototype, "timeInput", void 0), So([Object(a.h)(".hours-panel")], IDatepicker.prototype, "hoursPanel", void 0), So([Object(a.h)(".mins-panel")], IDatepicker.prototype, "minsPanel", void 0), So([Object(a.g)({
+  Ao.styles = [S.a, Oo], So([Object(a.h)(".datepicker-wrapper")], Ao.prototype, "datepickerWrapper", void 0), So([Object(a.h)("#timeInput")], Ao.prototype, "timeInput", void 0), So([Object(a.h)(".hours-panel")], Ao.prototype, "hoursPanel", void 0), So([Object(a.h)(".mins-panel")], Ao.prototype, "minsPanel", void 0), So([Object(a.g)({
     type: Object
-  })], IDatepicker.prototype, "monthData", void 0), So([Object(a.g)({
+  })], Ao.prototype, "monthData", void 0), So([Object(a.g)({
     type: String
-  })], IDatepicker.prototype, "choosedDate", void 0), So([Object(a.g)({
+  })], Ao.prototype, "choosedDate", void 0), So([Object(a.g)({
     type: String
-  })], IDatepicker.prototype, "choosedTime", void 0), So([Object(a.g)({
+  })], Ao.prototype, "choosedTime", void 0), So([Object(a.g)({
     type: String
-  })], IDatepicker.prototype, "choosedHour", void 0), So([Object(a.g)({
+  })], Ao.prototype, "choosedHour", void 0), So([Object(a.g)({
     type: String
-  })], IDatepicker.prototype, "choosedMins", void 0), So([Object(a.g)({
+  })], Ao.prototype, "choosedMins", void 0), So([Object(a.g)({
     type: Boolean
-  })], IDatepicker.prototype, "showTime", void 0), So([Object(a.g)({
+  })], Ao.prototype, "showTime", void 0), So([Object(a.g)({
     type: Array
-  })], IDatepicker.prototype, "hours", void 0), So([Object(a.g)({
+  })], Ao.prototype, "hours", void 0), So([Object(a.g)({
     type: Array
-  })], IDatepicker.prototype, "mins", void 0), So([Object(a.g)({
+  })], Ao.prototype, "mins", void 0), So([Object(a.g)({
     type: Object
-  })], IDatepicker.prototype, "defaultDates", void 0), So([Object(a.g)({
+  })], Ao.prototype, "defaultDates", void 0), So([Object(a.g)({
     type: Boolean
-  })], IDatepicker.prototype, "showClearTime", void 0), So([Object(a.f)()], IDatepicker.prototype, "date", void 0), IDatepicker = So([Object(a.c)("i-datepicker")], IDatepicker);
+  })], Ao.prototype, "showClearTime", void 0), So([Object(a.f)()], Ao.prototype, "date", void 0), Ao = So([Object(a.c)("i-datepicker")], Ao);
   var Io = i(630),
     jo = i.n(Io),
     $o = function (t, e, i, o) {
@@ -24129,7 +24144,7 @@ infinito-button {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let SideTodoInput = class extends a.a {
+  let Co = class extends a.a {
     constructor() {
       super(...arguments), this.isShowClear = !1;
     }
@@ -24137,7 +24152,7 @@ infinito-button {
       this.submit();
     }
     submit() {
-      this.inputEle.addEventListener("keypress", (t) => {
+      this.inputEle.addEventListener("keypress", t => {
         13 === t.keyCode && (this.add(this.inputEle.value), this.inputEle.value = "", this.isShowClear = !1);
       }, !1);
     }
@@ -24177,9 +24192,9 @@ infinito-button {
     `;
     }
   };
-  SideTodoInput.styles = mo, $o([Object(a.g)({
+  Co.styles = mo, $o([Object(a.g)({
     type: Boolean
-  })], SideTodoInput.prototype, "isShowClear", void 0), $o([Object(a.h)("input")], SideTodoInput.prototype, "inputEle", void 0), SideTodoInput = $o([Object(a.c)("side-todo-input")], SideTodoInput);
+  })], Co.prototype, "isShowClear", void 0), $o([Object(a.h)("input")], Co.prototype, "inputEle", void 0), Co = $o([Object(a.c)("side-todo-input")], Co);
   var To = i(675),
     Eo = i.n(To),
     Po = i(676),
@@ -24287,7 +24302,7 @@ infinito-button {
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
   let Bo = null,
-    IPermissionPopup = class extends a.a {
+    zo = class extends a.a {
       constructor() {
         super(...arguments), this.defaultData = {
           title: i18n("no_permission_title"),
@@ -24377,17 +24392,17 @@ infinito-button {
     `;
       }
     };
-  IPermissionPopup.styles = Mo, Uo([Object(a.g)({
+  zo.styles = Mo, Uo([Object(a.g)({
     type: Boolean
-  })], IPermissionPopup.prototype, "show", void 0), Uo([Object(a.g)({
+  })], zo.prototype, "show", void 0), Uo([Object(a.g)({
     type: String
-  })], IPermissionPopup.prototype, "title", void 0), Uo([Object(a.g)({
+  })], zo.prototype, "title", void 0), Uo([Object(a.g)({
     type: String
-  })], IPermissionPopup.prototype, "text", void 0), Uo([Object(a.g)({
+  })], zo.prototype, "text", void 0), Uo([Object(a.g)({
     attribute: !1
-  })], IPermissionPopup.prototype, "onCancel", void 0), Uo([Object(a.g)({
+  })], zo.prototype, "onCancel", void 0), Uo([Object(a.g)({
     attribute: !1
-  })], IPermissionPopup.prototype, "onConfirm", void 0), Uo([Object(a.h)(".container")], IPermissionPopup.prototype, "$container", void 0), Uo([Object(a.h)(".body")], IPermissionPopup.prototype, "$body", void 0), IPermissionPopup = Uo([Object(a.c)("i-permission-popup")], IPermissionPopup);
+  })], zo.prototype, "onConfirm", void 0), Uo([Object(a.h)(".container")], zo.prototype, "$container", void 0), Uo([Object(a.h)(".body")], zo.prototype, "$body", void 0), zo = Uo([Object(a.c)("i-permission-popup")], zo);
   var Fo = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -24395,7 +24410,7 @@ infinito-button {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideTodoItem = class extends s.a {
+  let Ho = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.todoStore, this.timer = null, this.MAX_LENGTH = 1e3, this.isExpired = !1, this.data = {}, this.index = 0;
     }
@@ -24420,12 +24435,12 @@ infinito-button {
           p = this.dotEle.clientHeight * l.settingStore.sideScaleRatio;
         o.style.top = r + c + p >= s ? r - c + "px" : i + "px";
       }
-      o.addEventListener("click", async (t) => {
+      o.addEventListener("click", async t => {
         const i = t.target;
         if ("LI" === i.tagName) {
           const t = i.classList;
           if (document.body.removeChild(e), this.dotEle.classList.remove("active"), t.contains("edit") && this.handleEdit(), t.contains("delete") && this.delete(), t.contains("show")) {
-            if ("denied" === Notification.permission) return void IPermissionPopup.create().toShow();
+            if ("denied" === Notification.permission) return void zo.create().toShow();
             await Object(Ro.a)(), Object(x.i)(() => {
               l.settingStore.permission.todoNotice = 1, l.settingStore.permission.gmailNotice = 1;
             }), this.dotEle.focus(), this.showDate();
@@ -24488,7 +24503,7 @@ infinito-button {
           class="i-checkbox-input"
           .checked=${t}
           @change=${this.handleCheckbox}
-          @click=${(t) => t.stopPropagation()}
+          @click=${t => t.stopPropagation()}
         />
       </span>
     `;
@@ -24525,7 +24540,7 @@ infinito-button {
         <span class=${Object(Y.a)({
         date: !0,
         red: this.isExpired
-      })} @click=${(t) => t.stopPropagation()}>
+      })} @click=${t => t.stopPropagation()}>
           <img src="${Lo.a}" />
           <i>${this.data.dueDate} ${this.data.dueTime}</i>
         </span>
@@ -24554,7 +24569,7 @@ infinito-button {
                   @keydown=${this.handleKeyDown}
                   @keypress=${this.handleKeyPress}
                   @paste=${this.handleEditorPaste}
-                  @click=${(t) => t.stopPropagation()}
+                  @click=${t => t.stopPropagation()}
                 >
 ${i}</textarea
                 >
@@ -24657,13 +24672,13 @@ ${i}</textarea
       "editing" !== this.store.currenetState && this.handleCheckbox();
     }
   };
-  SideTodoItem.styles = [S.a, mo], Fo([Object(a.j)(".edit-text")], SideTodoItem.prototype, "editEle", void 0), Fo([Object(a.h)(".dot-container")], SideTodoItem.prototype, "dotEle", void 0), Fo([Object(a.h)(".i-checkbox-input")], SideTodoItem.prototype, "checkboxEle", void 0), Fo([Object(a.h)(".side-todos-item")], SideTodoItem.prototype, "todoItemEle", void 0), Fo([Object(a.h)(".side-todos-item-text")], SideTodoItem.prototype, "textEle", void 0), Fo([Object(a.g)({
+  Ho.styles = [S.a, mo], Fo([Object(a.j)(".edit-text")], Ho.prototype, "editEle", void 0), Fo([Object(a.h)(".dot-container")], Ho.prototype, "dotEle", void 0), Fo([Object(a.h)(".i-checkbox-input")], Ho.prototype, "checkboxEle", void 0), Fo([Object(a.h)(".side-todos-item")], Ho.prototype, "todoItemEle", void 0), Fo([Object(a.h)(".side-todos-item-text")], Ho.prototype, "textEle", void 0), Fo([Object(a.g)({
     type: Boolean
-  })], SideTodoItem.prototype, "isExpired", void 0), Fo([Object(a.g)({
+  })], Ho.prototype, "isExpired", void 0), Fo([Object(a.g)({
     type: Object
-  })], SideTodoItem.prototype, "data", void 0), Fo([Object(a.g)({
+  })], Ho.prototype, "data", void 0), Fo([Object(a.g)({
     type: Number
-  })], SideTodoItem.prototype, "index", void 0), SideTodoItem = Fo([Object(a.c)("side-todo-item")], SideTodoItem);
+  })], Ho.prototype, "index", void 0), Ho = Fo([Object(a.c)("side-todo-item")], Ho);
   var Wo = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -24671,7 +24686,7 @@ ${i}</textarea
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideTodoEmpty = class extends a.a {
+  let qo = class extends a.a {
     render() {
       return a.e`
       <div class="side-todos-tips">
@@ -24682,7 +24697,7 @@ ${i}</textarea
     `;
     }
   };
-  SideTodoEmpty.styles = a.b`
+  qo.styles = a.b`
     .side-todos-tips {
       margin: 80px 0;
       text-align: center;
@@ -24697,7 +24712,7 @@ ${i}</textarea
       line-height: 22px;
       color: rgba(101,101,101,1);
     }
-  `, SideTodoEmpty = Wo([Object(a.c)("side-todo-empty")], SideTodoEmpty);
+  `, qo = Wo([Object(a.c)("side-todo-empty")], qo);
   var Go = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -24705,7 +24720,7 @@ ${i}</textarea
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let TodoTooltip = class extends a.a {
+  let Vo = class extends a.a {
     render() {
       const {
         dueDate: t = "",
@@ -24721,7 +24736,7 @@ ${i}</textarea
         time: e,
         dueTimestamp: i
       })}
-          @on-submit="${(t) => this.settingTime(t.detail)}"
+          @on-submit="${t => this.settingTime(t.detail)}"
         ></i-datepicker>
       </div>
     `;
@@ -24766,7 +24781,7 @@ ${i}</textarea
       }
     }
   };
-  TodoTooltip.styles = a.b`
+  Vo.styles = a.b`
     :host {
       position: absolute;
       z-index: 10000;
@@ -24789,16 +24804,16 @@ ${i}</textarea
       border: 10px solid transparent;
       border-left-color: #fff;
     }
-  `, Go([Object(a.h)(".arrow")], TodoTooltip.prototype, "arrowDiv", void 0), Go([Object(a.g)({
+  `, Go([Object(a.h)(".arrow")], Vo.prototype, "arrowDiv", void 0), Go([Object(a.g)({
     type: String,
     reflect: !0
-  })], TodoTooltip.prototype, "rect", void 0), Go([Object(a.g)({
+  })], Vo.prototype, "rect", void 0), Go([Object(a.g)({
     type: String,
     reflect: !0
-  })], TodoTooltip.prototype, "time", void 0), Go([Object(a.g)({
+  })], Vo.prototype, "time", void 0), Go([Object(a.g)({
     type: String,
     reflect: !0
-  })], TodoTooltip.prototype, "todoId", void 0), TodoTooltip = Go([Object(a.c)("todo-tooltip")], TodoTooltip);
+  })], Vo.prototype, "todoId", void 0), Vo = Go([Object(a.c)("todo-tooltip")], Vo);
   var Qo = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -24806,7 +24821,7 @@ ${i}</textarea
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let TodoDeleteTips = class extends a.a {
+  let Yo = class extends a.a {
     emit(t) {
       this.dispatchEvent(new CustomEvent(t, {
         bubbles: !0,
@@ -24825,7 +24840,7 @@ ${i}</textarea
     `;
     }
   };
-  TodoDeleteTips.styles = a.b`
+  Yo.styles = a.b`
     infinito-button {
       width: 120px;
       height: 42px;
@@ -24849,7 +24864,7 @@ ${i}</textarea
       margin: 10px 0;
       text-align: center;
     }
-  `, TodoDeleteTips = Qo([Object(a.c)("todo-delete-tips")], TodoDeleteTips);
+  `, Yo = Qo([Object(a.c)("todo-delete-tips")], Yo);
   var Xo = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -24857,7 +24872,7 @@ ${i}</textarea
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideTodos = class extends s.a {
+  let Zo = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.todoStore, this.deleteModal = !1, this.cancelDelete = () => {
         this.deleteModal = !1;
@@ -24873,12 +24888,12 @@ ${i}</textarea
       this.handleTabOpend();
     }
     handleTabOpend() {
-      this.inputEle.focusing(), this.$todoItem.forEach((t) => {
+      this.inputEle.focusing(), this.$todoItem.forEach(t => {
         t.invalidTime(), t.startSchedule();
       });
     }
     handleTabClose() {
-      this.$todoItem.forEach((t) => {
+      this.$todoItem.forEach(t => {
         t.removeSchedule();
       }), this.inputEle.clear(!1);
     }
@@ -24896,7 +24911,7 @@ ${i}</textarea
       <i-side2-header .title="${Object(Z.i18n)("todos")}"></i-side2-header>
       <div class="side-todos-container">
         <div class="up">
-          <side-todo-input @on-submit="${(t) => this.handleAddTodo(t.detail)}"></side-todo-input>
+          <side-todo-input @on-submit="${t => this.handleAddTodo(t.detail)}"></side-todo-input>
           <div class="side-todos-remove">
             <button class="${t ? "allow" : ""}" @click="${this.remove}">${Object(Z.i18n)("remove_done")}</button>
           </div>
@@ -24932,7 +24947,7 @@ ${i}</textarea
   function Jo(t) {
     return t && t.replace(/&nbsp;|\u202F|\u00A0/g, " ");
   }
-  SideTodos.styles = [S.a, mo, a.b`
+  Zo.styles = [S.a, mo, a.b`
       :host {
         display: block;
         height: 100%;
@@ -24940,7 +24955,7 @@ ${i}</textarea
       }
     `], Xo([Object(a.g)({
     type: Boolean
-  })], SideTodos.prototype, "deleteModal", void 0), Xo([Object(a.h)("side-todo-input")], SideTodos.prototype, "inputEle", void 0), Xo([Object(a.i)("side-todo-item")], SideTodos.prototype, "$todoItem", void 0), SideTodos = Xo([Object(a.c)("side-todos")], SideTodos);
+  })], Zo.prototype, "deleteModal", void 0), Xo([Object(a.h)("side-todo-input")], Zo.prototype, "inputEle", void 0), Xo([Object(a.i)("side-todo-item")], Zo.prototype, "$todoItem", void 0), Zo = Xo([Object(a.c)("side-todos")], Zo);
   var tn = i(678),
     en = i.n(tn),
     on = a.b`:host {
@@ -25081,7 +25096,7 @@ i-dot-expanded {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let NoteDeleteTips = class extends a.a {
+  let sn = class extends a.a {
     emit(t) {
       this.dispatchEvent(new CustomEvent(t, {
         bubbles: !0,
@@ -25100,7 +25115,7 @@ i-dot-expanded {
     `;
     }
   };
-  NoteDeleteTips.styles = a.b`
+  sn.styles = a.b`
     infinito-button {
       width: 120px;
       height: 42px;
@@ -25124,7 +25139,7 @@ i-dot-expanded {
       margin: 10px 0;
       text-align: center;
     }
-  `, NoteDeleteTips = an([Object(a.c)("note-delete-tips")], NoteDeleteTips);
+  `, sn = an([Object(a.c)("note-delete-tips")], sn);
   var ln = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -25132,7 +25147,7 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideNotesItem = class extends s.a {
+  let cn = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.noteStore, this.data = {};
     }
@@ -25186,7 +25201,7 @@ i-dot-expanded {
         store: r
       } = this;
       return a.e`
-      <div class="note-item ${o === r.checkedId ? "active" : ""}" @click="${(t) => this.check(t, o)}">
+      <div class="note-item ${o === r.checkedId ? "active" : ""}" @click="${t => this.check(t, o)}">
         ${n ? a.e`<img class="sticky-tag" .src=${i(680)} />` : null}
 
         <div class="border">
@@ -25204,9 +25219,9 @@ i-dot-expanded {
     `;
     }
   };
-  SideNotesItem.styles = on, ln([Object(a.g)({
+  cn.styles = on, ln([Object(a.g)({
     type: Object
-  })], SideNotesItem.prototype, "data", void 0), SideNotesItem = ln([Object(a.c)("side-notes-item")], SideNotesItem);
+  })], cn.prototype, "data", void 0), cn = ln([Object(a.c)("side-notes-item")], cn);
   var pn = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -25214,14 +25229,14 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideNotesList = class extends a.a {
+  let dn = class extends a.a {
     constructor() {
       super(...arguments), this.data = [];
     }
     render() {
       return a.e`
       <div class="global-scrollbar side-notes-list">
-        ${this.data.map((t) => a.e`
+        ${this.data.map(t => a.e`
             <side-notes-item
               .data=${t}
               @check=${this.handleCheck}
@@ -25259,9 +25274,9 @@ i-dot-expanded {
       t.id && l.noteStore.cancelSetTop(t.id);
     }
   };
-  SideNotesList.styles = [S.a, on], pn([Object(a.g)({
+  dn.styles = [S.a, on], pn([Object(a.g)({
     type: Array
-  })], SideNotesList.prototype, "data", void 0), SideNotesList = pn([Object(a.c)("side-notes-list")], SideNotesList);
+  })], dn.prototype, "data", void 0), dn = pn([Object(a.c)("side-notes-list")], dn);
   var hn = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -25269,7 +25284,7 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let AddNoteBtn = class extends s.a {
+  let un = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.noteStore;
     }
@@ -25281,7 +25296,7 @@ i-dot-expanded {
     }
     render() {
       return a.e`
-      <div class="side-notes-add" @click="${(t) => this.add()}">
+      <div class="side-notes-add" @click="${t => this.add()}">
         <svg viewBox="0 0 1024 1024">
           <path d="M32 416h960c19.2 0 32 12.8 32 32v128c0 19.2-12.8 32-32 32H32C12.8 608 0 595.2 0 576V448c0-19.2 12.8-32 32-32z"></path>
           <path d="M448 0h128c19.2 0 32 12.8 32 32v960c0 19.2-12.8 32-32 32H448c-19.2 0-32-12.8-32-32V32c0-19.2 12.8-32 32-32z"></path>
@@ -25290,7 +25305,7 @@ i-dot-expanded {
     `;
     }
   };
-  AddNoteBtn.styles = a.b`
+  un.styles = a.b`
     :host {
       --border-color: #ededed;
     }
@@ -25311,7 +25326,7 @@ i-dot-expanded {
       width: 14px;
       height: 14px;
     }
-  `, AddNoteBtn = hn([Object(a.c)("add-note-btn")], AddNoteBtn);
+  `, un = hn([Object(a.c)("add-note-btn")], un);
   var gn = i(681),
     fn = i.n(gn),
     mn = function (t, e, i, o) {
@@ -25321,7 +25336,7 @@ i-dot-expanded {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let NoteEmpty = class extends a.a {
+  let bn = class extends a.a {
     render() {
       return a.e`
       <div class="wrapper">
@@ -25331,7 +25346,7 @@ i-dot-expanded {
     `;
     }
   };
-  NoteEmpty.styles = a.b`
+  bn.styles = a.b`
     .wrapper {
       display: flex;
       flex-direction: column;
@@ -25348,7 +25363,7 @@ i-dot-expanded {
       color: #999;
       font-size: 14px;
     }
-  `, NoteEmpty = mn([Object(a.c)("note-empty")], NoteEmpty);
+  `, bn = mn([Object(a.c)("note-empty")], bn);
   var vn = i(682),
     yn = i.n(vn),
     wn = i(683),
@@ -25366,7 +25381,7 @@ i-dot-expanded {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let AddNoteLink = class extends a.a {
+  let $n = class extends a.a {
     constructor() {
       super(...arguments), this.txt = "", this.titleError = "", this.urlError = "";
     }
@@ -25398,7 +25413,7 @@ i-dot-expanded {
               name="url"
               placeholder="${Object(Z.i18n)("type_link")}"
               @input="${this.handleUrlChange}"
-              @keypress=${(t) => this.handleKeyUp(t)}
+              @keypress=${t => this.handleKeyUp(t)}
               @focus=${() => {
         this.urlError = "";
       }}
@@ -25462,7 +25477,7 @@ i-dot-expanded {
       return /^[^\u4e00-\u9fa5]+$/.test(t);
     }
   };
-  AddNoteLink.styles = a.b`
+  $n.styles = a.b`
     :host {
       box-sizing: border-box;
       display: block;
@@ -25509,11 +25524,11 @@ i-dot-expanded {
     }
   `, jn([Object(a.g)({
     type: String
-  })], AddNoteLink.prototype, "txt", void 0), jn([Object(a.g)({
+  })], $n.prototype, "txt", void 0), jn([Object(a.g)({
     type: String
-  })], AddNoteLink.prototype, "titleError", void 0), jn([Object(a.g)({
+  })], $n.prototype, "titleError", void 0), jn([Object(a.g)({
     type: String
-  })], AddNoteLink.prototype, "urlError", void 0), jn([Object(a.h)('input[name="title"]')], AddNoteLink.prototype, "titleInput", void 0), jn([Object(a.h)('input[name="url"]')], AddNoteLink.prototype, "urlInput", void 0), AddNoteLink = jn([Object(a.c)("add-note-link")], AddNoteLink);
+  })], $n.prototype, "urlError", void 0), jn([Object(a.h)('input[name="title"]')], $n.prototype, "titleInput", void 0), jn([Object(a.h)('input[name="url"]')], $n.prototype, "urlInput", void 0), $n = jn([Object(a.c)("add-note-link")], $n);
   var Cn = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -25521,7 +25536,7 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let NoteEditorOptions = class extends s.a {
+  let Tn = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.noteStore, this.txt = "", this.handleCancel = () => {
         this.store.toogleLinkModal(), this.emit("cancelLink");
@@ -25554,7 +25569,7 @@ i-dot-expanded {
           focus: !0
         });
       }}
-            @touchend=${(t) => {
+            @touchend=${t => {
         t.stopPropagation(), t.preventDefault(), this.emit("increase", {
           focus: !1
         });
@@ -25568,7 +25583,7 @@ i-dot-expanded {
           focus: !0
         });
       }}
-            @touchend=${(t) => {
+            @touchend=${t => {
         t.stopPropagation(), t.preventDefault(), this.emit("decrease", {
           focus: !1
         });
@@ -25628,7 +25643,7 @@ i-dot-expanded {
       }), this.input.value = "";
     }
   };
-  NoteEditorOptions.styles = a.b`
+  Tn.styles = a.b`
     .edit-options {
       display: flex;
       height: 55px;
@@ -25691,7 +25706,7 @@ i-dot-expanded {
   `, Cn([Object(a.g)({
     type: String,
     reflect: !0
-  })], NoteEditorOptions.prototype, "txt", void 0), Cn([Object(a.h)("input")], NoteEditorOptions.prototype, "input", void 0), NoteEditorOptions = Cn([Object(a.c)("note-editor-options")], NoteEditorOptions);
+  })], Tn.prototype, "txt", void 0), Cn([Object(a.h)("input")], Tn.prototype, "input", void 0), Tn = Cn([Object(a.c)("note-editor-options")], Tn);
   var En = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -25699,7 +25714,7 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let NoteEditor = class extends s.a {
+  let Pn = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.noteStore;
     }
@@ -25726,7 +25741,7 @@ i-dot-expanded {
     `;
     }
   };
-  NoteEditor.styles = [S.a, on], En([Object(a.h)(".edit-wrapper")], NoteEditor.prototype, "editWrapper", void 0), NoteEditor = En([Object(a.c)("note-editor")], NoteEditor);
+  Pn.styles = [S.a, on], En([Object(a.h)(".edit-wrapper")], Pn.prototype, "editWrapper", void 0), Pn = En([Object(a.c)("note-editor")], Pn);
   var Ln = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -25734,7 +25749,7 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideNotes = class extends s.a {
+  let Rn = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.noteStore, this.MAX_LENGTH = 2e5, this.deleteModal = !1, this.deleteId = "", this.debounceHandleScrollCursor = c.a.debounce(this.handleScrollCursor, 50), this.cancelDelete = () => {
         this.deleteModal = !1;
@@ -25749,7 +25764,7 @@ i-dot-expanded {
     firstUpdated() {
       var t;
       if (this.editBox) {
-        if (document.execCommand("defaultParagraphSeparator", !1, "p"), this.editBox.addEventListener("contextmenu", (t) => (t.stopPropagation(), !0), {
+        if (document.execCommand("defaultParagraphSeparator", !1, "p"), this.editBox.addEventListener("contextmenu", t => (t.stopPropagation(), !0), {
           capture: !0
         }), this.editBox.addEventListener("mouseup", () => {
           const t = document.queryCommandState("bold");
@@ -25760,7 +25775,7 @@ i-dot-expanded {
           } = this.store.checkedNote;
           this.editBox.innerHTML = t ? this.store.checkedNote.content : "<p><br></p>";
         }
-        this.editBox.addEventListener("drop", (t) => {
+        this.editBox.addEventListener("drop", t => {
           t.preventDefault();
         });
       }
@@ -25811,22 +25826,22 @@ i-dot-expanded {
                       autocomplete="off"
                       .placeholder="${Object(Z.i18n)("note_title")}"
                       .value=${null === (t = this.store.checkedNote) || void 0 === t ? void 0 : t.title}
-                      @keydown=${(t) => {
+                      @keydown=${t => {
         t.target.keyEvent = !0;
       }}
-                      @compositionstart=${(t) => {
+                      @compositionstart=${t => {
         t.target.isNeedPrevent = !0;
       }}
-                      @compositionend=${(t) => {
+                      @compositionend=${t => {
         t.target.isNeedPrevent = !1;
       }}
-                      @input=${(t) => {
+                      @input=${t => {
         t.target.keyEvent || this.handleTitleInput(t);
       }}
-                      @keyup=${(t) => {
+                      @keyup=${t => {
         t.target.isNeedPrevent || (this.handleTitleInput(t), t.target.keyEvent = !1);
       }}
-                      @keypress=${(t) => this.handleTitleKeyPress(t)}
+                      @keypress=${t => this.handleTitleKeyPress(t)}
                     />
                   </div>
                   <div
@@ -25844,8 +25859,8 @@ i-dot-expanded {
                   <note-editor-options
                     slot="options"
                     @bold=${this.execBoldCommand}
-                    @increase=${(t) => this.handleChangeSize(t, "increase")}
-                    @decrease=${(t) => this.handleChangeSize(t, "decrease")}
+                    @increase=${t => this.handleChangeSize(t, "increase")}
+                    @decrease=${t => this.handleChangeSize(t, "decrease")}
                     @createLink=${this.handleCreateLink}
                     @insertLink=${this.handleInsertLink}
                     @cancelLink=${() => this.reStorePosition()}
@@ -25912,7 +25927,7 @@ i-dot-expanded {
       const e = window.getSelection();
       e.removeAllRanges();
       let i = null;
-      return (null === (t = this.prevEditorSelection) || void 0 === t ? void 0 : t.range) ? i = this.prevEditorSelection.range : (i = document.createRange(), i.selectNodeContents(this.editBox), i.collapse(!1)), e.addRange(i), o = 100, new r.a((t) => setTimeout(t, o));
+      return (null === (t = this.prevEditorSelection) || void 0 === t ? void 0 : t.range) ? i = this.prevEditorSelection.range : (i = document.createRange(), i.selectNodeContents(this.editBox), i.collapse(!1)), e.addRange(i), o = 100, new r.a(t => setTimeout(t, o));
       var o;
     }
     handleEditorBlur() {
@@ -25950,7 +25965,7 @@ i-dot-expanded {
       if ((null === (e = this.editBox.innerHTML) || void 0 === e ? void 0 : e.length) + (null == n ? void 0 : n.length) > this.MAX_LENGTH) rt.message.error(Object(Z.i18n)("limit_input_length"));else {
         if (0 === n.length) {
           if (n = o.getData("text/plain"), 0 === n.length) return;
-          i = n.split(/\r\n?|\n/g).map((t) => {
+          i = n.split(/\r\n?|\n/g).map(t => {
             if (0 === t.trim().length) return "<br/>";
             const e = document.createElement("div");
             return e.innerText = t.replace(/\s/g, " "), e.outerHTML;
@@ -26065,7 +26080,7 @@ i-dot-expanded {
           width: n,
           height: a
         } = await function (t) {
-          return new r.a((e) => {
+          return new r.a(e => {
             const i = new Image();
             i.onload = function () {
               e({
@@ -26113,11 +26128,11 @@ i-dot-expanded {
       });
     }
   };
-  SideNotes.styles = on, Ln([Object(a.g)({
+  Rn.styles = on, Ln([Object(a.g)({
     type: Boolean
-  })], SideNotes.prototype, "deleteModal", void 0), Ln([Object(a.g)({
+  })], Rn.prototype, "deleteModal", void 0), Ln([Object(a.g)({
     type: String
-  })], SideNotes.prototype, "deleteId", void 0), Ln([Object(a.h)(".note-editor")], SideNotes.prototype, "editBox", void 0), Ln([Object(a.h)("note-editor")], SideNotes.prototype, "noteEditor", void 0), Ln([Object(a.h)("note-editor-options")], SideNotes.prototype, "editOptions", void 0), Ln([Object(a.h)('input[name="title"]')], SideNotes.prototype, "inputEle", void 0), SideNotes = Ln([Object(a.c)("side-notes")], SideNotes);
+  })], Rn.prototype, "deleteId", void 0), Ln([Object(a.h)(".note-editor")], Rn.prototype, "editBox", void 0), Ln([Object(a.h)("note-editor")], Rn.prototype, "noteEditor", void 0), Ln([Object(a.h)("note-editor-options")], Rn.prototype, "editOptions", void 0), Ln([Object(a.h)('input[name="title"]')], Rn.prototype, "inputEle", void 0), Rn = Ln([Object(a.c)("side-notes")], Rn);
   var Mn = a.b`:host {
   position: relative;
   display: block;
@@ -26171,13 +26186,13 @@ i-dot-expanded {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ITabs = class extends a.a {
+  let Nn = class extends a.a {
     constructor() {
       super(...arguments), this.type = "vertically", this.active = 0;
     }
     setActiveStyle() {
       var t, e;
-      const i = null === (e = null === (t = this.$slot) || void 0 === t ? void 0 : t.assignedNodes()) || void 0 === e ? void 0 : e.filter((t) => 1 === t.nodeType);
+      const i = null === (e = null === (t = this.$slot) || void 0 === t ? void 0 : t.assignedNodes()) || void 0 === e ? void 0 : e.filter(t => 1 === t.nodeType);
       if (i && i.length > 0) {
         const t = i[this.active],
           e = this.$tabsbox.style,
@@ -26202,11 +26217,11 @@ i-dot-expanded {
     `;
     }
   };
-  ITabs.styles = Mn, Dn([Object(a.g)({
+  Nn.styles = Mn, Dn([Object(a.g)({
     type: String
-  })], ITabs.prototype, "type", void 0), Dn([Object(a.g)({
+  })], Nn.prototype, "type", void 0), Dn([Object(a.g)({
     type: Number
-  })], ITabs.prototype, "active", void 0), Dn([Object(a.h)(".tabs")], ITabs.prototype, "$tabsbox", void 0), Dn([Object(a.h)("slot")], ITabs.prototype, "$slot", void 0), ITabs = Dn([Object(a.c)("i-tabs")], ITabs);
+  })], Nn.prototype, "active", void 0), Dn([Object(a.h)(".tabs")], Nn.prototype, "$tabsbox", void 0), Dn([Object(a.h)("slot")], Nn.prototype, "$slot", void 0), Nn = Dn([Object(a.c)("i-tabs")], Nn);
   var Un = a.b`:host {
   display: block;
   padding: 30px;
@@ -26310,7 +26325,7 @@ i-dot-expanded {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let SideSearchDefault = class extends s.a {
+  let zn = class extends s.a {
     firstUpdated() {}
     addSearch(t) {
       var e, i;
@@ -26326,8 +26341,8 @@ i-dot-expanded {
         searchEngine: e
       } = l.searchStore;
       return a.e`
-      ${t.filter((t) => !t.hide).map((t) => {
-        const o = e.all.some((e) => t.uuid.toLocaleLowerCase() === e.uuid.toLocaleLowerCase());
+      ${t.filter(t => !t.hide).map(t => {
+        const o = e.all.some(e => t.uuid.toLocaleLowerCase() === e.uuid.toLocaleLowerCase());
         return a.e`
             <section class="card">
               <div class="card-header">
@@ -26354,7 +26369,7 @@ i-dot-expanded {
     `;
     }
   };
-  SideSearchDefault.styles = Un, SideSearchDefault = Bn([Object(a.c)("side-search-default")], SideSearchDefault);
+  zn.styles = Un, zn = Bn([Object(a.c)("side-search-default")], zn);
   var Fn = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -26362,7 +26377,7 @@ i-dot-expanded {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  class SearchEngineEditState {
+  class Hn {
     constructor() {
       this.editing = !1, this.editData = {}, this.editIndex = null;
     }
@@ -26389,8 +26404,8 @@ i-dot-expanded {
       this.editing = !1;
     }
   }
-  Fn([x.g], SearchEngineEditState.prototype, "editing", void 0), Fn([x.g], SearchEngineEditState.prototype, "editData", void 0), Fn([x.g], SearchEngineEditState.prototype, "editIndex", void 0), Fn([x.b], SearchEngineEditState.prototype, "changeStatus", null), Fn([x.b], SearchEngineEditState.prototype, "submit", null), Fn([x.b], SearchEngineEditState.prototype, "cancel", null);
-  const searchEngineEditState = new SearchEngineEditState();
+  Fn([x.g], Hn.prototype, "editing", void 0), Fn([x.g], Hn.prototype, "editData", void 0), Fn([x.g], Hn.prototype, "editIndex", void 0), Fn([x.b], Hn.prototype, "changeStatus", null), Fn([x.b], Hn.prototype, "submit", null), Fn([x.b], Hn.prototype, "cancel", null);
+  const Wn = new Hn();
   var qn = a.b`.btn-add {
   width: 360px;
   height: 50px;
@@ -26547,7 +26562,7 @@ custom-engine-card {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let CustomEngineCard = class extends s.a {
+  let Qn = class extends s.a {
     constructor() {
       super(...arguments), this.data = {
         logo: "",
@@ -26588,7 +26603,7 @@ custom-engine-card {
           p = this.dotEle.clientHeight * l.settingStore.sideScaleRatio;
         o.style.top = r + c + p >= s ? r - c + "px" : i + "px";
       }
-      o.addEventListener("click", async (t) => {
+      o.addEventListener("click", async t => {
         const i = t.target;
         if ("LI" === i.tagName) {
           const t = i.classList;
@@ -26634,15 +26649,15 @@ custom-engine-card {
     `;
     }
   };
-  CustomEngineCard.styles = [Gn], Vn([Object(a.g)({
+  Qn.styles = [Gn], Vn([Object(a.g)({
     type: Object
-  })], CustomEngineCard.prototype, "data", void 0), Vn([Object(a.g)({
+  })], Qn.prototype, "data", void 0), Vn([Object(a.g)({
     type: Boolean
-  })], CustomEngineCard.prototype, "isShortcut", void 0), Vn([Object(a.g)({
+  })], Qn.prototype, "isShortcut", void 0), Vn([Object(a.g)({
     type: Boolean
-  })], CustomEngineCard.prototype, "noDel", void 0), Vn([Object(a.g)({
+  })], Qn.prototype, "noDel", void 0), Vn([Object(a.g)({
     type: String
-  })], CustomEngineCard.prototype, "type", void 0), Vn([Object(a.h)(".dot-container")], CustomEngineCard.prototype, "dotEle", void 0), CustomEngineCard = Vn([Object(a.c)("custom-engine-card")], CustomEngineCard);
+  })], Qn.prototype, "type", void 0), Vn([Object(a.h)(".dot-container")], Qn.prototype, "dotEle", void 0), Qn = Vn([Object(a.c)("custom-engine-card")], Qn);
   var Yn = i(416),
     Xn = function (t, e, i, o) {
       var n,
@@ -26651,15 +26666,15 @@ custom-engine-card {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let CustomEngine = class extends s.a {
+  let Zn = class extends s.a {
     _addCustom() {
-      searchEngineEditState.changeStatus("custom");
+      Wn.changeStatus("custom");
     }
     _addShortcut(t) {
       l.searchStore.updateShortcut(t);
     }
     _edit(t) {
-      searchEngineEditState.changeStatus("custom", t);
+      Wn.changeStatus("custom", t);
     }
     _del(t) {
       l.searchStore.delEngine(t);
@@ -26685,16 +26700,16 @@ custom-engine-card {
           target: a,
           bgColorImage: p
         };
-      null === searchEngineEditState.editIndex && A.a.sendEvent({
+      null === Wn.editIndex && A.a.sendEvent({
         action: {
           addCustomSearchEngine: c.a.getTargetLogDomain(a)
         }
       });
-      const h = await searchEngineEditState.submit(d);
+      const h = await Wn.submit(d);
       l.searchStore.updateShortcut(h);
     }
     cancel() {
-      searchEngineEditState.cancel();
+      Wn.cancel();
     }
     _renderList() {
       const {
@@ -26704,7 +26719,7 @@ custom-engine-card {
       } = l.searchStore.searchEngine;
       return a.e`
       ${t.map((t, o) => {
-        const n = e.some((e) => t.uuid === e.uuid);
+        const n = e.some(e => t.uuid === e.uuid);
         return a.e` <custom-engine-card
           @on-add="${() => this._addShortcut(t)}"
           @on-edit="${() => this._edit(o)}"
@@ -26724,8 +26739,8 @@ custom-engine-card {
     `;
     }
     render() {
-      const t = Object.assign(Object.assign({}, Yn.a.defaultValue), searchEngineEditState.editData);
-      return searchEngineEditState.editData.logo && (t.bgImage = searchEngineEditState.editData.logo, searchEngineEditState.editData.bgType || (t.bgType = "image")), a.e`${searchEngineEditState.editing ? a.e`
+      const t = Object.assign(Object.assign({}, Yn.a.defaultValue), Wn.editData);
+      return Wn.editData.logo && (t.bgImage = Wn.editData.logo, Wn.editData.bgType || (t.bgType = "image")), a.e`${Wn.editing ? a.e`
           <i-editicon
             .sideRatio="${l.settingStore.sideRatio}"
             iconType="search-engine-custom"
@@ -26736,7 +26751,7 @@ custom-engine-card {
         ` : this._renderList()} `;
     }
   };
-  CustomEngine.styles = qn, CustomEngine = Xn([Object(a.c)("custom-engine")], CustomEngine);
+  Zn.styles = qn, Zn = Xn([Object(a.c)("custom-engine")], Zn);
   var Kn = a.b`.btn-add {
   width: 360px;
   height: 50px;
@@ -26791,12 +26806,12 @@ custom-engine-card {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let CustomEngineAdd = class extends s.a {
+  let tr = class extends s.a {
     _addCustom() {
-      searchEngineEditState.changeStatus("add");
+      Wn.changeStatus("add");
     }
     _edit(t) {
-      searchEngineEditState.changeStatus("add", t);
+      Wn.changeStatus("add", t);
     }
     _del(t) {
       l.searchStore.delEngineAdd(t);
@@ -26822,14 +26837,14 @@ custom-engine-card {
           target: a,
           bgColorImage: l
         };
-      null === searchEngineEditState.editIndex && A.a.sendEvent({
+      null === Wn.editIndex && A.a.sendEvent({
         action: {
           addAddonSearchEngine: c.a.getTargetLogDomain(a)
         }
-      }), await searchEngineEditState.submit(p);
+      }), await Wn.submit(p);
     }
     cancel() {
-      searchEngineEditState.cancel();
+      Wn.cancel();
     }
     _renderList() {
       const {
@@ -26854,8 +26869,8 @@ custom-engine-card {
     `;
     }
     render() {
-      const t = Object.assign(Object.assign({}, Yn.a.defaultValue), searchEngineEditState.editData);
-      return searchEngineEditState.editData.logo && (t.bgImage = searchEngineEditState.editData.logo, searchEngineEditState.editData.bgType || (t.bgType = "image")), a.e`${searchEngineEditState.editing ? a.e`
+      const t = Object.assign(Object.assign({}, Yn.a.defaultValue), Wn.editData);
+      return Wn.editData.logo && (t.bgImage = Wn.editData.logo, Wn.editData.bgType || (t.bgType = "image")), a.e`${Wn.editing ? a.e`
           <i-editicon
             .sideRatio="${l.settingStore.sideRatio}"
             .value="${t}"
@@ -26866,7 +26881,7 @@ custom-engine-card {
         ` : this._renderList()} `;
     }
   };
-  CustomEngineAdd.styles = Kn, CustomEngineAdd = Jn([Object(a.c)("custom-engine-add")], CustomEngineAdd);
+  tr.styles = Kn, tr = Jn([Object(a.c)("custom-engine-add")], tr);
   var er = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -26874,10 +26889,10 @@ custom-engine-card {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideSearchCustom = class extends s.a {
+  let ir = class extends s.a {
     constructor() {
-      super(...arguments), this.active = 0, this.tabs = [Object(Z.i18n)("search_engine"), Object(Z.i18n)("additional_search_engine")], this.clickTab = (t) => {
-        this.active !== t && (this.active = t, searchEngineEditState.cancel());
+      super(...arguments), this.active = 0, this.tabs = [Object(Z.i18n)("search_engine"), Object(Z.i18n)("additional_search_engine")], this.clickTab = t => {
+        this.active !== t && (this.active = t, Wn.cancel());
       };
     }
     render() {
@@ -26897,7 +26912,7 @@ custom-engine-card {
     `;
     }
   };
-  SideSearchCustom.styles = a.b`
+  ir.styles = a.b`
     :host {
       display: block;
       padding: 30px;
@@ -26954,7 +26969,7 @@ custom-engine-card {
     }
   `, er([Object(a.g)({
     type: Number
-  })], SideSearchCustom.prototype, "active", void 0), SideSearchCustom = er([Object(a.c)("side-search-custom")], SideSearchCustom);
+  })], ir.prototype, "active", void 0), ir = er([Object(a.c)("side-search-custom")], ir);
   var or = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -26962,9 +26977,9 @@ custom-engine-card {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideSearch = class extends s.a {
+  let nr = class extends s.a {
     constructor() {
-      super(...arguments), this.tabsActive = 0, this.tabs = [Object(Z.i18n)("default"), Object(Z.i18n)("custom")], this.firstShow = !1, this.changeTabs = (t) => {
+      super(...arguments), this.tabsActive = 0, this.tabs = [Object(Z.i18n)("default"), Object(Z.i18n)("custom")], this.firstShow = !1, this.changeTabs = t => {
         this.tabsActive = t;
       };
     }
@@ -26990,7 +27005,7 @@ custom-engine-card {
     `;
     }
   };
-  SideSearch.styles = [S.a, a.b`
+  nr.styles = [S.a, a.b`
       :host {
         display: block;
         height: 100%;
@@ -27025,7 +27040,7 @@ custom-engine-card {
       }
     `], or([Object(a.g)({
     type: Number
-  })], SideSearch.prototype, "tabsActive", void 0), or([Object(a.h)("i-tabs")], SideSearch.prototype, "$itabs", void 0), SideSearch = or([Object(a.c)("side-search")], SideSearch);
+  })], nr.prototype, "tabsActive", void 0), or([Object(a.h)("i-tabs")], nr.prototype, "$itabs", void 0), nr = or([Object(a.c)("side-search")], nr);
   var rr = i(85),
     ar = function (t, e, i, o) {
       var n,
@@ -27039,7 +27054,7 @@ custom-engine-card {
     }) => "hosted_app" === t || "packaged_app" === t || "legacy_packaged_app" === t,
     lr = async () => {
       let t = [];
-      return t = await new r.a((t) => window.chrome.management.getAll(t)), t = t.filter(sr).map((t) => ({
+      return t = await new r.a(t => window.chrome.management.getAll(t)), t = t.filter(sr).map(t => ({
         name: t.name,
         uid: t.id,
         src: t.icons && t.icons.length > 0 ? t.icons[t.icons.length - 1].url : null,
@@ -27117,7 +27132,7 @@ custom-engine-card {
       text: Object(Z.i18n)("others"),
       logo: i(704)
     }];
-  class IconListState {
+  class pr {
     constructor() {
       this.listData = [], this.params = {
         page: -1,
@@ -27174,8 +27189,8 @@ custom-engine-card {
       this.getList(r, "app" === i);
     }
   }
-  ar([x.g], IconListState.prototype, "listData", void 0), ar([x.g], IconListState.prototype, "params", void 0), ar([x.g], IconListState.prototype, "loading", void 0), ar([x.g], IconListState.prototype, "activeNav", void 0), ar([x.g], IconListState.prototype, "last", void 0), ar([x.g], IconListState.prototype, "networkError", void 0), ar([x.g], IconListState.prototype, "noAppPermission", void 0), ar([x.b], IconListState.prototype, "getList", null), ar([x.b], IconListState.prototype, "loadNextPage", null), ar([x.b], IconListState.prototype, "search", null), ar([x.b], IconListState.prototype, "changeNav", null), ar([x.b], IconListState.prototype, "reqPermission", void 0);
-  const iconListState = new IconListState();
+  ar([x.g], pr.prototype, "listData", void 0), ar([x.g], pr.prototype, "params", void 0), ar([x.g], pr.prototype, "loading", void 0), ar([x.g], pr.prototype, "activeNav", void 0), ar([x.g], pr.prototype, "last", void 0), ar([x.g], pr.prototype, "networkError", void 0), ar([x.g], pr.prototype, "noAppPermission", void 0), ar([x.b], pr.prototype, "getList", null), ar([x.b], pr.prototype, "loadNextPage", null), ar([x.b], pr.prototype, "search", null), ar([x.b], pr.prototype, "changeNav", null), ar([x.b], pr.prototype, "reqPermission", void 0);
+  const dr = new pr();
   var hr = a.b`:host {
   display: block;
   height: 100%;
@@ -27668,14 +27683,14 @@ icons-custom[show] {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let IconsDefault = class extends s.a {
+  let vr = class extends s.a {
     constructor() {
       super(...arguments), this.observer = null, this.intiateScrollObserver = () => {
         const t = {
           root: this.$main,
           rootMargin: "0px 0px 200px"
         };
-        this.observer = new IntersectionObserver((t) => {
+        this.observer = new IntersectionObserver(t => {
           t[0].intersectionRatio > 0 && this._scrollBottom();
         }, t), this.observer.observe(this.$observer);
       }, this.setActiveStyle = () => {
@@ -27689,11 +27704,11 @@ icons-custom[show] {
       this.observer.disconnect(), super.disconnectedCallback();
     }
     _scrollBottom() {
-      iconListState.last || iconListState.loading || iconListState.loadNextPage();
+      dr.last || dr.loading || dr.loadNextPage();
     }
     _activeThis(t) {
-      if (t !== iconListState.activeNav) {
-        if (0 === iconListState.activeNav && 0 !== t) {
+      if (t !== dr.activeNav) {
+        if (0 === dr.activeNav && 0 !== t) {
           const e = new CustomEvent("clear-search", {
             bubbles: !0,
             composed: !0,
@@ -27703,7 +27718,7 @@ icons-custom[show] {
           });
           this.dispatchEvent(e);
         }
-        iconListState.changeNav(t), this.scrollToTop();
+        dr.changeNav(t), this.scrollToTop();
       }
     }
     scrollToTop() {
@@ -27766,7 +27781,7 @@ icons-custom[show] {
     render() {
       const {
           activeNav: t
-        } = iconListState,
+        } = dr,
         {
           uids: e
         } = l.siteStore;
@@ -27780,13 +27795,13 @@ icons-custom[show] {
       >
         <i-tabs
           type="horizontally"
-          .active="${iconListState.activeNav}"
+          .active="${dr.activeNav}"
           class="side-nav ${0 === t ? "" : "hide-search"}"
           style="overflow: hidden; height: auto;"
         >
           ${cr.map((t, e) => a.e`<div
               @click="${() => this._activeThis(e)}"
-              class="nav-item ${e === iconListState.activeNav ? "active" : ""}"
+              class="nav-item ${e === dr.activeNav ? "active" : ""}"
             >
               <i-svg class="nav-item-logo" src="${t.logo}"></i-svg>
               <span class="nav-item-text">${t.text}</span>
@@ -27804,12 +27819,12 @@ icons-custom[show] {
         "
       >
         <main class="main">
-          ${iconListState.noAppPermission && "app" === cr[t].type ? a.e`
+          ${dr.noAppPermission && "app" === cr[t].type ? a.e`
                 <div class="no-app-permission-box">
                   <div
                     class="no-app-permission"
                     @click="${() => {
-        iconListState.reqPermission();
+        dr.reqPermission();
       }}"
                   >
                     <span class="dot"></span>
@@ -27817,7 +27832,7 @@ icons-custom[show] {
                   </div>
                 </div>
               ` : null}
-          ${iconListState.listData.map((o) => a.e`<section class="card">
+          ${dr.listData.map(o => a.e`<section class="card">
               <div class="card-header">
                 <div class="title-left">
                   <div class="img-box">
@@ -27835,7 +27850,7 @@ icons-custom[show] {
                   <div class="title">${o.name}</div>
                 </div>
 
-                <div @click="${(t) => this._openApp(o, t)}" class="link-box">
+                <div @click="${t => this._openApp(o, t)}" class="link-box">
                   <img class="link" src="${i(639)}" />
                   <i-svg class="link-hover" src="${i(639)}"></i-svg>
                 </div>
@@ -27851,10 +27866,10 @@ icons-custom[show] {
               </div>
             </section>`)}
           <!-- 末尾的网络错误 -->
-          <div .hidden="${!(iconListState.networkError && 0 !== iconListState.listData.length)}" class="loading-error-line">
+          <div .hidden="${!(dr.networkError && 0 !== dr.listData.length)}" class="loading-error-line">
             <div
               @click="${() => {
-        iconListState.loadNextPage();
+        dr.loadNextPage();
       }}"
               class="networkerr-text-box"
             >
@@ -27863,12 +27878,12 @@ icons-custom[show] {
             </div>
           </div>
           <!-- 铺满的网络错误 -->
-          <div .hidden="${!(iconListState.networkError && 0 === iconListState.listData.length)}" class="loading-error-mask">
+          <div .hidden="${!(dr.networkError && 0 === dr.listData.length)}" class="loading-error-mask">
             <div class="loading-error-content">
               <img class="img" src="${i(709)}" alt="" />
               <div
                 @click="${() => {
-        iconListState.loadNextPage();
+        dr.loadNextPage();
       }}"
                 class="networkerr-text-box"
               >
@@ -27878,17 +27893,17 @@ icons-custom[show] {
             </div>
           </div>
           <!-- 末尾的loading -->
-          <div .hidden="${!(0 !== iconListState.listData.length && iconListState.loading)}" class="loading-more">
+          <div .hidden="${!(0 !== dr.listData.length && dr.loading)}" class="loading-more">
             <infinito-spin spinning .isSvg=${o.p} style="width:60px;height:30px;margin:auto"></infinito-spin>
           </div>
           <!-- 铺满的loading -->
-          <div .hidden="${!(0 === iconListState.listData.length && iconListState.loading)}" class="loading-more-mask">
+          <div .hidden="${!(0 === dr.listData.length && dr.loading)}" class="loading-more-mask">
             <infinito-spin spinning .isSvg=${o.p} style="width:60px;height:30px"></infinito-spin>
           </div>
           <!-- 没有更多了 -->
-          <div .hidden="${!(iconListState.last && 0 !== iconListState.listData.length)}" class="no-more">${Object(Z.i18n)("no_more")}</div>
+          <div .hidden="${!(dr.last && 0 !== dr.listData.length)}" class="no-more">${Object(Z.i18n)("no_more")}</div>
           <!-- 搜索没有数据 -->
-          ${!1 !== iconListState.loading || 0 !== iconListState.listData.length || iconListState.networkError ? "" : a.e`
+          ${!1 !== dr.loading || 0 !== dr.listData.length || dr.networkError ? "" : a.e`
                 <div class="no-content">
                   <img src="${i(710)}" alt="" />
                   <span>${Object(Z.i18n)("no_search_result")}</span>
@@ -27900,9 +27915,9 @@ icons-custom[show] {
     `;
     }
   };
-  IconsDefault.styles = [S.a, ur], br([Object(a.h)("i-tabs")], IconsDefault.prototype, "$itabs", void 0), br([Object(a.h)(".aside-scrollbar")], IconsDefault.prototype, "$side", void 0), br([Object(a.h)(".main-scrollbar")], IconsDefault.prototype, "$main", void 0), br([Object(a.h)(".observer-holder")], IconsDefault.prototype, "$observer", void 0), br([Object(a.d)({
+  vr.styles = [S.a, ur], br([Object(a.h)("i-tabs")], vr.prototype, "$itabs", void 0), br([Object(a.h)(".aside-scrollbar")], vr.prototype, "$side", void 0), br([Object(a.h)(".main-scrollbar")], vr.prototype, "$main", void 0), br([Object(a.h)(".observer-holder")], vr.prototype, "$observer", void 0), br([Object(a.d)({
     once: !0
-  })], IconsDefault.prototype, "_replaceErrorImg", null), IconsDefault = br([Object(a.c)("icons-default")], IconsDefault);
+  })], vr.prototype, "_replaceErrorImg", null), vr = br([Object(a.c)("icons-default")], vr);
   i(476), i(477), i(478), i(479);
   var yr = a.b`:host,
 .mask {
@@ -28148,14 +28163,14 @@ i-input {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IconsCustom = class extends s.a {
+  let xr = class extends s.a {
     constructor() {
       super(...arguments), this.value = Object.assign({}, Yn.a.defaultValue), this.step = 0, this.hasPermission = !1, this.subSpin = !1, this.imgType = null, this.imgIndex = 0, this.localImageError = !1, this.localImagePreViewUrl = "", this.cloudImgs = [], this.position = "default", this.initName = "", this.initTarget = "", this.show = !1, this.isAutoName = !0, this.colors = ["rgba(255,71,52,1)", "rgba(255,122,9,1)", "rgba(255,207,12,1)", "rgba(42,233,121,1)", "rgba(44,214,223,1)", "rgba(0,116,255,1)", "rgba(109,9,255,1)", "rgba(255,36,160,1)"], this.close = () => {
         const t = new CustomEvent("on-close");
         this.dispatchEvent(t), this.reset();
       }, this.toNextStep = async () => {
         const t = this.$step0.querySelectorAll("i-input");
-        if ((await r.a.all(Array.prototype.map.call(t, async (t) => await t.checkValidity()))).includes(!1)) return;
+        if ((await r.a.all(Array.prototype.map.call(t, async t => await t.checkValidity()))).includes(!1)) return;
         const {
           name: e
         } = this.value;
@@ -28259,7 +28274,7 @@ i-input {
     reset(t = !0) {
       var e;
       this.step = 0, this.value = Object.assign({}, Yn.a.defaultValue);
-      this.$step0.querySelectorAll("i-input").forEach((t) => {
+      this.$step0.querySelectorAll("i-input").forEach(t => {
         t.reset();
       }), t && (null === (e = this.$localicon) || void 0 === e || e.reset());
     }
@@ -28298,7 +28313,7 @@ i-input {
         const i = await bt.a.getUrlIcon(t.split("?")[0]);
         i.data && i.data.length > 0 && (e.push(...i.data), e.length = 2);
       }
-      this.cloudImgs = e.map((t) => ({
+      this.cloudImgs = e.map(t => ({
         url: t
       }));
     }
@@ -28353,7 +28368,7 @@ i-input {
                 .label="${i18n("website_address")}"
                 .placeholder=${i18n("please_enter_url")}
                 .validateMsg=${i18n("please_enter_url")}
-                .validate="${async (t) => !!t}"
+                .validate="${async t => !!t}"
                 @on-change="${this.changeTarget}"
               ></i-input>
               <i-input
@@ -28361,7 +28376,7 @@ i-input {
                 .value="${this.value.name}"
                 .label=${i18n("website_name")}
                 .placeholder=${i18n("name_error")}
-                @on-change="${(t) => {
+                @on-change="${t => {
         this.changeValue({
           name: t.currentTarget.value
         }), this.isAutoName = !1;
@@ -28419,7 +28434,7 @@ i-input {
                         .bgColor="${"transparent"}"
                         .canDelete="${!0}"
                         .active=${"image" === this.value.bgType && "local" === this.imgType}
-                        @on-change="${(t) => {
+                        @on-change="${t => {
         this.localImagePreViewUrl = t.detail.preViewImgUrl, this.localImagePreViewUrl && this.chooseLocalImg();
       }}"
                       ></i-imgicon>
@@ -28434,7 +28449,7 @@ i-input {
                     <i-textarea
                       .value="${this.value.bgText}"
                       .placeholder="${i18n("show_name")}"
-                      @on-change="${(t) => {
+                      @on-change="${t => {
         this.changeValue({
           bgText: t.detail.value
         });
@@ -28446,7 +28461,7 @@ i-input {
                   <div class="slider" style="margin-top: -2px;" slot="input">
                     <infinito-slider
                       style="--bg-color: #f5f8fa;"
-                      @on-change="${(t) => {
+                      @on-change="${t => {
         this.changeValue({
           bgFont: t.detail.value
         });
@@ -28464,7 +28479,7 @@ i-input {
                       .value="${this.value.bgColor || this.colors[0]}"
                       .colors="${this.colors}"
                       .offsetRight="${t}"
-                      @on-change="${(t) => {
+                      @on-change="${t => {
         this.changeValue({
           bgColor: t.detail.value
         });
@@ -28483,16 +28498,16 @@ i-input {
     `;
     }
   };
-  IconsCustom.styles = [S.a, yr], wr([Object(a.f)()], IconsCustom.prototype, "value", void 0), wr([Object(a.f)()], IconsCustom.prototype, "step", void 0), wr([Object(a.f)()], IconsCustom.prototype, "hasPermission", void 0), wr([Object(a.f)()], IconsCustom.prototype, "subSpin", void 0), wr([Object(a.f)()], IconsCustom.prototype, "imgType", void 0), wr([Object(a.f)()], IconsCustom.prototype, "imgIndex", void 0), wr([Object(a.f)()], IconsCustom.prototype, "localImageError", void 0), wr([Object(a.f)()], IconsCustom.prototype, "localImagePreViewUrl", void 0), wr([Object(a.f)()], IconsCustom.prototype, "cloudImgs", void 0), wr([Object(a.g)({
+  xr.styles = [S.a, yr], wr([Object(a.f)()], xr.prototype, "value", void 0), wr([Object(a.f)()], xr.prototype, "step", void 0), wr([Object(a.f)()], xr.prototype, "hasPermission", void 0), wr([Object(a.f)()], xr.prototype, "subSpin", void 0), wr([Object(a.f)()], xr.prototype, "imgType", void 0), wr([Object(a.f)()], xr.prototype, "imgIndex", void 0), wr([Object(a.f)()], xr.prototype, "localImageError", void 0), wr([Object(a.f)()], xr.prototype, "localImagePreViewUrl", void 0), wr([Object(a.f)()], xr.prototype, "cloudImgs", void 0), wr([Object(a.g)({
     type: String
-  })], IconsCustom.prototype, "position", void 0), wr([Object(a.g)({
+  })], xr.prototype, "position", void 0), wr([Object(a.g)({
     type: String
-  })], IconsCustom.prototype, "initName", void 0), wr([Object(a.g)({
+  })], xr.prototype, "initName", void 0), wr([Object(a.g)({
     type: String
-  })], IconsCustom.prototype, "initTarget", void 0), wr([Object(a.g)({
+  })], xr.prototype, "initTarget", void 0), wr([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], IconsCustom.prototype, "show", void 0), wr([Object(a.h)(".step-0")], IconsCustom.prototype, "$step0", void 0), wr([Object(a.h)(".cloud-imgs-box")], IconsCustom.prototype, "$cloudIcons", void 0), wr([Object(a.h)("i-texticon")], IconsCustom.prototype, "$texticon", void 0), wr([Object(a.h)(".local-img-icon")], IconsCustom.prototype, "$localicon", void 0), IconsCustom = wr([Object(a.c)("icons-custom")], IconsCustom);
+  })], xr.prototype, "show", void 0), wr([Object(a.h)(".step-0")], xr.prototype, "$step0", void 0), wr([Object(a.h)(".cloud-imgs-box")], xr.prototype, "$cloudIcons", void 0), wr([Object(a.h)("i-texticon")], xr.prototype, "$texticon", void 0), wr([Object(a.h)(".local-img-icon")], xr.prototype, "$localicon", void 0), xr = wr([Object(a.c)("icons-custom")], xr);
   var _r = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -28500,7 +28515,7 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  class CustomIconCardState {
+  class kr {
     constructor() {
       this.customIconCardShow = !1, this.customIconUrl = "", this.customIconTitle = "";
     }
@@ -28511,8 +28526,8 @@ i-input {
       this.customIconCardShow = !1, this.customIconUrl = "", this.customIconTitle = "";
     }
   }
-  _r([x.g], CustomIconCardState.prototype, "customIconCardShow", void 0), _r([x.g], CustomIconCardState.prototype, "customIconUrl", void 0), _r([x.g], CustomIconCardState.prototype, "customIconTitle", void 0), _r([x.b], CustomIconCardState.prototype, "showCustomIconCard", null), _r([x.b], CustomIconCardState.prototype, "hideCustomIconCard", null);
-  const customIconCardState = new CustomIconCardState();
+  _r([x.g], kr.prototype, "customIconCardShow", void 0), _r([x.g], kr.prototype, "customIconUrl", void 0), _r([x.g], kr.prototype, "customIconTitle", void 0), _r([x.b], kr.prototype, "showCustomIconCard", null), _r([x.b], kr.prototype, "hideCustomIconCard", null);
+  const Or = new kr();
   var Sr = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -28520,17 +28535,17 @@ i-input {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideIcons = class extends s.a {
+  let Ar = class extends s.a {
     constructor() {
-      super(...arguments), this.handleSearch = (t) => {
+      super(...arguments), this.handleSearch = t => {
         const e = t.detail.text;
-        e ? (this.$iconsDefault.scrollToTop(), iconListState.search({
+        e ? (this.$iconsDefault.scrollToTop(), dr.search({
           page: 0,
           type: "search",
           keyword: e
-        }), 0 !== iconListState.activeNav && (iconListState.changeNav(0), this.$iconsDefault.scrollSideToTop())) : 0 === iconListState.activeNav && iconListState.changeNav(1);
+        }), 0 !== dr.activeNav && (dr.changeNav(0), this.$iconsDefault.scrollSideToTop())) : 0 === dr.activeNav && dr.changeNav(1);
       }, this.clear = () => {
-        0 === iconListState.activeNav && iconListState.changeNav(1);
+        0 === dr.activeNav && dr.changeNav(1);
       }, this.clearSearch = () => {
         var t;
         null === (t = this.$search) || void 0 === t || t.clear(!1);
@@ -28538,7 +28553,7 @@ i-input {
         var t;
         c.a.isTouchScreendevice() || null === (t = this.$search) || void 0 === t || t.focus();
       }, this.showAddIcon = () => {
-        customIconCardState.showCustomIconCard();
+        Or.showCustomIconCard();
       };
     }
     setActiveStyle() {
@@ -28546,7 +28561,7 @@ i-input {
       null === (t = this.$iconsDefault) || void 0 === t || t.setActiveStyle();
     }
     setActiveType(t) {
-      0 === t && (customIconCardState.hideCustomIconCard(), 0 === iconListState.activeNav && iconListState.changeNav(1), setTimeout(() => {
+      0 === t && (Or.hideCustomIconCard(), 0 === dr.activeNav && dr.changeNav(1), setTimeout(() => {
         this.focusSearch();
       }, 20));
     }
@@ -28573,7 +28588,7 @@ i-input {
       </div>`;
     }
   };
-  SideIcons.styles = [S.a, hr], Sr([Object(a.h)("icons-default")], SideIcons.prototype, "$iconsDefault", void 0), Sr([Object(a.h)("i-search")], SideIcons.prototype, "$search", void 0), SideIcons = Sr([Object(a.c)("side-icons")], SideIcons);
+  Ar.styles = [S.a, hr], Sr([Object(a.h)("icons-default")], Ar.prototype, "$iconsDefault", void 0), Sr([Object(a.h)("i-search")], Ar.prototype, "$search", void 0), Ar = Sr([Object(a.c)("side-icons")], Ar);
   var Ir = a.b`.user-info {
   position: relative;
   display: flex;
@@ -29020,10 +29035,10 @@ a.icp-link:hover {
     const i = e.firstChild;
     return (null == i ? void 0 : i.textContent) ? i.textContent.substring(0, 20) : e.textContent.substring(0, 20);
   }
-  const Lr = async (t) => {
+  const Lr = async t => {
       let e = "";
       const i = {
-        list: t.map((t) => {
+        list: t.map(t => {
           const {
             _v2: i = {}
           } = t;
@@ -29046,7 +29061,7 @@ a.icp-link:hover {
     Mr = {
       c26068f55492ef9e93e05e34a3b31139: "C26068F55492EF9E93E05E34A3B31139"
     },
-    Dr = (((t) => {
+    Dr = ((t => {
       const e = {};
       for (const i in t) if (Object.prototype.hasOwnProperty.call(t, i)) {
         e[t[i]] = i;
@@ -29076,8 +29091,8 @@ a.icp-link:hover {
     }),
     Nr = (t, e) => {
       const i = [];
-      return t.forEach((t) => {
-        t.forEach((t) => {
+      return t.forEach(t => {
+        t.forEach(t => {
           t.children && 1 === t.children.length && (Object.assign(t, t.children[0]), t.children = void 0);
         }), i.push(...((t, e) => {
           const i = [];
@@ -29089,12 +29104,12 @@ a.icp-link:hover {
           }
           return i;
         })(t, e));
-      }), i.filter((t) => t.length);
+      }), i.filter(t => t.length);
     },
     Ur = "eed2a9287b324510678cd5e714888e99",
     Br = "http://127.0.0.1:17841/cdn/icon/assets/weather/default.png",
     zr = "#36B3FF",
-    Fr = async (t) => {
+    Fr = async t => {
       function e(t) {
         const e = {
           uuid: t.seId || c.a.randomId("v1-search-"),
@@ -29110,15 +29125,15 @@ a.icp-link:hover {
       return {
         searchEngine: {
           current: i,
-          all: (t.all || []).map((t) => {
+          all: (t.all || []).map(t => {
             const i = e(t);
             return t.isCustom ? i.target = t.types[0].url : i.types = t.types, i;
           }),
-          addList: (t.additions || []).map((t) => {
+          addList: (t.additions || []).map(t => {
             const i = e(t);
             return i.target = t.url, i;
           }),
-          custom: (t.customEngines || []).map((t) => {
+          custom: (t.customEngines || []).map(t => {
             const i = e(t);
             return i.target = t.types[0].url, i;
           })
@@ -29264,7 +29279,7 @@ a.icp-link:hover {
           folderInfo: n = {}
         } = i,
         r = {},
-        a = t.map((t) => t.reduce((t, e) => {
+        a = t.map(t => t.reduce((t, e) => {
           const {
               _v2: i = {}
             } = e,
@@ -29281,13 +29296,13 @@ a.icp-link:hover {
         sites: Nr(a, e.row * e.column)
       };
     },
-    qr = async (t) => {
+    qr = async t => {
       const {
         todos: e = [],
         dones: i = []
       } = t;
       return {
-        todoList: [...e, ...i].map((t) => {
+        todoList: [...e, ...i].map(t => {
           const {
             _v2: e = {}
           } = t;
@@ -29539,7 +29554,7 @@ a.icp-link:hover {
         iconType: "official"
       }
     },
-    Yr = (t) => {
+    Yr = t => {
       var e, i;
       let o = t.settings,
         n = null === (e = t.otherData) || void 0 === e ? void 0 : e.notes,
@@ -29553,7 +29568,7 @@ a.icp-link:hover {
           } = t,
           l = JSON.parse(decodeURIComponent(e)),
           p = JSON.parse(decodeURIComponent(i));
-        o || (o = ((t) => {
+        o || (o = (t => {
           const e = {
             column: 2,
             row: 5,
@@ -29564,9 +29579,9 @@ a.icp-link:hover {
             e.column = parseInt(i) || 2, e.row = parseInt(o) || 5;
           }
           return e.isAutoBackUp = t.isAutoBackUp || !1, e.bingMd5 = new Date().getTime(), e.isOpenLinkInNewTab = t.openInNewtab, e.isSearchInNewTab = t.searchInNewtab, e.isOpenBookmarkInNewTab = t.OpenBookmarksInNewtab, e.isOpentGmailNotication = t.GmailMessage, e.isOpentGmailRingNotication = t.notificationSound, e.isShowSearchBox = t.searchBox, e.isShowSearchType = t.searchType, e.iconBorderRadius = t.iconFillet, e.iconOpacity = t.iconOpacity, e.tempUnitC = "Celsius" === t.temperatureUnit, e.fontColor = t.fontColor, e.isMinimalistMode = t.minimalistMode, e.isShowTopBar = t.displayAtTop, e.topBarType = "Bookmarksbar" === t.displayTopType ? "bookmarks" : "topsites", e.isOpenStartAnimation = t.startAnimation, e.wallpaperType = "local", "infinity" === t.bgType ? e.wallpaperType = "auto" : "bing" === t.bgType ? e.wallpaperType = "bing" : "random" === t.bgType && (e.wallpaperType = "random"), e["random-wallpaper"] = t.lastWallpaper, e.isBlurWallpaper = t.blurWallpaper, e;
-        })(l)), n || (n = ((t) => {
+        })(l)), n || (n = (t => {
           const e = t.notes || [];
-          return e.length ? e.map((t) => ({
+          return e.length ? e.map(t => ({
             title: t.title,
             content: t.text,
             time: Date.now(),
@@ -29574,26 +29589,26 @@ a.icp-link:hover {
             updatetime: Date.now(),
             fontSize: 14
           })) : [];
-        })(l)), r || (r = ((t) => {
+        })(l)), r || (r = (t => {
           const e = t.todostrue || [],
             i = t.todosfalse || [];
-          return [...e.map((t) => ({
+          return [...e.map(t => ({
             text: t,
             done: !0
-          })), ...i.map((t) => ({
+          })), ...i.map(t => ({
             text: t,
             done: !1
-          }))].map((t) => Object.assign(Object.assign({}, t), {
+          }))].map(t => Object.assign(Object.assign({}, t), {
             todoId: "todo-" + Date.now(),
             time: Date.now(),
             updatetime: Date.now()
           }));
-        })(l)), a || (a = ((t) => ({
+        })(l)), a || (a = (t => ({
           current: Vr[t.searchEngine] || Vr.search,
-          all: Object.keys(Vr).filter((t) => "search" !== t).map((t) => Vr[t]),
+          all: Object.keys(Vr).filter(t => "search" !== t).map(t => Vr[t]),
           customEngines: [],
           additions: []
-        }))(l)), s || (s = ((t) => {
+        }))(l)), s || (s = (t => {
           try {
             for (let e = 0; e < t.length; e++) {
               const i = t[e];
@@ -29637,7 +29652,7 @@ a.icp-link:hover {
         v1Icons: s
       };
     },
-    Xr = async (t) => await (async (t) => {
+    Xr = async t => await (async t => {
       const {
           v1sSettings: e,
           v1Icons: i,
@@ -29645,7 +29660,7 @@ a.icp-link:hover {
           v1Searches: n,
           v1Todos: a
         } = Yr(t),
-        s = ((t) => {
+        s = (t => {
           let e = {};
           switch (t.column + "*" + t.row) {
             case "2*5":
@@ -29765,7 +29780,7 @@ a.icp-link:hover {
       20: i(718),
       25: i(719)
     };
-  let DonateQrcode = class extends a.a {
+  let ea = class extends a.a {
     constructor() {
       super(...arguments), this.payType = "", this.donateMoney = "";
     }
@@ -29775,7 +29790,7 @@ a.icp-link:hover {
     `;
     }
   };
-  DonateQrcode.styles = a.b`
+  ea.styles = a.b`
     :host {
       display: block;
       width: 220px;
@@ -29788,9 +29803,9 @@ a.icp-link:hover {
     }
   `, Kr([Object(a.g)({
     type: String
-  })], DonateQrcode.prototype, "payType", void 0), Kr([Object(a.g)({
+  })], ea.prototype, "payType", void 0), Kr([Object(a.g)({
     type: String
-  })], DonateQrcode.prototype, "donateMoney", void 0), DonateQrcode = Kr([Object(a.c)("donate-qrcode")], DonateQrcode);
+  })], ea.prototype, "donateMoney", void 0), ea = Kr([Object(a.c)("donate-qrcode")], ea);
   var ia = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -29798,7 +29813,7 @@ a.icp-link:hover {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let DonateSection = class extends a.a {
+  let oa = class extends a.a {
     constructor() {
       super(...arguments), this.open = !1, this.payType = "alipay", this.donateMoney = "", this.handleClose = () => {
         this.open = !1, this.dispatchEvent(new CustomEvent("on-cancel"));
@@ -29824,14 +29839,14 @@ a.icp-link:hover {
     `;
     }
   };
-  DonateSection.styles = Zr, ia([Object(a.g)({
+  oa.styles = Zr, ia([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], DonateSection.prototype, "open", void 0), ia([Object(a.g)({
+  })], oa.prototype, "open", void 0), ia([Object(a.g)({
     type: String
-  })], DonateSection.prototype, "payType", void 0), ia([Object(a.g)({
+  })], oa.prototype, "payType", void 0), ia([Object(a.g)({
     type: String
-  })], DonateSection.prototype, "donateMoney", void 0), DonateSection = ia([Object(a.c)("donate-section")], DonateSection);
+  })], oa.prototype, "donateMoney", void 0), oa = ia([Object(a.c)("donate-section")], oa);
   var na = a.b`.modal-wrapper {
   width: 370px;
 }
@@ -29867,7 +29882,7 @@ a.icp-link:hover {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let QqgroupSection = class extends a.a {
+  let la = class extends a.a {
     constructor() {
       super(...arguments), this.open = !1, this.handleClose = () => {
         this.open = !1, this.dispatchEvent(new CustomEvent("on-cancel"));
@@ -29889,10 +29904,10 @@ a.icp-link:hover {
     `;
     }
   };
-  QqgroupSection.styles = na, sa([Object(a.g)({
+  la.styles = na, sa([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], QqgroupSection.prototype, "open", void 0), QqgroupSection = sa([Object(a.c)("qqgroup-section")], QqgroupSection);
+  })], la.prototype, "open", void 0), la = sa([Object(a.c)("qqgroup-section")], la);
   var ca = i(625),
     pa = i.n(ca),
     da = i(721),
@@ -30070,10 +30085,10 @@ a.icp-link:hover {
     name: "facebook",
     src: "icon_facebook",
     abandon: !0
-  }].map((t) => Object.assign(Object.assign({}, t), {
+  }].map(t => Object.assign(Object.assign({}, t), {
     src: i(645)(`./${t.src}.png`)
   }));
-  let UserLogin = class extends a.a {
+  let _a = class extends a.a {
     constructor() {
       super(...arguments), this.store = l.userStore, this.emailError = "", this.passwordError = "", this.modalOpen = !1, this.loading = !1;
     }
@@ -30189,16 +30204,16 @@ a.icp-link:hover {
       };
     }
   };
-  UserLogin.styles = ya, wa([Object(a.h)('infinito-input[name="email"]')], UserLogin.prototype, "emailInput", void 0), wa([Object(a.h)(".abandon-tips")], UserLogin.prototype, "abandonTips", void 0), wa([Object(a.h)('infinito-input[name="password"]')], UserLogin.prototype, "passwordInput", void 0), wa([Object(a.g)({
+  _a.styles = ya, wa([Object(a.h)('infinito-input[name="email"]')], _a.prototype, "emailInput", void 0), wa([Object(a.h)(".abandon-tips")], _a.prototype, "abandonTips", void 0), wa([Object(a.h)('infinito-input[name="password"]')], _a.prototype, "passwordInput", void 0), wa([Object(a.g)({
     type: String
-  })], UserLogin.prototype, "emailError", void 0), wa([Object(a.g)({
+  })], _a.prototype, "emailError", void 0), wa([Object(a.g)({
     type: String
-  })], UserLogin.prototype, "passwordError", void 0), wa([Object(a.g)({
+  })], _a.prototype, "passwordError", void 0), wa([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], UserLogin.prototype, "modalOpen", void 0), wa([Object(a.g)({
+  })], _a.prototype, "modalOpen", void 0), wa([Object(a.g)({
     type: Boolean
-  })], UserLogin.prototype, "loading", void 0), UserLogin = wa([Object(a.c)("user-login")], UserLogin);
+  })], _a.prototype, "loading", void 0), _a = wa([Object(a.c)("user-login")], _a);
   var ka = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -30206,7 +30221,7 @@ a.icp-link:hover {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let LoginingLoading = class extends a.a {
+  let Oa = class extends a.a {
     constructor() {
       super(...arguments), this.store = l.userStore;
     }
@@ -30223,7 +30238,7 @@ a.icp-link:hover {
       this.store.cancelLogin();
     }
   };
-  LoginingLoading.styles = a.b`
+  Oa.styles = a.b`
     .loading-wrapper {
       display: flex;
       flex-flow: column;
@@ -30248,7 +30263,7 @@ a.icp-link:hover {
       width: 155px;
       height: 52px;
     }
-  `, LoginingLoading = ka([Object(a.c)("logining-loading")], LoginingLoading);
+  `, Oa = ka([Object(a.c)("logining-loading")], Oa);
   var Sa = i(723),
     Aa = i.n(Sa),
     Ia = function (t, e, i, o) {
@@ -30258,7 +30273,7 @@ a.icp-link:hover {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let MobileQrcode = class extends s.a {
+  let ja = class extends s.a {
     constructor() {
       super(...arguments), this.url = "", this.expire = 0, this.firestRender = !1, this.refreshQRcode = () => {
         this.dispatchEvent(new CustomEvent("on-refresh"));
@@ -30268,7 +30283,7 @@ a.icp-link:hover {
       t.has("url") && this.url && (Aa.a.toCanvas(this.$qrcode, this.url, {
         width: 200,
         height: 200
-      }, (t) => {
+      }, t => {
         t && console.error(t);
       }), this.firestRender || (this.firestRender = !0));
     }
@@ -30297,7 +30312,7 @@ a.icp-link:hover {
     `;
     }
   };
-  MobileQrcode.styles = a.b`
+  ja.styles = a.b`
     .wrapper {
       font-family: PingFangSC-Regular, PingFang SC;
       box-sizing: border-box;
@@ -30392,9 +30407,9 @@ a.icp-link:hover {
     }
   `, Ia([Object(a.g)({
     type: String
-  })], MobileQrcode.prototype, "url", void 0), Ia([Object(a.g)({
+  })], ja.prototype, "url", void 0), Ia([Object(a.g)({
     type: Number
-  })], MobileQrcode.prototype, "expire", void 0), Ia([Object(a.f)()], MobileQrcode.prototype, "firestRender", void 0), Ia([Object(a.h)("#qrcode")], MobileQrcode.prototype, "$qrcode", void 0), MobileQrcode = Ia([Object(a.c)("mobile-qrcode")], MobileQrcode);
+  })], ja.prototype, "expire", void 0), Ia([Object(a.f)()], ja.prototype, "firestRender", void 0), Ia([Object(a.h)("#qrcode")], ja.prototype, "$qrcode", void 0), ja = Ia([Object(a.c)("mobile-qrcode")], ja);
   var $a = a.b`.user-profile {
   display: flex;
   width: 560px;
@@ -30616,7 +30631,7 @@ button {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let LogoutConfirm = class extends s.a {
+  let Ea = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.userStore, this.closeModal = () => this.store.closeLogoutConfirm();
     }
@@ -30693,7 +30708,7 @@ button {
       this.inputEle.checked = !t, this.store.toggleClear(this.inputEle.checked);
     }
   };
-  LogoutConfirm.styles = a.b`
+  Ea.styles = a.b`
     .container {
       box-sizing: border-box;
       width: 370px;
@@ -30773,7 +30788,7 @@ button {
     input[type='checkbox']:checked + label::after {
       opacity: 1;
     }
-  `, Ta([Object(a.h)("input")], LogoutConfirm.prototype, "inputEle", void 0), LogoutConfirm = Ta([Object(a.c)("logout-confirm")], LogoutConfirm);
+  `, Ta([Object(a.h)("input")], Ea.prototype, "inputEle", void 0), Ea = Ta([Object(a.c)("logout-confirm")], Ea);
   var Pa = a.b`input {
   font-family: 'PingFang SC', 'Microsoft Yahei', Helvetica, Arial, sans-serif;
   width: 100%;
@@ -31047,17 +31062,17 @@ i-mask.hide {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  const Ua = async (t) => "";
-  let IUserinput = class extends a.a {
+  const Ua = async t => "";
+  let Ba = class extends a.a {
     constructor() {
-      super(...arguments), this.name = "", this.type = "text", this.value = "", this.placeholder = i18n("please_enter_text"), this.readonly = !1, this.validate = Ua, this.errMsg = "", this.onChange = async (t) => {
+      super(...arguments), this.name = "", this.type = "text", this.value = "", this.placeholder = i18n("please_enter_text"), this.readonly = !1, this.validate = Ua, this.errMsg = "", this.onChange = async t => {
         const e = t.currentTarget.value;
         if (this.errMsg) {
           const t = await this.validate(e);
           this.errMsg = t;
         }
         this.value = e, this.emitChangeEvent(e);
-      }, this.emitChangeEvent = (t) => {
+      }, this.emitChangeEvent = t => {
         const e = new CustomEvent("on-change", {
           detail: {
             value: t
@@ -31083,7 +31098,7 @@ i-mask.hide {
               .placeholder="${this.placeholder}"
               .readOnly="${this.readonly}"
               @blur="${this.checkValidity}"
-              @input=${(t) => {
+              @input=${t => {
         this.onChange(t);
       }}
             />
@@ -31095,21 +31110,21 @@ i-mask.hide {
     `;
     }
   };
-  IUserinput.styles = Da, Na([Object(a.g)({
+  Ba.styles = Da, Na([Object(a.g)({
     type: String
-  })], IUserinput.prototype, "name", void 0), Na([Object(a.g)({
+  })], Ba.prototype, "name", void 0), Na([Object(a.g)({
     type: String
-  })], IUserinput.prototype, "type", void 0), Na([Object(a.g)({
+  })], Ba.prototype, "type", void 0), Na([Object(a.g)({
     type: String
-  })], IUserinput.prototype, "value", void 0), Na([Object(a.g)({
+  })], Ba.prototype, "value", void 0), Na([Object(a.g)({
     type: String
-  })], IUserinput.prototype, "placeholder", void 0), Na([Object(a.g)({
+  })], Ba.prototype, "placeholder", void 0), Na([Object(a.g)({
     type: Boolean
-  })], IUserinput.prototype, "readonly", void 0), Na([Object(a.g)({
+  })], Ba.prototype, "readonly", void 0), Na([Object(a.g)({
     attribute: !1
-  })], IUserinput.prototype, "validate", void 0), Na([Object(a.g)({
+  })], Ba.prototype, "validate", void 0), Na([Object(a.g)({
     type: String
-  })], IUserinput.prototype, "errMsg", void 0), IUserinput = Na([Object(a.c)("i-userinput")], IUserinput);
+  })], Ba.prototype, "errMsg", void 0), Ba = Na([Object(a.c)("i-userinput")], Ba);
   var za = i(334),
     Fa = function (t, e, i, o) {
       var n,
@@ -31118,7 +31133,7 @@ i-mask.hide {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ProfileModal = class extends s.a {
+  let Ha = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.userStore, this.saveLoading = !1, this.codeTime = 0, this.codeTimer = null, this.imgcodeTime = "", this.areaCode = "86", this.areaCodeStatus = !1, this.imgToken = "", this.imgData = "", this._renderChangeNickname = () => a.e`
       <div class="form">
@@ -31128,7 +31143,7 @@ i-mask.hide {
             .value=${this.store.userInfo.name}
             class="modal-input"
             name="username"
-            .validate="${async (t) => t ? "" : Object(Z.i18n)("username_cannot_empty")}"
+            .validate="${async t => t ? "" : Object(Z.i18n)("username_cannot_empty")}"
           ></i-userinput>
         </div>
         <div class="footer">
@@ -31139,7 +31154,7 @@ i-mask.hide {
         </div>
       </div>
     `, this._renderAreaCodeList = () => a.e`<ul class="area-list show-up ${this.areaCodeStatus ? "show" : "hide"}">
-      ${l.userStore.areaCodeList.map((t) => a.e`<li
+      ${l.userStore.areaCodeList.map(t => a.e`<li
           @click="${() => {
         this.selectAreaCode(t.area_code);
       }}"
@@ -31148,14 +31163,14 @@ i-mask.hide {
           <span>${t.name}</span>
           <span>${t.area_code}</span>
         </li>`)}
-    </ul>`, this._renderBindPhoneOrEmail = (t) => a.e`
+    </ul>`, this._renderBindPhoneOrEmail = t => a.e`
       <div class="form">
         <div class="form-content">
           <i-userinput
             placeholder="${this._getText("emailOrPhone", t)}"
             class="modal-input"
             name="emailOrPhone"
-            .validate="${async (e) => {
+            .validate="${async e => {
         if ("bindEmail" === t || "modifyEmail-2" === t) {
           if (!e) return Object(Z.i18n)("please_enter_email");
           const t = La.b.isEmail(e, Object(Z.i18n)("email_format_error"));
@@ -31185,7 +31200,7 @@ i-mask.hide {
               placeholder="${Object(Z.i18n)("img_verify_code")}"
               class="modal-input"
               name="imgcode"
-              .validate="${async (t) => t ? "" : Object(Z.i18n)("please_enter_img_verify_code")}"
+              .validate="${async t => t ? "" : Object(Z.i18n)("please_enter_img_verify_code")}"
             ></i-userinput>
             ${o.C.supportCookie ? a.e` <img
                   @click="${this.refreshVerifyImg}"
@@ -31199,7 +31214,7 @@ i-mask.hide {
             placeholder="${Object(Z.i18n)("enter_verification_code_tips")}"
             class="modal-input"
             name="code"
-            .validate="${async (t) => t ? "" : Object(Z.i18n)("enter_verification_code_tips")}"
+            .validate="${async t => t ? "" : Object(Z.i18n)("enter_verification_code_tips")}"
           >
             <div class="input-code-suffix" slot="suffix">
               <infinito-button
@@ -31219,14 +31234,14 @@ i-mask.hide {
                   class="modal-input"
                   type="password"
                   name="password"
-                  .validate="${async (t) => t ? t.length < 6 ? Object(Z.i18n)("password_length_low") : "" : Object(Z.i18n)("password_dont_empty")}"
+                  .validate="${async t => t ? t.length < 6 ? Object(Z.i18n)("password_length_low") : "" : Object(Z.i18n)("password_dont_empty")}"
                 ></i-userinput>
                 <i-userinput
                   placeholder="${Object(Z.i18n)("confirm_password_2")}"
                   class="modal-input"
                   type="password"
                   name="repeatPassword"
-                  .validate="${async (t) => t !== this.getIUserInputValue("password") ? Object(Z.i18n)("password_not_equals") : ""}"
+                  .validate="${async t => t !== this.getIUserInputValue("password") ? Object(Z.i18n)("password_not_equals") : ""}"
                 ></i-userinput>
               `}
         </div>
@@ -31244,7 +31259,7 @@ i-mask.hide {
           >
         </div>
       </div>
-    `, this._renderVerifyPassword = (t) => a.e` <div class="form">
+    `, this._renderVerifyPassword = t => a.e` <div class="form">
       <div class="header">${"modifyPhone-1" === t ? Object(Z.i18n)("modify_phone_number") : Object(Z.i18n)("modify_email")}</div>
       <div class="desc">${Object(Z.i18n)("verify_password_desc")}</div>
       <div class="form-content">
@@ -31253,7 +31268,7 @@ i-mask.hide {
           class="modal-input"
           type="password"
           name="password"
-          .validate="${async (t) => t ? "" : Object(Z.i18n)("password_dont_empty")}"
+          .validate="${async t => t ? "" : Object(Z.i18n)("password_dont_empty")}"
         ></i-userinput>
       </div>
       <div class="footer">
@@ -31262,7 +31277,7 @@ i-mask.hide {
           >${Object(Z.i18n)("confirm")}</infinito-button
         >
       </div>
-    </div>`, this._renderForm = (t) => "bindEmail" === t || "bindPhone" === t ? (o.C.supportCookie ? this.imgcodeTime || this.refreshVerifyImg() : this.imgData || this.getTokenImg(), this._renderBindPhoneOrEmail(t)) : "modifyPhone-2" === t || "modifyEmail-2" === t ? this._renderBindPhoneOrEmail(t) : "modifyPhone-1" === t || "modifyEmail-1" === t ? this._renderVerifyPassword(t) : "editNickName" === t ? this._renderChangeNickname() : void 0, this.closeModal = () => {
+    </div>`, this._renderForm = t => "bindEmail" === t || "bindPhone" === t ? (o.C.supportCookie ? this.imgcodeTime || this.refreshVerifyImg() : this.imgData || this.getTokenImg(), this._renderBindPhoneOrEmail(t)) : "modifyPhone-2" === t || "modifyEmail-2" === t ? this._renderBindPhoneOrEmail(t) : "modifyPhone-1" === t || "modifyEmail-1" === t ? this._renderVerifyPassword(t) : "editNickName" === t ? this._renderChangeNickname() : void 0, this.closeModal = () => {
         this.saveLoading = !1, this.codeTime = 0, clearInterval(this.codeTimer), this.codeTimer = null, this.store.closeSecondProfileModal(), this.imgData = "", this.imgToken = "", this.imgcodeTime = "";
       };
     }
@@ -31276,7 +31291,7 @@ i-mask.hide {
       this.saveLoading = !0, await this.store.modifyProfile(t), this.saveLoading = !1, this.closeModal();
     }
     async validateAll(t) {
-      return (await r.a.all(t.map((t) => this.shadowRoot.querySelector(`i-userinput[name="${t}"]`).checkValidity()))).every((t) => !t);
+      return (await r.a.all(t.map(t => this.shadowRoot.querySelector(`i-userinput[name="${t}"]`).checkValidity()))).every(t => !t);
     }
     async onBind(t) {
       const e = ["emailOrPhone", "code"];
@@ -31437,9 +31452,9 @@ i-mask.hide {
     `;
     }
   };
-  ProfileModal.styles = Pa, Fa([Object(a.g)({
+  Ha.styles = Pa, Fa([Object(a.g)({
     type: Boolean
-  })], ProfileModal.prototype, "saveLoading", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "codeTime", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "codeTimer", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "imgcodeTime", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "areaCode", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "areaCodeStatus", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "imgToken", void 0), Fa([Object(a.f)()], ProfileModal.prototype, "imgData", void 0), ProfileModal = Fa([Object(a.c)("profile-modal")], ProfileModal);
+  })], Ha.prototype, "saveLoading", void 0), Fa([Object(a.f)()], Ha.prototype, "codeTime", void 0), Fa([Object(a.f)()], Ha.prototype, "codeTimer", void 0), Fa([Object(a.f)()], Ha.prototype, "imgcodeTime", void 0), Fa([Object(a.f)()], Ha.prototype, "areaCode", void 0), Fa([Object(a.f)()], Ha.prototype, "areaCodeStatus", void 0), Fa([Object(a.f)()], Ha.prototype, "imgToken", void 0), Fa([Object(a.f)()], Ha.prototype, "imgData", void 0), Ha = Fa([Object(a.c)("profile-modal")], Ha);
   var Wa = i(633),
     qa = i.n(Wa),
     Ga = function (t, e, i, o) {
@@ -31449,7 +31464,7 @@ i-mask.hide {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let UserProfile = class extends s.a {
+  let Va = class extends s.a {
     constructor() {
       super(...arguments), this.cropper = null, this.preViewImgData = null, this.avatar = "", this.avatarLoading = !1, this.avatarKey = "", this._curTab = "account";
     }
@@ -31491,7 +31506,7 @@ i-mask.hide {
       return a.e`
       <div class="profile-content profile-third">
         <div class="third-bind">
-          ${l.userStore.thirdAccountList.map((t) => t.abondon && !t.bindStatus ? null : a.e` <div class="info-item">
+          ${l.userStore.thirdAccountList.map(t => t.abondon && !t.bindStatus ? null : a.e` <div class="info-item">
               <div class="item-title">${t.title}</div>
               <div class="item-contents">
                 <div class="item-content text">
@@ -31520,7 +31535,7 @@ i-mask.hide {
       this.cropper = Ca.a.create({
         title: i18n("edit_avatar"),
         needBackground: !0
-      }), this.cropper.addEventListener("on-change", async (t) => {
+      }), this.cropper.addEventListener("on-change", async t => {
         const {
           data: e
         } = t.detail;
@@ -31703,7 +31718,7 @@ i-mask.hide {
     `;
     }
   };
-  UserProfile.styles = $a, Ga([Object(a.f)()], UserProfile.prototype, "avatar", void 0), Ga([Object(a.f)()], UserProfile.prototype, "avatarLoading", void 0), Ga([Object(a.f)()], UserProfile.prototype, "avatarKey", void 0), Ga([Object(a.f)()], UserProfile.prototype, "_curTab", void 0), Ga([Object(a.h)('input[name="avatar"]')], UserProfile.prototype, "avatarInput", void 0), UserProfile = Ga([Object(a.c)("user-profile")], UserProfile);
+  Va.styles = $a, Ga([Object(a.f)()], Va.prototype, "avatar", void 0), Ga([Object(a.f)()], Va.prototype, "avatarLoading", void 0), Ga([Object(a.f)()], Va.prototype, "avatarKey", void 0), Ga([Object(a.f)()], Va.prototype, "_curTab", void 0), Ga([Object(a.h)('input[name="avatar"]')], Va.prototype, "avatarInput", void 0), Va = Ga([Object(a.c)("user-profile")], Va);
   var Qa = i(748),
     Ya = i.n(Qa),
     Xa = function (t, e, i, o) {
@@ -31713,7 +31728,7 @@ i-mask.hide {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ModalSyncList = class extends s.a {
+  let Za = class extends s.a {
     constructor() {
       super(...arguments), this.platform = "", this.manualBackup = () => {
         G.IConfirm.create().toShow({
@@ -31742,7 +31757,7 @@ i-mask.hide {
         let t = Object.keys(l.syncStore.manualSyncList);
         t = this.sortPlatforms(t, ["pc", "pad", "mobile"]), this.platform = this.platform || t[0];
         let e = l.syncStore.manualSyncList[this.platform];
-        return e || (this.platform = t[0], e = l.syncStore.manualSyncList[this.platform]), e.map((e) => a.e` <div class="item">
+        return e || (this.platform = t[0], e = l.syncStore.manualSyncList[this.platform]), e.map(e => a.e` <div class="item">
         <span class="title"
           >${e.time}
           ${1 === t.length && "mobile" === t[0] ? a.e` <i-svg class="platform-icon" .src="${this.platformIcons.mobile}"></i-svg> ` : null}
@@ -31751,12 +31766,12 @@ i-mask.hide {
           ><i-svg .src="${Ya.a}"></i-svg> ${Object(Z.i18n)("recover_this")}</span
         >
       </div>`);
-      }, this.selectPlatform = (t) => {
+      }, this.selectPlatform = t => {
         this.platform = t;
       }, this._renderManualListPlatforms = () => {
         let t = Object.keys(l.syncStore.manualSyncList);
         return t = this.sortPlatforms(t, ["pc", "pad", "mobile"]), this.platform = this.platform || t[0], t.length > 1 ? a.e` <div class="platforms">
-        ${t.map((t) => a.e`
+        ${t.map(t => a.e`
             <span class="platform ${t === this.platform ? "active" : ""}">
               <i-svg
                 @click="${this.selectPlatform.bind(null, t)}"
@@ -31800,7 +31815,7 @@ i-mask.hide {
             <div class="item header">
               <span class="title">${Object(Z.i18n)("scheduled_backup")}</span>
             </div>
-            ${l.syncStore.autosSyncList.map((t) => a.e` <div class="item ">
+            ${l.syncStore.autosSyncList.map(t => a.e` <div class="item ">
                 <span class="title">${t.time}</span>
                 ${t.id === l.syncStore.syncId ? a.e`<span class="op op-none">${Object(Z.i18n)("current_node")}</span>` : a.e`<span @click="${() => this.recover(t.id, "auto")}" class="op"
                       ><i-svg .src="${Ya.a}"></i-svg> ${Object(Z.i18n)("recover_this")}</span
@@ -31822,7 +31837,7 @@ i-mask.hide {
     `;
     }
   };
-  ModalSyncList.styles = a.b`
+  Za.styles = a.b`
     .container {
       width: 614px;
       box-sizing: border-box;
@@ -31954,7 +31969,7 @@ i-mask.hide {
       display: flex;
       align-items: center;
     }
-  `, Xa([Object(a.f)()], ModalSyncList.prototype, "platform", void 0), ModalSyncList = Xa([Object(a.c)("modal-sync-list")], ModalSyncList);
+  `, Xa([Object(a.f)()], Za.prototype, "platform", void 0), Za = Xa([Object(a.c)("modal-sync-list")], Za);
   var Ka = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -31962,7 +31977,7 @@ i-mask.hide {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let UserCard = class extends s.a {
+  let Ja = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.userStore, this.showQrcode = !1, this.toggleQrcode = async () => {
         this.showQrcode = !this.showQrcode, this.showQrcode && l.userStore.mobileloginExpire <= 0 && (await l.userStore.getMobileloginUrl());
@@ -32019,7 +32034,7 @@ i-mask.hide {
               </div>
               <infinito-switch
                 .checked=${l.syncStore.isOpenSync}
-                @change=${(t) => l.syncStore.changeSyncSwitch(t.detail.checked)}
+                @change=${t => l.syncStore.changeSyncSwitch(t.detail.checked)}
               ></infinito-switch>
             </div>
             <div class="backup-wrapper">
@@ -32098,7 +32113,7 @@ i-mask.hide {
   };
   Ka([Object(a.g)({
     type: Boolean
-  })], UserCard.prototype, "showQrcode", void 0), UserCard = Ka([Object(a.c)("user-card")], UserCard);
+  })], Ja.prototype, "showQrcode", void 0), Ja = Ka([Object(a.c)("user-card")], Ja);
   var ts = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -32106,7 +32121,7 @@ i-mask.hide {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let UserPermissionModal = class extends s.a {
+  let es = class extends s.a {
     constructor() {
       super(...arguments), this.showCard = !1, this.list = [{
         key: ""
@@ -32123,7 +32138,7 @@ i-mask.hide {
       <div class="wrapper">
         <div class="header">${Object(Z.i18n)("need_you_permission")}</div>
         <div class="items global-scrollbar">
-          ${l.settingStore.needPermissionList.map((t) => a.e` <div class="item">
+          ${l.settingStore.needPermissionList.map(t => a.e` <div class="item">
               <div class="item-header">
                 <div class="item-title">${t.title}</div>
                 <infinito-button
@@ -32150,7 +32165,7 @@ i-mask.hide {
     `;
     }
   };
-  UserPermissionModal.styles = [S.a, a.b`
+  es.styles = [S.a, a.b`
       .wrapper {
         width: 370px;
         box-sizing: border-box;
@@ -32239,7 +32254,7 @@ i-mask.hide {
       }
     `], ts([Object(a.g)({
     type: Boolean
-  })], UserPermissionModal.prototype, "showCard", void 0), UserPermissionModal = ts([Object(a.c)("user-permission-modal")], UserPermissionModal);
+  })], es.prototype, "showCard", void 0), es = ts([Object(a.c)("user-permission-modal")], es);
   var is = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -32247,7 +32262,7 @@ i-mask.hide {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let UserPermission = class extends s.a {
+  let os = class extends s.a {
     constructor() {
       super(...arguments), this.showCard = !1, this._openCard = () => {
         this.showCard = !0;
@@ -32280,7 +32295,7 @@ i-mask.hide {
     `;
     }
   };
-  UserPermission.styles = a.b`
+  os.styles = a.b`
     .entry {
       display: flex;
       justify-content: space-between;
@@ -32311,7 +32326,7 @@ i-mask.hide {
     }
   `, is([Object(a.g)({
     type: Boolean
-  })], UserPermission.prototype, "showCard", void 0), UserPermission = is([Object(a.c)("user-permission")], UserPermission);
+  })], os.prototype, "showCard", void 0), os = is([Object(a.c)("user-permission")], os);
   var ns = i(256),
     rs = function (t, e, i, o) {
       var n,
@@ -32320,7 +32335,7 @@ i-mask.hide {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ModalRepairContact = class extends a.a {
+  let as = class extends a.a {
     constructor() {
       super(...arguments), this.show = !1, this.firstShowQQ = !0, this.qq = "", this.loading = !1;
     }
@@ -32380,7 +32395,7 @@ i-mask.hide {
     `;
     }
   };
-  ModalRepairContact.styles = [a.b`
+  as.styles = [a.b`
       .layout-body {
         box-sizing: border-box;
         width: 360px;
@@ -32436,7 +32451,7 @@ i-mask.hide {
       }
     `], rs([Object(a.g)({
     type: Boolean
-  })], ModalRepairContact.prototype, "show", void 0), rs([Object(a.f)()], ModalRepairContact.prototype, "qq", void 0), rs([Object(a.f)()], ModalRepairContact.prototype, "loading", void 0), ModalRepairContact = rs([Object(a.c)("modal-repair-contact")], ModalRepairContact);
+  })], as.prototype, "show", void 0), rs([Object(a.f)()], as.prototype, "qq", void 0), rs([Object(a.f)()], as.prototype, "loading", void 0), as = rs([Object(a.c)("modal-repair-contact")], as);
   var ss = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -32444,7 +32459,7 @@ i-mask.hide {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideRepairModal = class extends a.a {
+  let ls = class extends a.a {
     constructor() {
       super(...arguments), this.show = !1, this.loading = !1, this.contactModal = !1, this.updateText = i18n("update_data"), this.generateBackupFile = async () => {
         localStorage.setItem("backup-file", "" + Date.now());
@@ -32518,7 +32533,7 @@ i-mask.hide {
     `;
     }
   };
-  SideRepairModal.styles = [a.b`
+  ls.styles = [a.b`
       .layout-body {
         box-sizing: border-box;
         width: 360px;
@@ -32594,9 +32609,9 @@ i-mask.hide {
       }
     `], ss([Object(a.g)({
     type: Boolean
-  })], SideRepairModal.prototype, "show", void 0), ss([Object(a.g)({
+  })], ls.prototype, "show", void 0), ss([Object(a.g)({
     type: Boolean
-  })], SideRepairModal.prototype, "loading", void 0), ss([Object(a.f)()], SideRepairModal.prototype, "contactModal", void 0), ss([Object(a.f)()], SideRepairModal.prototype, "updateText", void 0), SideRepairModal = ss([Object(a.c)("side-repair-modal")], SideRepairModal);
+  })], ls.prototype, "loading", void 0), ss([Object(a.f)()], ls.prototype, "contactModal", void 0), ss([Object(a.f)()], ls.prototype, "updateText", void 0), ls = ss([Object(a.c)("side-repair-modal")], ls);
   var cs = i(23),
     ps = i.n(cs);
   var ds = function (t, e, i, o) {
@@ -32606,7 +32621,7 @@ i-mask.hide {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideRepairBadversionModal = class extends a.a {
+  let hs = class extends a.a {
     constructor() {
       super(...arguments), this.show = !1, this.loading = !1, this.contactModal = !1, this.updateText = i18n("repair_data"), this.generateBackupFile = async () => {
         localStorage.setItem("backup-file", "" + Date.now());
@@ -32645,7 +32660,7 @@ i-mask.hide {
                 beforeUpdateVersion: i,
                 version: n
               } = t;
-            i === o.D && n === o.E && Object.keys(e).forEach((t) => {
+            i === o.D && n === o.E && Object.keys(e).forEach(t => {
               t.startsWith("store-") && localStorage.setItem(t, e[t]);
             });
           } catch (t) {}
@@ -32693,7 +32708,7 @@ i-mask.hide {
     `;
     }
   };
-  SideRepairBadversionModal.styles = [a.b`
+  hs.styles = [a.b`
       .layout-body {
         box-sizing: border-box;
         width: 360px;
@@ -32769,9 +32784,9 @@ i-mask.hide {
       }
     `], ds([Object(a.g)({
     type: Boolean
-  })], SideRepairBadversionModal.prototype, "show", void 0), ds([Object(a.g)({
+  })], hs.prototype, "show", void 0), ds([Object(a.g)({
     type: Boolean
-  })], SideRepairBadversionModal.prototype, "loading", void 0), ds([Object(a.f)()], SideRepairBadversionModal.prototype, "contactModal", void 0), ds([Object(a.f)()], SideRepairBadversionModal.prototype, "updateText", void 0), SideRepairBadversionModal = ds([Object(a.c)("side-repair-badversion-modal")], SideRepairBadversionModal);
+  })], hs.prototype, "loading", void 0), ds([Object(a.f)()], hs.prototype, "contactModal", void 0), ds([Object(a.f)()], hs.prototype, "updateText", void 0), hs = ds([Object(a.c)("side-repair-badversion-modal")], hs);
   var us = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -32788,17 +32803,17 @@ i-mask.hide {
     }, {
       src: "xinlang_icon",
       title: "weibo"
-    }].map((t) => Object.assign(Object.assign({}, t), {
+    }].map(t => Object.assign(Object.assign({}, t), {
       src: i(656)(`./${t.src}.png`)
     })),
     fs = [{
       href: "about:blank",
       src: "xinlang_icon",
       title: Object(Z.i18n)("xin_lang_weibo")
-    }].map((t) => Object.assign(Object.assign({}, t), {
+    }].map(t => Object.assign(Object.assign({}, t), {
       src: i(656)(`./${t.src}.png`)
     }));
-  let SideUser = class extends s.a {
+  let ms = class extends s.a {
     constructor() {
       super(...arguments), this.payType = "alipay", this.donateMoney = "0", this.showDonateMoney = !1, this.qqgroupModalStatus = !1, this.repairModal = !1, this.repairBadVersionModal = !1, this.focusRepair = !1, this.repairContactModal = !1, this.closeModal = () => {
         this.showDonateMoney = !1;
@@ -32907,9 +32922,9 @@ i-mask.hide {
       }
       document.body.addEventListener("click", this.openWallPaperSource);
       const t = o.i ? "Chorme" : o.n ? "Firefox" : o.k ? "Edge" : o.r ? "Safari" : "";
-      this.$repair.addEventListener("animationcancel", (t) => {
+      this.$repair.addEventListener("animationcancel", t => {
         "focusblink" === t.animationName && (this.focusRepair = !1, l.pluginStore.blurRepair());
-      }), this.$repair.addEventListener("animationend", (t) => {
+      }), this.$repair.addEventListener("animationend", t => {
         "focusblink" === t.animationName && (this.focusRepair = !1, l.pluginStore.blurRepair());
       });
     }
@@ -32988,7 +33003,13 @@ i-mask.hide {
           ${o.k ? null : a.e` `}
 
           <infinito-card cTitle="${Object(Z.i18n)("about")}">
-            <p class="version">v${o.z}</p>
+            <p class="version">v${o.z}${/^(localhost|127\.0\.0\.1|\[::1\])$/.test(function () {
+        try {
+          return new URL(o.B).hostname;
+        } catch (e) {
+          return "";
+        }
+      }()) ? " local" : ""}</p>
             
           </infinito-card>
 
@@ -33009,25 +33030,25 @@ i-mask.hide {
       this.qqgroupModalStatus = !1;
     }
   };
-  SideUser.styles = [S.a, Ir], us([Object(a.g)({
+  ms.styles = [S.a, Ir], us([Object(a.g)({
     type: String
-  })], SideUser.prototype, "payType", void 0), us([Object(a.g)({
+  })], ms.prototype, "payType", void 0), us([Object(a.g)({
     type: String
-  })], SideUser.prototype, "donateMoney", void 0), us([Object(a.g)({
+  })], ms.prototype, "donateMoney", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "showDonateMoney", void 0), us([Object(a.g)({
+  })], ms.prototype, "showDonateMoney", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "qqgroupModalStatus", void 0), us([Object(a.g)({
+  })], ms.prototype, "qqgroupModalStatus", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "show", void 0), us([Object(a.g)({
+  })], ms.prototype, "show", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "repairModal", void 0), us([Object(a.g)({
+  })], ms.prototype, "repairModal", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "repairBadVersionModal", void 0), us([Object(a.g)({
+  })], ms.prototype, "repairBadVersionModal", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "focusRepair", void 0), us([Object(a.g)({
+  })], ms.prototype, "focusRepair", void 0), us([Object(a.g)({
     type: Boolean
-  })], SideUser.prototype, "repairContactModal", void 0), us([Object(a.h)(".social-share")], SideUser.prototype, "container", void 0), us([Object(a.h)(".repair-card")], SideUser.prototype, "$repair", void 0), SideUser = us([Object(a.c)("side-user")], SideUser);
+  })], ms.prototype, "repairContactModal", void 0), us([Object(a.h)(".social-share")], ms.prototype, "container", void 0), us([Object(a.h)(".repair-card")], ms.prototype, "$repair", void 0), ms = us([Object(a.c)("side-user")], ms);
   var bs = i(109),
     vs = function (t, e, i, o) {
       var n,
@@ -33237,7 +33258,7 @@ i-mask.hide {
       max: 30,
       miniHide: !0
     }];
-  class SettingViewModel {
+  class js {
     constructor() {
       if (this.layoutView = {
         key: "layout",
@@ -33337,8 +33358,8 @@ i-mask.hide {
       this.closed.delete(t);
     }
   }
-  vs([x.g], SettingViewModel.prototype, "layout", void 0), vs([x.g], SettingViewModel.prototype, "animationIndex", void 0), vs([x.g], SettingViewModel.prototype, "closed", void 0), vs([x.b], SettingViewModel.prototype, "chooseLayout", null), vs([x.b], SettingViewModel.prototype, "changeLayoutModal", null), vs([x.b], SettingViewModel.prototype, "chooseAnimation", null), vs([x.b], SettingViewModel.prototype, "chooseFontClolor", null), vs([x.b], SettingViewModel.prototype, "close", null), vs([x.b], SettingViewModel.prototype, "open", null);
-  const settingViewModel = new SettingViewModel();
+  vs([x.g], js.prototype, "layout", void 0), vs([x.g], js.prototype, "animationIndex", void 0), vs([x.g], js.prototype, "closed", void 0), vs([x.b], js.prototype, "chooseLayout", null), vs([x.b], js.prototype, "changeLayoutModal", null), vs([x.b], js.prototype, "chooseAnimation", null), vs([x.b], js.prototype, "chooseFontClolor", null), vs([x.b], js.prototype, "close", null), vs([x.b], js.prototype, "open", null);
+  const $s = new js();
   Object(x.c)(() => {
     if (l.settingStore.firstSync) {
       const {
@@ -33349,10 +33370,10 @@ i-mask.hide {
         } = l.settingStore.setting.layout,
         n = 5;
       Object(x.i)(() => {
-        if (settingViewModel.layout.list[n] = o, i) settingViewModel.layout.activeIndex = n;else {
+        if ($s.layout.list[n] = o, i) $s.layout.activeIndex = n;else {
           const i = [e, t],
-            o = settingViewModel.layout.list.findIndex((t) => i.join(",") === t.join(","));
-          settingViewModel.layout.activeIndex = o;
+            o = $s.layout.list.findIndex(t => i.join(",") === t.join(","));
+          $s.layout.activeIndex = o;
         }
       });
     }
@@ -33362,8 +33383,8 @@ i-mask.hide {
         easing: t
       } = l.settingStore.setting.animation;
       Object(x.i)(() => {
-        const e = settingViewModel.animationList.findIndex((e) => e.easing === t);
-        settingViewModel.animationIndex = e;
+        const e = $s.animationList.findIndex(e => e.easing === t);
+        $s.animationIndex = e;
       });
     }
   });
@@ -33697,7 +33718,7 @@ infinito-card:not([close]) + infinito-card[close] {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ISwitch = class extends a.a {
+  let Es = class extends a.a {
     constructor() {
       super(...arguments), this.checked = !1;
     }
@@ -33725,7 +33746,7 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  ISwitch.styles = a.b`
+  Es.styles = a.b`
     .switch {
       box-sizing: border-box;
       display: inline-block;
@@ -33764,7 +33785,7 @@ infinito-card:not([close]) + infinito-card[close] {
     } */
   `, Ts([Object(a.g)({
     type: Boolean
-  })], ISwitch.prototype, "checked", void 0), ISwitch = Ts([Object(a.c)("i-switch")], ISwitch);
+  })], Es.prototype, "checked", void 0), Es = Ts([Object(a.c)("i-switch")], Es);
   i(471);
   var Ps = function (t, e, i, o) {
     var n,
@@ -33773,7 +33794,7 @@ infinito-card:not([close]) + infinito-card[close] {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideFloatScale = class extends a.a {
+  let Ls = class extends a.a {
     constructor() {
       super(...arguments), this.value = "", this.label = "", this.min = "", this.max = "", this.step = "", this.floatScaleRatio = 1, this.rect = {
         top: null,
@@ -33828,7 +33849,7 @@ infinito-card:not([close]) + infinito-card[close] {
               .min=${this.min}
               .max=${this.max}
               .step=${this.step}
-              .translator=${(t) => Math.round(100 * t) + "%"}
+              .translator=${t => Math.round(100 * t) + "%"}
             ></infinito-slider>
           </div>
         </div>
@@ -33836,7 +33857,7 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  SideFloatScale.styles = a.b`
+  Ls.styles = a.b`
     .float-scale {
       opacity: 0;
       position: absolute;
@@ -33863,13 +33884,13 @@ infinito-card:not([close]) + infinito-card[close] {
       box-sizing: border-box;
       width: calc(100% + 10px);
     }
-  `, Ps([Object(a.g)()], SideFloatScale.prototype, "value", void 0), Ps([Object(a.g)()], SideFloatScale.prototype, "label", void 0), Ps([Object(a.g)()], SideFloatScale.prototype, "min", void 0), Ps([Object(a.g)()], SideFloatScale.prototype, "max", void 0), Ps([Object(a.g)()], SideFloatScale.prototype, "step", void 0), Ps([Object(a.g)({
+  `, Ps([Object(a.g)()], Ls.prototype, "value", void 0), Ps([Object(a.g)()], Ls.prototype, "label", void 0), Ps([Object(a.g)()], Ls.prototype, "min", void 0), Ps([Object(a.g)()], Ls.prototype, "max", void 0), Ps([Object(a.g)()], Ls.prototype, "step", void 0), Ps([Object(a.g)({
     type: Number
-  })], SideFloatScale.prototype, "floatScaleRatio", void 0), Ps([Object(a.g)({
+  })], Ls.prototype, "floatScaleRatio", void 0), Ps([Object(a.g)({
     type: Object
-  })], SideFloatScale.prototype, "rect", void 0), Ps([Object(a.g)({
+  })], Ls.prototype, "rect", void 0), Ps([Object(a.g)({
     type: Boolean
-  })], SideFloatScale.prototype, "floatScale", void 0), Ps([Object(a.h)(".float-scale")], SideFloatScale.prototype, "$container", void 0), Ps([Object(a.h)(".item-box")], SideFloatScale.prototype, "$itemBox", void 0), SideFloatScale = Ps([Object(a.c)("side-float-scale")], SideFloatScale);
+  })], Ls.prototype, "floatScale", void 0), Ps([Object(a.h)(".float-scale")], Ls.prototype, "$container", void 0), Ps([Object(a.h)(".item-box")], Ls.prototype, "$itemBox", void 0), Ls = Ps([Object(a.c)("side-float-scale")], Ls);
   var Rs = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -33877,7 +33898,7 @@ infinito-card:not([close]) + infinito-card[close] {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideLayoutModal = class extends a.a {
+  let Ms = class extends a.a {
     constructor() {
       super(...arguments), this.show = !1;
     }
@@ -33889,11 +33910,11 @@ infinito-card:not([close]) + infinito-card[close] {
       "row" === t ? o[0] = e.detail.value : "col" === t && (o[1] = e.detail.value), l.settingStore.changeSetting("layout", "customItem", o);
     }
     _submitLayoutModal() {
-      settingViewModel.changeLayoutModal(!1);
+      $s.changeLayoutModal(!1);
     }
     _renderDefaultCard(t) {
       var e;
-      if (t) return null === (e = t.children) || void 0 === e ? void 0 : e.map((e) => {
+      if (t) return null === (e = t.children) || void 0 === e ? void 0 : e.map(e => {
         var i;
         const {
             key: o,
@@ -33907,7 +33928,7 @@ infinito-card:not([close]) + infinito-card[close] {
             <span class="rule">${r}</span>
             <span class="rule-option">
               <i-switch
-                @change="${(t) => l.settingStore.changeSetting(s, o, t.detail.checked)}"
+                @change="${t => l.settingStore.changeSetting(s, o, t.detail.checked)}"
                 ?checked=${l.settingStore.setting[s][o]}
               ></i-switch>
             </span>
@@ -33925,12 +33946,12 @@ infinito-card:not([close]) + infinito-card[close] {
             <span class="rule">${r}</span>
             <span class="rule-option">
               <infinito-slider
-                @on-change="${(t) => l.settingStore.changeSetting(s, o, t.detail.value)}"
+                @on-change="${t => l.settingStore.changeSetting(s, o, t.detail.value)}"
                 .value=${l.settingStore.setting[s][o]}
                 .min=${t}
                 .max=${i}
                 .step=${n}
-                .translator=${c ? (t) => Math.round(100 * t) + "%" : null}
+                .translator=${c ? t => Math.round(100 * t) + "%" : null}
               ></infinito-slider>
             </span>
           </div>
@@ -33953,7 +33974,7 @@ infinito-card:not([close]) + infinito-card[close] {
               <span class="rule">${Object(Z.i18n)("col_num")}</span>
               <span class="rule-option">
                 <infinito-slider
-                  @on-change="${(t) => this._changeLayoutCustom("row", t)}"
+                  @on-change="${t => this._changeLayoutCustom("row", t)}"
                   .value=${t[0]}
                   .min=${1}
                   .max=${8}
@@ -33964,7 +33985,7 @@ infinito-card:not([close]) + infinito-card[close] {
               <span class="rule">${Object(Z.i18n)("row_num")}</span>
               <span class="rule-option">
                 <infinito-slider
-                  @on-change="${(t) => this._changeLayoutCustom("col", t)}"
+                  @on-change="${t => this._changeLayoutCustom("col", t)}"
                   .value=${t[1]}
                   .min=${1}
                   .max=${8}
@@ -33978,7 +33999,7 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  SideLayoutModal.styles = [S.a, a.b`
+  Ms.styles = [S.a, a.b`
       .layout-title {
         margin-top: 20px;
         margin-bottom: 20px;
@@ -34048,9 +34069,9 @@ infinito-card:not([close]) + infinito-card[close] {
       }
     `], Rs([Object(a.g)({
     type: Boolean
-  })], SideLayoutModal.prototype, "show", void 0), Rs([Object(a.g)({
+  })], Ms.prototype, "show", void 0), Rs([Object(a.g)({
     type: Object
-  })], SideLayoutModal.prototype, "card", void 0), SideLayoutModal = Rs([Object(a.c)("side-layout-modal")], SideLayoutModal);
+  })], Ms.prototype, "card", void 0), Ms = Rs([Object(a.c)("side-layout-modal")], Ms);
   var Ds = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -34058,7 +34079,7 @@ infinito-card:not([close]) + infinito-card[close] {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideSetting = class extends s.a {
+  let Ns = class extends s.a {
     constructor() {
       super(...arguments), this.floatScaleShow = !1, this.hidden = !1, this.floatScaleRatio = 1, this.floatScaleRect = {
         left: null,
@@ -34105,7 +34126,7 @@ infinito-card:not([close]) + infinito-card[close] {
       this.hidden && l.settingStore.sendSettingValue(), super.updated(t);
     }
     closeModal() {
-      settingViewModel.changeLayoutModal(!1);
+      $s.changeLayoutModal(!1);
     }
     _renderDefaultCard(t) {
       var e;
@@ -34129,7 +34150,7 @@ infinito-card:not([close]) + infinito-card[close] {
             <span class="rule">${c}</span>
             <span class="rule-option">
               <i-switch
-                @change="${(e) => {
+                @change="${e => {
           "isShowHomepageBtn" === r ? l.settingStore.changeSetting(t.key, r, !e.detail.checked) : l.settingStore.changeSetting(t.key, r, e.detail.checked);
         }}"
                 ?checked=${"isShowHomepageBtn" === r ? !l.settingStore.setting[t.key][r] : l.settingStore.setting[t.key][r]}
@@ -34149,18 +34170,18 @@ infinito-card:not([close]) + infinito-card[close] {
               <span class="rule">${c}</span>
               <span class="rule-option">
                 <infinito-slider
-                  @on-start="${(t) => {
+                  @on-start="${t => {
             this.floatScaleShow = !0, this.floatScaleRatio = l.settingStore.setting.view.scaleSide, this.floatScaleRect = t.target.parentElement.parentElement.getBoundingClientRect();
           }}"
-                  @on-end="${(t) => {
+                  @on-end="${t => {
             this.floatScaleShow = !1, this.floatScaleRatio = l.settingStore.setting.view.scaleSide, this.floatScaleRect = t.target.parentElement.parentElement.getBoundingClientRect();
           }}"
-                  @on-change="${(e) => l.settingStore.changeSetting(t.key, r, e.detail.value)}"
+                  @on-change="${e => l.settingStore.changeSetting(t.key, r, e.detail.value)}"
                   .value=${l.settingStore.setting[t.key][r]}
                   .min=${i}
                   .max=${o}
                   .step=${n}
-                  .translator=${s ? (t) => Math.round(100 * t) + "%" : null}
+                  .translator=${s ? t => Math.round(100 * t) + "%" : null}
                 ></infinito-slider>
               </span>
               <infinito-portal-entrance destination="side-float-scale">
@@ -34181,12 +34202,12 @@ infinito-card:not([close]) + infinito-card[close] {
             <span class="rule">${c}</span>
             <span class="rule-option">
               <infinito-slider
-                @on-change="${(e) => l.settingStore.changeSetting(t.key, r, e.detail.value)}"
+                @on-change="${e => l.settingStore.changeSetting(t.key, r, e.detail.value)}"
                 .value=${l.settingStore.setting[t.key][r]}
                 .min=${i}
                 .max=${o}
                 .step=${n}
-                .translator=${s ? (t) => Math.round(100 * t) + "%" : null}
+                .translator=${s ? t => Math.round(100 * t) + "%" : null}
               ></infinito-slider>
             </span>
           </div>
@@ -34196,10 +34217,10 @@ infinito-card:not([close]) + infinito-card[close] {
       });
     }
     _choosLayout(t) {
-      document.querySelector("newtab-main").toPage(0), settingViewModel.chooseLayout(t);
+      document.querySelector("newtab-main").toPage(0), $s.chooseLayout(t);
     }
     _openLayoutModal() {
-      settingViewModel.changeLayoutModal(!0);
+      $s.changeLayoutModal(!0);
     }
     _renderCustomLayoutCard(t, e) {
       const i = [];
@@ -34209,7 +34230,7 @@ infinito-card:not([close]) + infinito-card[close] {
           o = !o, i.push(o);
         });
       }
-      return i.map((t) => a.e`<div
+      return i.map(t => a.e`<div
           class="${Object(Y.a)({
         "item-card-holder": !0,
         hard: t
@@ -34220,7 +34241,7 @@ infinito-card:not([close]) + infinito-card[close] {
       const {
         list: t,
         activeIndex: e
-      } = settingViewModel.layout;
+      } = $s.layout;
       return a.e` <div class="layout-custom">
       ${t.map((i, o) => {
         const n = i[0],
@@ -34247,13 +34268,13 @@ infinito-card:not([close]) + infinito-card[close] {
     </div>`;
     }
     _choosAnimation(t) {
-      settingViewModel.chooseAnimation(t);
+      $s.chooseAnimation(t);
     }
     _renderAnimation() {
       const {
         animationIndex: t,
         animationList: e
-      } = settingViewModel;
+      } = $s;
       return a.e` <div class="animation-card">
       ${e.map((e, i) => a.e`
           <div @click="${() => this._choosAnimation(i)}" class="animation-item">
@@ -34269,12 +34290,12 @@ infinito-card:not([close]) + infinito-card[close] {
       const {
         value: e
       } = t.detail;
-      settingViewModel.chooseFontClolor(e);
+      $s.chooseFontClolor(e);
     }
     _renderFontColor() {
       const {
           fontColors: t
-        } = settingViewModel,
+        } = $s,
         {
           color: e
         } = l.settingStore.setting.font,
@@ -34296,7 +34317,7 @@ infinito-card:not([close]) + infinito-card[close] {
     async _switchLanguage(t) {
       try {
         const e = t.target.value,
-          i = await fetch(`${o.B}/_locales/${e.replace("-", "_")}/messages.json?v=1727661706484`).then((t) => t.json());
+          i = await fetch(`${o.B}/_locales/${e.replace("-", "_")}/messages.json?v=1727661706484`).then(t => t.json());
         Object.keys(i).length > 50 && (await Object(Z.setLangToLocal)(i), localStorage.setItem("langCode", e), localStorage.setItem("setLangCode", "1"), Fi.slave.sendMessage("tabs-reload"), location.reload());
       } catch (t) {
         Ti.default.error(Object(Z.i18n)("network_error"));
@@ -34351,7 +34372,7 @@ infinito-card:not([close]) + infinito-card[close] {
                   "
             >
               <infinito-slider
-                @on-change="${(t) => this.changeMask(t, !0)}"
+                @on-change="${t => this.changeMask(t, !0)}"
                 .value="${l.wallpaperStore.opacity}"
                 .min=${0}
                 .max=${100}
@@ -34371,7 +34392,7 @@ infinito-card:not([close]) + infinito-card[close] {
                   "
                   >
                     <infinito-slider
-                      @on-change="${(t) => this.changeMask(t)}"
+                      @on-change="${t => this.changeMask(t)}"
                       .value="${l.wallpaperStore.blur}"
                       .min=${0}
                       .max=${100}
@@ -34396,7 +34417,7 @@ infinito-card:not([close]) + infinito-card[close] {
           <div class="language-item language-select-wrap">
             <span class="label">${Object(Z.i18n)("language_select")}</span>
             <select class="language-select" @change=${this._switchLanguage}>
-              ${Object.keys(t).map((i) => a.e` <option value=${i} ?selected=${e === i}>${t[i]}</option> `)}
+              ${Object.keys(t).map(i => a.e` <option value=${i} ?selected=${e === i}>${t[i]}</option> `)}
             </select>
           </div>
         </div>
@@ -34459,7 +34480,7 @@ infinito-card:not([close]) + infinito-card[close] {
       padding-right:0;
       "
         >
-          ${settingViewModel.viewData.map((e) => t && e.miniHide ? null : a.e`
+          ${$s.viewData.map(e => t && e.miniHide ? null : a.e`
               <infinito-card cTitle="${e.title}">
                 ${e.tip && a.e` <span class="tips">${Object(Z.i18n)("only_used_infinity")}</span>`} ${this._renderCard(e)}
               </infinito-card>
@@ -34479,10 +34500,10 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  SideSetting.styles = [S.a, Cs], Ds([Object(a.f)()], SideSetting.prototype, "floatScaleShow", void 0), Ds([Object(a.g)({
+  Ns.styles = [S.a, Cs], Ds([Object(a.f)()], Ns.prototype, "floatScaleShow", void 0), Ds([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], SideSetting.prototype, "hidden", void 0), Ds([Object(a.f)()], SideSetting.prototype, "floatScaleRatio", void 0), Ds([Object(a.f)()], SideSetting.prototype, "floatScaleRect", void 0), SideSetting = Ds([Object(a.c)("side-setting")], SideSetting);
+  })], Ns.prototype, "hidden", void 0), Ds([Object(a.f)()], Ns.prototype, "floatScaleRatio", void 0), Ds([Object(a.f)()], Ns.prototype, "floatScaleRect", void 0), Ns = Ds([Object(a.c)("side-setting")], Ns);
   var Us = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -34490,7 +34511,7 @@ infinito-card:not([close]) + infinito-card[close] {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideProfile = class extends s.a {
+  let Bs = class extends s.a {
     constructor() {
       super(...arguments), this.tabsActive = 0, this.tabs = [{
         text: Object(Z.i18n)("add"),
@@ -34513,7 +34534,7 @@ infinito-card:not([close]) + infinito-card[close] {
     }
     updated(t) {
       var e;
-      t.has("tabsActive") && (0 === this.tabsActive ? (this._setIconsActiveStyle(), null === (e = this.$sideIcons) || void 0 === e || e.clearSearch(), this.$sideIcons.focusSearch(), this.$sideIcons.setActiveType(0)) : 2 === this.tabsActive && this.$sideSetting.closeModal(), addIconActiveState.setAddIconActiveStatus(0 === this.tabsActive));
+      t.has("tabsActive") && (0 === this.tabsActive ? (this._setIconsActiveStyle(), null === (e = this.$sideIcons) || void 0 === e || e.clearSearch(), this.$sideIcons.focusSearch(), this.$sideIcons.setActiveType(0)) : 2 === this.tabsActive && this.$sideSetting.closeModal(), D.setAddIconActiveStatus(0 === this.tabsActive));
     }
     _setIconsActiveStyle() {
       setTimeout(() => {
@@ -34522,7 +34543,7 @@ infinito-card:not([close]) + infinito-card[close] {
     }
     beforeShow() {
       var t;
-      if (l.pluginStore.pluginViews.includes("infinity://settings") && (this.tabsActive = 2), l.pluginStore.pluginViews.includes("profile") && l.pluginStore.focusRepair && (this.tabsActive = 1), 0 === this.tabsActive && (this._setIconsActiveStyle(), null === (t = this.$sideIcons) || void 0 === t || t.clearSearch(), o.r)) return new r.a((t) => {
+      if (l.pluginStore.pluginViews.includes("infinity://settings") && (this.tabsActive = 2), l.pluginStore.pluginViews.includes("profile") && l.pluginStore.focusRepair && (this.tabsActive = 1), 0 === this.tabsActive && (this._setIconsActiveStyle(), null === (t = this.$sideIcons) || void 0 === t || t.clearSearch(), o.r)) return new r.a(t => {
         requestAnimationFrame(t);
       });
     }
@@ -34558,13 +34579,13 @@ infinito-card:not([close]) + infinito-card[close] {
       </i-side2-header>
       <icons-custom
         @on-close="${() => {
-        customIconCardState.hideCustomIconCard();
+        Or.hideCustomIconCard();
       }}"
-        .show="${customIconCardState.customIconCardShow}"
+        .show="${Or.customIconCardShow}"
       ></icons-custom>
       <side-layout-modal
-        .card="${settingViewModel.layoutView}"
-        ?show="${settingViewModel.layout.modal}"
+        .card="${$s.layoutView}"
+        ?show="${$s.layout.modal}"
       ></side-layout-modal>
       <div class="side-content">
         <side-icons .hidden="${0 !== this.tabsActive}"></side-icons>
@@ -34574,7 +34595,7 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  SideProfile.styles = a.b`
+  Bs.styles = a.b`
     :host {
       display: block;
       height: 100%;
@@ -34625,7 +34646,7 @@ infinito-card:not([close]) + infinito-card[close] {
     }
   `, Us([Object(a.g)({
     type: Number
-  })], SideProfile.prototype, "tabsActive", void 0), Us([Object(a.h)("side-setting")], SideProfile.prototype, "$sideSetting", void 0), Us([Object(a.h)("side-icons")], SideProfile.prototype, "$sideIcons", void 0), Us([Object(a.h)("side-user")], SideProfile.prototype, "$sideUser", void 0), SideProfile = Us([Object(a.c)("side-profile")], SideProfile);
+  })], Bs.prototype, "tabsActive", void 0), Us([Object(a.h)("side-setting")], Bs.prototype, "$sideSetting", void 0), Us([Object(a.h)("side-icons")], Bs.prototype, "$sideIcons", void 0), Us([Object(a.h)("side-user")], Bs.prototype, "$sideUser", void 0), Bs = Us([Object(a.c)("side-profile")], Bs);
   var zs = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -34633,7 +34654,7 @@ infinito-card:not([close]) + infinito-card[close] {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SideEditicon = class extends s.a {
+  let Fs = class extends s.a {
     constructor() {
       super(...arguments), this.initIEditicon = () => {};
     }
@@ -34686,7 +34707,7 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  SideEditicon.styles = [S.a, a.b`
+  Fs.styles = [S.a, a.b`
       :host {
         display: block;
         height: 100%;
@@ -34703,7 +34724,7 @@ infinito-card:not([close]) + infinito-card[close] {
         box-sizing: content-box;
         padding-left: 30px;
       }
-    `], zs([Object(a.h)("i-editicon")], SideEditicon.prototype, "$editicon", void 0), zs([Object(a.h)(".global-scrollbar")], SideEditicon.prototype, "$scrollBar", void 0), SideEditicon = zs([Object(a.c)("side-editicon")], SideEditicon);
+    `], zs([Object(a.h)("i-editicon")], Fs.prototype, "$editicon", void 0), zs([Object(a.h)(".global-scrollbar")], Fs.prototype, "$scrollBar", void 0), Fs = zs([Object(a.c)("side-editicon")], Fs);
   var Hs = a.b`.ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -34876,7 +34897,7 @@ infinito-card:not([close]) + infinito-card[close] {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IViewerRoot = class extends a.a {
+  let Vs = class extends a.a {
     constructor() {
       super(...arguments), this.src = "", this.showStatus = !1, this.originRect = null;
     }
@@ -34914,7 +34935,7 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  IViewerRoot.styles = [qs], Gs([Object(a.f)()], IViewerRoot.prototype, "src", void 0), Gs([Object(a.f)()], IViewerRoot.prototype, "showStatus", void 0), Gs([Object(a.h)(".img")], IViewerRoot.prototype, "$img", void 0), IViewerRoot = Gs([Object(a.c)("i-viewer-root")], IViewerRoot);
+  Vs.styles = [qs], Gs([Object(a.f)()], Vs.prototype, "src", void 0), Gs([Object(a.f)()], Vs.prototype, "showStatus", void 0), Gs([Object(a.h)(".img")], Vs.prototype, "$img", void 0), Vs = Gs([Object(a.c)("i-viewer-root")], Vs);
   var Qs,
     Ys = function (t, e, i, o) {
       var n,
@@ -34923,7 +34944,7 @@ infinito-card:not([close]) + infinito-card[close] {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IViewer = Qs = class extends a.a {
+  let Xs = Qs = class extends a.a {
     constructor() {
       super(...arguments), this.src = "";
     }
@@ -34934,9 +34955,9 @@ infinito-card:not([close]) + infinito-card[close] {
       return a.e` <img class="img" @click="${this.viewImage}" src="${this.src}" alt="" /> `;
     }
   };
-  IViewer.styles = [Ws], IViewer.$wrapper = document.querySelector("i-viewer-root"), Ys([Object(a.g)({
+  Xs.styles = [Ws], Xs.$wrapper = document.querySelector("i-viewer-root"), Ys([Object(a.g)({
     type: String
-  })], IViewer.prototype, "src", void 0), IViewer = Qs = Ys([Object(a.c)("i-viewer")], IViewer);
+  })], Xs.prototype, "src", void 0), Xs = Qs = Ys([Object(a.c)("i-viewer")], Xs);
   var Zs = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -34945,7 +34966,7 @@ infinito-card:not([close]) + infinito-card[close] {
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
   const Ks = "edge" === o.C.runtimePlatform;
-  let SideTutorial = class extends s.a {
+  let Js = class extends s.a {
     constructor() {
       super(...arguments), this.tabsActive = 0, this.firstShow = !1;
     }
@@ -34995,9 +35016,9 @@ infinito-card:not([close]) + infinito-card[close] {
     `;
     }
   };
-  SideTutorial.styles = [S.a, Hs], Zs([Object(a.g)({
+  Js.styles = [S.a, Hs], Zs([Object(a.g)({
     type: Number
-  })], SideTutorial.prototype, "tabsActive", void 0), SideTutorial = Zs([Object(a.c)("side-tutorial")], SideTutorial);
+  })], Js.prototype, "tabsActive", void 0), Js = Zs([Object(a.c)("side-tutorial")], Js);
   var tl = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -35022,10 +35043,10 @@ infinito-card:not([close]) + infinito-card[close] {
     name: "facebook",
     src: "icon_facebook",
     abandon: !0
-  }].map((t) => Object.assign(Object.assign({}, t), {
+  }].map(t => Object.assign(Object.assign({}, t), {
     src: i(645)(`./${t.src}.png`)
   }));
-  let UserRelogin = class extends s.a {
+  let il = class extends s.a {
     constructor() {
       super(...arguments), this.store = l.userStore, this.emailError = "", this.passwordError = "", this.loading = !1, this.handleCancel = () => {
         this.store.toggleReLogin();
@@ -35134,13 +35155,13 @@ infinito-card:not([close]) + infinito-card[close] {
       };
     }
   };
-  UserRelogin.styles = ya, tl([Object(a.h)('infinito-input[name="email"]')], UserRelogin.prototype, "emailInput", void 0), tl([Object(a.h)(".abandon-tips")], UserRelogin.prototype, "abandonTips", void 0), tl([Object(a.h)('infinito-input[name="password"]')], UserRelogin.prototype, "passwordInput", void 0), tl([Object(a.g)({
+  il.styles = ya, tl([Object(a.h)('infinito-input[name="email"]')], il.prototype, "emailInput", void 0), tl([Object(a.h)(".abandon-tips")], il.prototype, "abandonTips", void 0), tl([Object(a.h)('infinito-input[name="password"]')], il.prototype, "passwordInput", void 0), tl([Object(a.g)({
     type: String
-  })], UserRelogin.prototype, "emailError", void 0), tl([Object(a.g)({
+  })], il.prototype, "emailError", void 0), tl([Object(a.g)({
     type: String
-  })], UserRelogin.prototype, "passwordError", void 0), tl([Object(a.g)({
+  })], il.prototype, "passwordError", void 0), tl([Object(a.g)({
     type: Boolean
-  })], UserRelogin.prototype, "loading", void 0), UserRelogin = tl([Object(a.c)("user-relogin")], UserRelogin);
+  })], il.prototype, "loading", void 0), il = tl([Object(a.c)("user-relogin")], il);
   var ol = a.b`ul {
   margin: 0;
   padding: 0;
@@ -35277,7 +35298,7 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ModalUserdata = class extends s.a {
+  let rl = class extends s.a {
     agree() {
       l.privacyStore.agreeUserData();
     }
@@ -35327,7 +35348,7 @@ p {
     </infinito-modal> `;
     }
   };
-  ModalUserdata.styles = [S.a, ol], ModalUserdata = nl([Object(a.c)("modal-userdata")], ModalUserdata);
+  rl.styles = [S.a, ol], rl = nl([Object(a.c)("modal-userdata")], rl);
   var al = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -35335,7 +35356,7 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalCollectdata = class extends s.a {
+  let sl = class extends s.a {
     constructor() {
       super(...arguments), this.checked = !1;
     }
@@ -35386,7 +35407,7 @@ p {
     </infinito-modal>`;
     }
   };
-  ModalCollectdata.styles = [S.a, ol], al([Object(a.f)()], ModalCollectdata.prototype, "checked", void 0), ModalCollectdata = al([Object(a.c)("modal-collectdata")], ModalCollectdata);
+  sl.styles = [S.a, ol], al([Object(a.f)()], sl.prototype, "checked", void 0), sl = al([Object(a.c)("modal-collectdata")], sl);
   var ll = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -35394,7 +35415,7 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalUninstall = class extends s.a {
+  let cl = class extends s.a {
     agree() {
       chrome.management.uninstallSelf();
     }
@@ -35418,7 +35439,7 @@ p {
     </infinito-modal> `;
     }
   };
-  ModalUninstall.styles = ol, ModalUninstall = ll([Object(a.c)("modal-uninstall")], ModalUninstall);
+  cl.styles = ol, cl = ll([Object(a.c)("modal-uninstall")], cl);
   var pl = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -35426,7 +35447,7 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalPrivacy = class extends s.a {
+  let dl = class extends s.a {
     firstUpdated() {}
     render() {
       if (!o.n) return;
@@ -35437,7 +35458,7 @@ p {
       return 0 === t ? a.e`<modal-userdata></modal-userdata>` : 1 === t && 0 === e ? a.e`<modal-collectdata></modal-collectdata>` : -1 === t ? a.e`<modal-uninstall></modal-uninstall>` : void 0;
     }
   };
-  ModalPrivacy.styles = ol, ModalPrivacy = pl([Object(a.c)("modal-privacy")], ModalPrivacy);
+  dl.styles = ol, dl = pl([Object(a.c)("modal-privacy")], dl);
   var hl = a.b`.modal-wallpaper {
   width: 700px;
   height: 520px;
@@ -35513,16 +35534,16 @@ p {
   const vl = i(776)({
     features: ["js", "wasm"]
   });
-  class WallpaperLibraryState {
+  class yl {
     constructor() {
-      this.cloudItems = [], this.setCloudItems = (t) => this.cloudItems = t, this.appendCloudItems = (t) => this.cloudItems.push(...t), this.recentItems = [], this.localItems = [], this.setLocalItems = (t) => this.localItems = t, this.appendLocalItem = (t) => {
+      this.cloudItems = [], this.setCloudItems = t => this.cloudItems = t, this.appendCloudItems = t => this.cloudItems.push(...t), this.recentItems = [], this.localItems = [], this.setLocalItems = t => this.localItems = t, this.appendLocalItem = t => {
         if (-1 === this.localItems.findIndex(({
           id: e
         }) => e === t.id)) {
           const e = Object(x.j)(this.localItems);
           this.setLocalItems([t].concat(e));
         }
-      }, this.collectItems = [], this.inLoading = !1, this.setInLoading = (t) => this.inLoading = t, this.empty = !1, this.setEmpty = (t) => this.empty = t, this.inLoadingNext = !1, this.setInLoadingNext = (t) => this.inLoadingNext = t, this.error = !1, this.setError = (t) => this.error = t, this.commonColorItems = [], this.filterCondition = {}, this._pageCount = 0, this.mapToIcon = {}, this.removeFilterTag = () => this.filterCondition.tag && (this.filterCondition.tag = null), this.removeFilterColor = () => this.filterCondition.color && (this.filterCondition.color = null), this.localPObjectStore = ps.a.createInstance({
+      }, this.collectItems = [], this.inLoading = !1, this.setInLoading = t => this.inLoading = t, this.empty = !1, this.setEmpty = t => this.empty = t, this.inLoadingNext = !1, this.setInLoadingNext = t => this.inLoadingNext = t, this.error = !1, this.setError = t => this.error = t, this.commonColorItems = [], this.filterCondition = {}, this._pageCount = 0, this.mapToIcon = {}, this.removeFilterTag = () => this.filterCondition.tag && (this.filterCondition.tag = null), this.removeFilterColor = () => this.filterCondition.color && (this.filterCondition.color = null), this.localPObjectStore = ps.a.createInstance({
         name: "idb-wallpaper",
         storeName: "store-local-wallpaper"
       }), this._loadLocalWallpapers();
@@ -35590,13 +35611,13 @@ p {
         id: window.__INFINITY__.wpColorId + "_8",
         type: "color",
         content: "#8D68E0"
-      }], window.__INFINITY__.wallpaper_sources.forEach((t) => {
+      }], window.__INFINITY__.wallpaper_sources.forEach(t => {
         this.mapToIcon[t.value] = t.icon;
       });
     }
     async _loadLocalWallpapers() {
       const t = [];
-      await this.localPObjectStore.iterate((e) => {
+      await this.localPObjectStore.iterate(e => {
         const i = window.URL.createObjectURL(e.file);
         if (e.rawUrl = e.url = i, e.smallFile) {
           const t = window.URL.createObjectURL(e.smallFile);
@@ -35688,7 +35709,7 @@ p {
         const t = [],
           o = [],
           a = [];
-        if (e.forEach((e) => {
+        if (e.forEach(e => {
           l.wallpaperStore.isLibraryItem(e) ? o.push(e) : l.wallpaperStore.isColorItem(e) ? a.push(e) : t.push(e);
         }), t.length > 0) {
           const e = await Object(Ci.getWallpapersById)(t.join(","));
@@ -35700,7 +35721,7 @@ p {
           if (t.error) throw t.error;
           r.push(...Object(fl.d)(t.items));
         }
-        a.length > 0 && a.forEach((t) => {
+        a.length > 0 && a.forEach(t => {
           let e = n.find(({
             id: e
           }) => e === t);
@@ -35728,7 +35749,7 @@ p {
         const n = [],
           r = [],
           a = [];
-        if (t.forEach((t) => {
+        if (t.forEach(t => {
           l.wallpaperStore.isLibraryItem(t) ? r.push(t) : l.wallpaperStore.isColorItem(t) ? a.push(t) : n.push(t);
         }), n.length > 0) {
           const t = await Object(Ci.getWallpapersById)(n.join(","));
@@ -35740,7 +35761,7 @@ p {
           if (t.error) throw t.error;
           o.push(...Object(fl.d)(t.items));
         }
-        a.length > 0 && a.forEach((t) => {
+        a.length > 0 && a.forEach(t => {
           let n = i.find(({
             id: e
           }) => e === t);
@@ -35755,7 +35776,7 @@ p {
       const e = await Object(at.b)(t),
         i = document.createElement("canvas");
       i.width = Ci.imgConfig.smallWidth * window.devicePixelRatio, i.height = Ci.imgConfig.smallWidth / e.naturalWidth * e.naturalHeight * window.devicePixelRatio;
-      return await vl.resize(e, i).then((t) => vl.toBlob(t));
+      return await vl.resize(e, i).then(t => vl.toBlob(t));
     }
     async addFileToLocal(t) {
       const e = {
@@ -35771,8 +35792,8 @@ p {
       return e.rawUrl = e.url = i, e.content = n, e;
     }
   }
-  bl([x.g], WallpaperLibraryState.prototype, "cloudItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "setCloudItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "appendCloudItems", void 0), bl([x.g], WallpaperLibraryState.prototype, "recentItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "setRecentItems", null), bl([x.g], WallpaperLibraryState.prototype, "localItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "setLocalItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "removeLocalItem", null), bl([x.g], WallpaperLibraryState.prototype, "collectItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "setCollectItems", null), bl([x.b], WallpaperLibraryState.prototype, "removeCollectItem", null), bl([x.g], WallpaperLibraryState.prototype, "itemExtraOptsState", void 0), bl([x.b], WallpaperLibraryState.prototype, "showItemExtraOpts", null), bl([x.b], WallpaperLibraryState.prototype, "hideItemExtraOpts", null), bl([x.g], WallpaperLibraryState.prototype, "inLoading", void 0), bl([x.b], WallpaperLibraryState.prototype, "setInLoading", void 0), bl([x.g], WallpaperLibraryState.prototype, "empty", void 0), bl([x.b], WallpaperLibraryState.prototype, "setEmpty", void 0), bl([x.g], WallpaperLibraryState.prototype, "inLoadingNext", void 0), bl([x.b], WallpaperLibraryState.prototype, "setInLoadingNext", void 0), bl([x.g], WallpaperLibraryState.prototype, "error", void 0), bl([x.b], WallpaperLibraryState.prototype, "setError", void 0), bl([x.b], WallpaperLibraryState.prototype, "likeWp", null), bl([x.g], WallpaperLibraryState.prototype, "commonColorItems", void 0), bl([x.b], WallpaperLibraryState.prototype, "initDataIfNeeded", null), bl([x.g], WallpaperLibraryState.prototype, "filterCondition", void 0), bl([x.b], WallpaperLibraryState.prototype, "setFilterTag", null), bl([x.b], WallpaperLibraryState.prototype, "setFilterColor", null), bl([x.b], WallpaperLibraryState.prototype, "setFilterOrder", null), bl([x.b], WallpaperLibraryState.prototype, "removeFilterTag", void 0), bl([x.b], WallpaperLibraryState.prototype, "removeFilterColor", void 0), bl([x.b], WallpaperLibraryState.prototype, "clearState", null);
-  var wallpaperLibraryState = new WallpaperLibraryState(),
+  bl([x.g], yl.prototype, "cloudItems", void 0), bl([x.b], yl.prototype, "setCloudItems", void 0), bl([x.b], yl.prototype, "appendCloudItems", void 0), bl([x.g], yl.prototype, "recentItems", void 0), bl([x.b], yl.prototype, "setRecentItems", null), bl([x.g], yl.prototype, "localItems", void 0), bl([x.b], yl.prototype, "setLocalItems", void 0), bl([x.b], yl.prototype, "removeLocalItem", null), bl([x.g], yl.prototype, "collectItems", void 0), bl([x.b], yl.prototype, "setCollectItems", null), bl([x.b], yl.prototype, "removeCollectItem", null), bl([x.g], yl.prototype, "itemExtraOptsState", void 0), bl([x.b], yl.prototype, "showItemExtraOpts", null), bl([x.b], yl.prototype, "hideItemExtraOpts", null), bl([x.g], yl.prototype, "inLoading", void 0), bl([x.b], yl.prototype, "setInLoading", void 0), bl([x.g], yl.prototype, "empty", void 0), bl([x.b], yl.prototype, "setEmpty", void 0), bl([x.g], yl.prototype, "inLoadingNext", void 0), bl([x.b], yl.prototype, "setInLoadingNext", void 0), bl([x.g], yl.prototype, "error", void 0), bl([x.b], yl.prototype, "setError", void 0), bl([x.b], yl.prototype, "likeWp", null), bl([x.g], yl.prototype, "commonColorItems", void 0), bl([x.b], yl.prototype, "initDataIfNeeded", null), bl([x.g], yl.prototype, "filterCondition", void 0), bl([x.b], yl.prototype, "setFilterTag", null), bl([x.b], yl.prototype, "setFilterColor", null), bl([x.b], yl.prototype, "setFilterOrder", null), bl([x.b], yl.prototype, "removeFilterTag", void 0), bl([x.b], yl.prototype, "removeFilterColor", void 0), bl([x.b], yl.prototype, "clearState", null);
+  var wl = new yl(),
     xl = function (t, e, i, o) {
       var n,
         r = arguments.length,
@@ -35780,7 +35801,7 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let SolidColorItems = class extends s.a {
+  let _l = class extends s.a {
     constructor() {
       super(...arguments), this._collectWallpaper = async ({
         detail: t
@@ -35811,11 +35832,11 @@ p {
       } catch (t) {
         console.warn(t);
       } finally {
-        wallpaperLibraryState.hideItemExtraOpts();
+        wl.hideItemExtraOpts();
       }
     }
     _showItemExtraOpts(t, e) {
-      t.stopPropagation(), wallpaperLibraryState.showItemExtraOpts(e);
+      t.stopPropagation(), wl.showItemExtraOpts(e);
     }
     _applyColorP({
       target: t
@@ -35840,8 +35861,8 @@ p {
               <span class="color-button-text">${i18n("wallpaper_custom_color")}</span>
             </div>
 
-            ${ul.a.customColorItems.map((t) => a.e`
-                <div class="custom-color-item-wrap" @mouseleave=${() => wallpaperLibraryState.hideItemExtraOpts()}>
+            ${ul.a.customColorItems.map(t => a.e`
+                <div class="custom-color-item-wrap" @mouseleave=${() => wl.hideItemExtraOpts()}>
                   <wp-item-raw
                     class="custom-color-item"
                     .type=${t.type}
@@ -35850,15 +35871,15 @@ p {
                   >
                   </wp-item-raw>
                   <div
-                    class="popup-options-bar${wallpaperLibraryState.itemExtraOptsState === t.id ? " active" : ""}"
-                    @click=${(e) => this._showItemExtraOpts(e, t.id)}
+                    class="popup-options-bar${wl.itemExtraOptsState === t.id ? " active" : ""}"
+                    @click=${e => this._showItemExtraOpts(e, t.id)}
                     style=${ul.a.id === t.id ? "display: none;" : ""}
                   >
                     <div class="popup-options-icon-wrap">
                       <i-usesvg class="popup-options-icon" color="#fff" iconfont type="icon-xingzhuangjiehe"></i-usesvg>
                     </div>
                     <ul class="popup-options">
-                      <li class="popup-option-item" @click=${(e) => this._removeCustomColor(e, t.id)}>
+                      <li class="popup-option-item" @click=${e => this._removeCustomColor(e, t.id)}>
                         ${i18n("wallpaper_delete_color")}
                       </li>
                     </ul>
@@ -35872,7 +35893,7 @@ p {
         <div class="common-color-items">
           <strong class="color-items-title">${i18n("wallpaper_common_color")}</strong>
           <div class="color-items-wrap" @click=${this._applyColorP}>
-            ${wallpaperLibraryState.commonColorItems.map((t) => a.e`
+            ${wl.commonColorItems.map(t => a.e`
                   <wp-item-raw
                     class="common-color-item"
                     .type=${t.type}
@@ -35886,7 +35907,7 @@ p {
     `;
     }
   };
-  SolidColorItems.styles = a.b`
+  _l.styles = a.b`
     .solid-color-items {
       width: 100%;
     }
@@ -36028,9 +36049,9 @@ p {
     }
   `, xl([Object(a.g)({
     type: Boolean
-  })], SolidColorItems.prototype, "show", void 0), xl([Object(a.g)({
+  })], _l.prototype, "show", void 0), xl([Object(a.g)({
     type: Object
-  })], SolidColorItems.prototype, "openCustomColorPopup", void 0), SolidColorItems = xl([Object(a.c)("solid-color-items")], SolidColorItems);
+  })], _l.prototype, "openCustomColorPopup", void 0), _l = xl([Object(a.c)("solid-color-items")], _l);
   var kl = a.b`.cloud-wallpaper {
   width: 100%;
   height: 100%;
@@ -36514,7 +36535,7 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ColorEditorPopup = class extends a.a {
+  let Sl = class extends a.a {
     constructor() {
       super(...arguments), this.open = !1, this._color = "rgba(255, 204, 0, 1)";
     }
@@ -36553,7 +36574,7 @@ p {
     }
   };
   var Al;
-  ColorEditorPopup.styles = a.b`
+  Sl.styles = a.b`
     .custom-color-editor {
       width: 386px;
     }
@@ -36594,9 +36615,9 @@ p {
     }
   `, Ol([Object(a.g)({
     type: Boolean
-  })], ColorEditorPopup.prototype, "open", void 0), Ol([Object(a.g)({
+  })], Sl.prototype, "open", void 0), Ol([Object(a.g)({
     type: Object
-  })], ColorEditorPopup.prototype, "close", void 0), ColorEditorPopup = Ol([Object(a.c)("color-editor-popup")], ColorEditorPopup), function (t) {
+  })], Sl.prototype, "close", void 0), Sl = Ol([Object(a.c)("color-editor-popup")], Sl), function (t) {
     t.collect = "collect", t.discover = "discover", t.nature = "nature", t.ocean = "ocean", t.architecture = "architecture", t.animals = "animals", t.travel = "travel", t["food-drink"] = "food-drink", t.anime = "anime", t.athletics = "athletics", t.technology = "technology", t["street-photography"] = "street-photography";
   }(Al || (Al = {}));
   var Il = function (t, e, i, o) {
@@ -36606,7 +36627,7 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let CloudWallpaper = class extends s.a {
+  let jl = class extends s.a {
     constructor() {
       super(...arguments), this._colorList = window.__INFINITY__.color_list, this._tagList = [{
         name: i18n("nature"),
@@ -36673,7 +36694,7 @@ p {
             } catch (t) {
               t.__CANCEL__ || Ti.default.error(i18n("network_error"));
             }
-          } else l.wallpaperStore.setLocalWallpaper(wallpaperLibraryState.localItems[e]);
+          } else l.wallpaperStore.setLocalWallpaper(wl.localItems[e]);
         } else l.wallpaperStore.setColor(o);
       }, this._once = !1, this.whenOpen = async () => {
         try {
@@ -36693,18 +36714,18 @@ p {
         const {
           color: e
         } = t.dataset;
-        e && (wallpaperLibraryState.isFilterColor(e) || (wallpaperLibraryState.setFilterColor(e), this._onCloudFilter()));
+        e && (wl.isFilterColor(e) || (wl.setFilterColor(e), this._onCloudFilter()));
       }, this._removeFilterColor = () => {
-        wallpaperLibraryState.removeFilterColor(), this._onCloudFilter();
+        wl.removeFilterColor(), this._onCloudFilter();
       }, this._removeFilterTag = () => {
-        wallpaperLibraryState.removeFilterTag(), this._onCloudFilter();
+        wl.removeFilterTag(), this._onCloudFilter();
       }, this._filterTag = ({
         target: t
       }) => {
         const {
           tag: e
         } = t.dataset;
-        e && (wallpaperLibraryState.isFilterTag(e) || (wallpaperLibraryState.setFilterTag(e), this._onCloudFilter()));
+        e && (wl.isFilterTag(e) || (wl.setFilterTag(e), this._onCloudFilter()));
       }, this._scrollThreshold = 100, this._lockLoadNext = !1, this._lockLoadNextOnce = !1, this._customColorPopup = !1, this._openCustomColorPopup = () => {
         !this._customColorPopup && (this._customColorPopup = !0);
       }, this._closeCustomColorPopup = () => {
@@ -36729,14 +36750,14 @@ p {
           value: e,
           text: i
         } = t.dataset;
-        "string" == typeof e && (wallpaperLibraryState.isFilterOrder(e) || (this._currentSortOption = i, wallpaperLibraryState.setFilterOrder(e), this._onCloudFilter()));
+        "string" == typeof e && (wl.isFilterOrder(e) || (this._currentSortOption = i, wl.setFilterOrder(e), this._onCloudFilter()));
       }, this._collectWallpaper = async ({
         detail: t
       }) => {
         if (!t) return;
         if (!l.userStore.isLogin) return void Ti.default.popupLogin();
         const e = l.wallpaperStore.cloudCollection.includes(t);
-        e ? (l.wallpaperStore.removeCollectionP(t), "collect" === this._contentType && (wallpaperLibraryState.removeCollectItem(t), this._renderEmptyOrNot(wallpaperLibraryState.collectItems))) : l.wallpaperStore.addCollectionP(t);
+        e ? (l.wallpaperStore.removeCollectionP(t), "collect" === this._contentType && (wl.removeCollectItem(t), this._renderEmptyOrNot(wl.collectItems))) : l.wallpaperStore.addCollectionP(t);
         if (!l.wallpaperStore.isLocal(t)) {
           const i = await Object(Ci.collectionWallpaper)(t, Number(!e));
           i.error && console.warn(i.error);
@@ -36747,17 +36768,17 @@ p {
         if (!t) return;
         if (!l.userStore.isLogin) return void Ti.default.popupLogin();
         const e = l.wallpaperStore.liked.includes(t);
-        e ? l.wallpaperStore.removeLiked(t) : l.wallpaperStore.addLiked(t), wallpaperLibraryState.likeWp(t, Number(!e));
+        e ? l.wallpaperStore.removeLiked(t) : l.wallpaperStore.addLiked(t), wl.likeWp(t, Number(!e));
         if (!l.wallpaperStore.isLocal(t)) {
           (await Object(Ci.likeWallpaper)(t, Number(!e))).error;
         }
       }, this.hidePopupNeeded = () => {
-        this._closeSortOptionsPopup(), wallpaperLibraryState.hideItemExtraOpts();
+        this._closeSortOptionsPopup(), wl.hideItemExtraOpts();
       };
     }
     async _setContentType(t) {
       if (this._contentType !== t) {
-        wallpaperLibraryState.clearState(), this.cancelRequest(), this._contentType = t;
+        wl.clearState(), this.cancelRequest(), this._contentType = t;
         try {
           switch (t) {
             case "cloud":
@@ -36778,62 +36799,62 @@ p {
       }
     }
     async _filterCloudP() {
-      wallpaperLibraryState.setInLoading(!0);
+      wl.setInLoading(!0);
       try {
-        const t = await wallpaperLibraryState.loadCloudWallpapers();
-        wallpaperLibraryState.setCloudItems(t), this._renderEmptyOrNot(t);
+        const t = await wl.loadCloudWallpapers();
+        wl.setCloudItems(t), this._renderEmptyOrNot(t);
       } finally {
-        wallpaperLibraryState.setInLoading(!1);
+        wl.setInLoading(!1);
       }
       this._cloudItemsWrap || (this._cloudItemsWrap = this.shadowRoot.querySelector(".cloud-wallpaper .cloud-wallpaper-content .wp-cloud-items"));
     }
     async _filterRecentUsed() {
-      wallpaperLibraryState.setInLoading(!0);
+      wl.setInLoading(!0);
       try {
-        const t = await wallpaperLibraryState.loadRecentUsedP();
-        wallpaperLibraryState.setRecentItems(t), this._renderEmptyOrNot(t);
+        const t = await wl.loadRecentUsedP();
+        wl.setRecentItems(t), this._renderEmptyOrNot(t);
       } finally {
-        wallpaperLibraryState.setInLoading(!1);
+        wl.setInLoading(!1);
       }
     }
     _filterColorP() {}
     _filterLocalP() {}
     async _filterCollectP() {
-      wallpaperLibraryState.setInLoading(!0);
+      wl.setInLoading(!0);
       try {
-        const t = await wallpaperLibraryState.loadCollectP();
-        wallpaperLibraryState.setCollectItems(t), this._renderEmptyOrNot(t);
+        const t = await wl.loadCollectP();
+        wl.setCollectItems(t), this._renderEmptyOrNot(t);
       } finally {
-        wallpaperLibraryState.setInLoading(!1);
+        wl.setInLoading(!1);
       }
     }
     _renderEmptyOrNot(t) {
-      Array.isArray(t) && 0 === t.length ? wallpaperLibraryState.setEmpty(!0) : wallpaperLibraryState.setEmpty(!1);
+      Array.isArray(t) && 0 === t.length ? wl.setEmpty(!0) : wl.setEmpty(!1);
     }
     async _removeLocalP(t) {
       G.IConfirm.create().toShow({
         text: i18n("wallpaper_confirm_delete_file"),
-        onConfirm: () => wallpaperLibraryState.removeLocalItem(t)
+        onConfirm: () => wl.removeLocalItem(t)
       });
     }
     _showItemExtraOpts(t, e) {
-      t.stopPropagation(), wallpaperLibraryState.showItemExtraOpts(e);
+      t.stopPropagation(), wl.showItemExtraOpts(e);
     }
     async _onCloudFilter() {
-      wallpaperLibraryState.clearState(), this.cancelRequest(), wallpaperLibraryState.setInLoading(!0);
+      wl.clearState(), this.cancelRequest(), wl.setInLoading(!0);
       try {
-        const t = await wallpaperLibraryState.loadCloudWallpapers();
-        wallpaperLibraryState.setCloudItems(t), this._renderEmptyOrNot(t), this._cloudItemsWrap && this._cloudItemsWrap.scrollTo && (this._lockLoadNextOnce = !0, this._cloudItemsWrap.scrollTo(0, 0));
+        const t = await wl.loadCloudWallpapers();
+        wl.setCloudItems(t), this._renderEmptyOrNot(t), this._cloudItemsWrap && this._cloudItemsWrap.scrollTo && (this._lockLoadNextOnce = !0, this._cloudItemsWrap.scrollTo(0, 0));
       } catch (t) {
         t.__CANCEL__ || (console.error(t), Ti.default.error(i18n("network_error")));
       }
-      wallpaperLibraryState.setInLoading(!1);
+      wl.setInLoading(!1);
     }
     _clearFilter() {
-      this._removeFilterTagAndColor(), wallpaperLibraryState.loadCloudWallpapers();
+      this._removeFilterTagAndColor(), wl.loadCloudWallpapers();
     }
     _removeFilterTagAndColor() {
-      wallpaperLibraryState.removeFilterTag(), wallpaperLibraryState.removeFilterColor();
+      wl.removeFilterTag(), wl.removeFilterColor();
     }
     _scrollToLoadIfNeeded(t) {
       if (this._lockLoadNextOnce) return void (this._lockLoadNextOnce = !1);
@@ -36844,14 +36865,14 @@ p {
           scrollHeight: o,
           clientHeight: n
         } = e;
-      o <= n || o - i - n < this._scrollThreshold && (this._lockLoadNext = !0, wallpaperLibraryState.loadNextPage().finally(() => this._lockLoadNext = !1));
+      o <= n || o - i - n < this._scrollThreshold && (this._lockLoadNext = !0, wl.loadNextPage().finally(() => this._lockLoadNext = !1));
     }
     async _pickLocalImage({
       currentTarget: t
     }) {
       try {
         const [e] = t.files,
-          i = await wallpaperLibraryState.loadLocalImage(e);
+          i = await wl.loadLocalImage(e);
         i && l.wallpaperStore.setLocalWallpaper(i);
       } finally {
         t.value = "";
@@ -36921,7 +36942,7 @@ p {
             <span class="color-filter-title">${i18n("color")}</span>
             <span
               class="clear-filter-text"
-              style=${wallpaperLibraryState.filterCondition.color ? "" : "display: none;"}
+              style=${wl.filterCondition.color ? "" : "display: none;"}
               @click=${this._removeFilterColor}
             >
               ${i18n("wallpaper_clear_filter")}
@@ -36929,9 +36950,9 @@ p {
           </div>
 
           <ul class="color-filter-items" @click=${this._filterColor}>
-            ${this._colorList.map((t) => a.e`
+            ${this._colorList.map(t => a.e`
                   <li
-                    class="color-filter-item${wallpaperLibraryState.filterCondition.color === t ? " active" : ""}"
+                    class="color-filter-item${wl.filterCondition.color === t ? " active" : ""}"
                     style="background-color: #${t}"
                     data-color=${t}
                   ></li>
@@ -36944,7 +36965,7 @@ p {
             <span class="tag-filter-title">${i18n("label")}</span>
             <span
               class="clear-filter-text"
-              style=${wallpaperLibraryState.filterCondition.tag ? "" : "display: none;"}
+              style=${wl.filterCondition.tag ? "" : "display: none;"}
               @click=${this._removeFilterTag}
             >
               ${i18n("wallpaper_clear_filter")}
@@ -36956,7 +36977,7 @@ p {
         type: e
       }) => a.e`
                 <li
-                  class="tag-filter-item${wallpaperLibraryState.filterCondition.tag === e ? " active" : ""}"
+                  class="tag-filter-item${wl.filterCondition.tag === e ? " active" : ""}"
                   data-tag=${e}
                 >
                   ${t}
@@ -36993,14 +37014,14 @@ p {
         <!-- wp item list -->
         ${e}
         <!-- empty -->
-        <div class="cloud-wallpaper-empty" style="${wallpaperLibraryState.empty ? "" : "display: none;"}">
+        <div class="cloud-wallpaper-empty" style="${wl.empty ? "" : "display: none;"}">
           <img class="empty-image" src=${i(777)} width="86" />
           <span class="empty-text">${i18n("wallpaper_empty_text")}</span>
         </div>
         <!-- error -->
         <div class="cloud-wallpaper-error" style="display: none;"></div>
         <!-- loading -->
-        <div class="cloud-wallpaper-loading" style="${wallpaperLibraryState.inLoading ? "" : "display: none;"}">
+        <div class="cloud-wallpaper-loading" style="${wl.inLoading ? "" : "display: none;"}">
           <infinito-spin class="spin" spinning .isSvg=${o.p}></infinito-spin>
         </div>
       </div>
@@ -37013,7 +37034,7 @@ p {
         @scroll=${this._scrollToLoadIfNeeded}
         @click=${this._applyWallpaper}
       >
-        ${wallpaperLibraryState.cloudItems.map((t, e) => a.e`
+        ${wl.cloudItems.map((t, e) => a.e`
             <div class="wp-cloud-item wp-item">
               <wp-item
                 .wp=${t}
@@ -37031,7 +37052,7 @@ p {
           `)}
 
         <!-- loading next icon -->
-        <div class="loading-next" style=${wallpaperLibraryState.inLoadingNext ? "" : "display: none;"}>
+        <div class="loading-next" style=${wl.inLoadingNext ? "" : "display: none;"}>
           <infinito-spin .isSvg=${o.p} class="loading-next-icon" spinning></infinito-spin>
         </div>
       </div>
@@ -37040,7 +37061,7 @@ p {
     renderRecentContent() {
       return a.e`
       <div class="wp-recent-items wp-items global-scrollbar" @click=${this._applyWallpaper}>
-        ${wallpaperLibraryState.recentItems.map((t, e) => a.e`
+        ${wl.recentItems.map((t, e) => a.e`
             <div class="wp-item">
               <wp-item-raw
                 .type=${t.type}
@@ -37080,7 +37101,7 @@ p {
           />
         </label>
 
-        ${wallpaperLibraryState.localItems.map((t, e) => a.e`
+        ${wl.localItems.map((t, e) => a.e`
             <div class="wp-item wp-local-item">
               <wp-item-raw
                 .type=${t.type}
@@ -37092,8 +37113,8 @@ p {
 
               <div
                 style=${l.wallpaperStore.id !== t.id ? "" : "display: none;"}
-                class="item-extra-opts${wallpaperLibraryState.itemExtraOptsState === t.id ? " active" : ""}"
-                @click=${(e) => this._showItemExtraOpts(e, t.id)}
+                class="item-extra-opts${wl.itemExtraOptsState === t.id ? " active" : ""}"
+                @click=${e => this._showItemExtraOpts(e, t.id)}
               >
                 <div class="opts-icon-wrap">
                   <i-usesvg class="opts-icon" color="#fff" iconfont type="icon-xingzhuangjiehe"></i-usesvg>
@@ -37112,7 +37133,7 @@ p {
     renderCollectContent() {
       return a.e`
       <div class="wp-collect-items wp-items global-scrollbar" @click=${this._applyWallpaper}>
-        ${wallpaperLibraryState.collectItems.map((t, e) => a.e`
+        ${wl.collectItems.map((t, e) => a.e`
             <div class="wp-item wp-collect-item">
               <wp-item
                 .wp=${t}
@@ -37133,7 +37154,7 @@ p {
     `;
     }
   };
-  CloudWallpaper.styles = [S.a, kl], Il([Object(a.f)()], CloudWallpaper.prototype, "_contentType", void 0), Il([Object(a.f)()], CloudWallpaper.prototype, "_wpLoadingIndex", void 0), Il([Object(a.f)()], CloudWallpaper.prototype, "_customColorPopup", void 0), Il([Object(a.f)()], CloudWallpaper.prototype, "_currentSortOption", void 0), Il([Object(a.f)()], CloudWallpaper.prototype, "_sortOptionsPopup", void 0), CloudWallpaper = Il([Object(a.c)("cloud-wallpaper")], CloudWallpaper);
+  jl.styles = [S.a, kl], Il([Object(a.f)()], jl.prototype, "_contentType", void 0), Il([Object(a.f)()], jl.prototype, "_wpLoadingIndex", void 0), Il([Object(a.f)()], jl.prototype, "_customColorPopup", void 0), Il([Object(a.f)()], jl.prototype, "_currentSortOption", void 0), Il([Object(a.f)()], jl.prototype, "_sortOptionsPopup", void 0), jl = Il([Object(a.c)("cloud-wallpaper")], jl);
   var $l = a.b`.auto-wallpaper {
   width: 100%;
   height: 100%;
@@ -37341,14 +37362,14 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  class CustomWallpaperLibrary {
+  class Ll {
     constructor() {
-      this.setSwitchType = (t) => this.switchTypeInUI = t, this.setPSource = (t) => this.pSource = t, this.customLibraryMap = {}, this.customLibrary = [], this.setCustomLibrary = (t) => this.customLibrary = t, this.maxCountPerLibrary = 20, this.maxFileLenPerUpload = 20, this._maxPerQueue = 4, this._uploadKey = "custom-wallpaper-library", this.switch_interval_options = {
+      this.setSwitchType = t => this.switchTypeInUI = t, this.setPSource = t => this.pSource = t, this.customLibraryMap = {}, this.customLibrary = [], this.setCustomLibrary = t => this.customLibrary = t, this.maxCountPerLibrary = 20, this.maxFileLenPerUpload = 20, this._maxPerQueue = 4, this._uploadKey = "custom-wallpaper-library", this.switch_interval_options = {
         "when-newtab": o.s ? i18n("wallpaper_switch_when_open_web") : i18n("wallpaper_switch_when_open"),
         "per-hour": i18n("wallpaper_switch_per_hour"),
         "twelve-hour": i18n("wallpaper_switch_per_twelve_hour"),
         "one-day": i18n("wallpaper_switch_everyday")
-      }, this.iOptionsModalShow = !1, this.toggleIOptionsModal = (t) => {
+      }, this.iOptionsModalShow = !1, this.toggleIOptionsModal = t => {
         t.stopPropagation(), this.iOptionsModalShow ? this.iOptionsModalShow = !1 : this.iOptionsModalShow = !0;
       };
     }
@@ -37418,7 +37439,7 @@ p {
       })())));
     }
     _filesPreCheck(t) {
-      return t.filter((t) => !(t.size > window.__INFINITY__.xMaxLocalFileSize));
+      return t.filter(t => !(t.size > window.__INFINITY__.xMaxLocalFileSize));
     }
     async addImagesToLibrary(t, e) {
       const i = this._filesPreCheck(e);
@@ -37495,13 +37516,13 @@ p {
         file: t,
         id: i
       }) => new r.a((o, n) => {
-        Object(Cl.uploadFile)(t, `${e}/${i}.${El.a.getExtension(t.type)}`, this._uploadKey).then((t) => {
+        Object(Cl.uploadFile)(t, `${e}/${i}.${El.a.getExtension(t.type)}`, this._uploadKey).then(t => {
           t.error ? n(t) : o(t);
         });
       })));
     }
     async _handleLocalFiles(t) {
-      const e = async (t) => {
+      const e = async t => {
           let e = t;
           return Object(fl.e)(t) && (e = await Object(gl.a)(t, {
             maxSizeMB: window.__INFINITY__.maxLocalFileSize / 1024 / 1024,
@@ -37513,8 +37534,8 @@ p {
           };
         },
         i = [];
-      for (let o = 0, n = t.length; o < n; o++) i.push(await e(t[o])), await new r.a((t) => setTimeout(t, 100));
-      return ((t) => t.map(({
+      for (let o = 0, n = t.length; o < n; o++) i.push(await e(t[o])), await new r.a(t => setTimeout(t, 100));
+      return (t => t.map(({
         file: t,
         similarColor: e
       }) => ({
@@ -37524,8 +37545,8 @@ p {
       })))(i);
     }
   }
-  Pl([x.g], CustomWallpaperLibrary.prototype, "switchTypeInUI", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "setSwitchType", void 0), Pl([x.g], CustomWallpaperLibrary.prototype, "pSource", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "setPSource", void 0), Pl([x.g], CustomWallpaperLibrary.prototype, "customLibraryMap", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "setCustomLibraryMap", null), Pl([x.b], CustomWallpaperLibrary.prototype, "delCustomLibraryMap", null), Pl([x.b], CustomWallpaperLibrary.prototype, "clearCustomLibraryMap", null), Pl([x.b], CustomWallpaperLibrary.prototype, "popCustomLibraryItem", null), Pl([x.b], CustomWallpaperLibrary.prototype, "appendCustomLibraryItem", null), Pl([x.g], CustomWallpaperLibrary.prototype, "customLibrary", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "setCustomLibrary", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "popCustomLibrary", null), Pl([x.b], CustomWallpaperLibrary.prototype, "appendCustomLibrary", null), Pl([x.b], CustomWallpaperLibrary.prototype, "setCustomLibraryName", null), Pl([x.g], CustomWallpaperLibrary.prototype, "iOptionsModalShow", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "closeIOptionsModal", null), Pl([x.b], CustomWallpaperLibrary.prototype, "toggleIOptionsModal", void 0), Pl([x.b], CustomWallpaperLibrary.prototype, "removeWallpaperLibrary", null);
-  var customWallpaperLibrary = new CustomWallpaperLibrary(),
+  Pl([x.g], Ll.prototype, "switchTypeInUI", void 0), Pl([x.b], Ll.prototype, "setSwitchType", void 0), Pl([x.g], Ll.prototype, "pSource", void 0), Pl([x.b], Ll.prototype, "setPSource", void 0), Pl([x.g], Ll.prototype, "customLibraryMap", void 0), Pl([x.b], Ll.prototype, "setCustomLibraryMap", null), Pl([x.b], Ll.prototype, "delCustomLibraryMap", null), Pl([x.b], Ll.prototype, "clearCustomLibraryMap", null), Pl([x.b], Ll.prototype, "popCustomLibraryItem", null), Pl([x.b], Ll.prototype, "appendCustomLibraryItem", null), Pl([x.g], Ll.prototype, "customLibrary", void 0), Pl([x.b], Ll.prototype, "setCustomLibrary", void 0), Pl([x.b], Ll.prototype, "popCustomLibrary", null), Pl([x.b], Ll.prototype, "appendCustomLibrary", null), Pl([x.b], Ll.prototype, "setCustomLibraryName", null), Pl([x.g], Ll.prototype, "iOptionsModalShow", void 0), Pl([x.b], Ll.prototype, "closeIOptionsModal", null), Pl([x.b], Ll.prototype, "toggleIOptionsModal", void 0), Pl([x.b], Ll.prototype, "removeWallpaperLibrary", null);
+  var Rl = new Ll(),
     Ml = i(624),
     Dl = function (t, e, i, o) {
       var n,
@@ -37534,7 +37555,7 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ModalLibraryEdit = class extends s.a {
+  let Nl = class extends s.a {
     constructor() {
       super(...arguments), this.library = {}, this._dirty = !1, this._once = !1, this._lockRemoveImage = !1, this._closeModal = () => this._closePopup();
     }
@@ -37550,7 +37571,7 @@ p {
     }
     async _modifyUserLibrary(t) {
       if (t !== ul.a.wpSource) return;
-      const e = customWallpaperLibrary.customLibraryMap[t];
+      const e = Rl.customLibraryMap[t];
       -1 === e.findIndex(({
         _id: t
       }) => t === ul.a.id) && (Ml.a.clearNextData(), Ml.a.setReady(!1), Ml.a.setOnlyOneItem(!1), await ul.a.timeToSwitchWallpaper());
@@ -37565,7 +37586,7 @@ p {
       const {
         libraryId: t
       } = this.library;
-      return customWallpaperLibrary.getLibraryItems(t) || [];
+      return Rl.getLibraryItems(t) || [];
     }
     _checkSwitchType({
       target: t
@@ -37573,7 +37594,7 @@ p {
       const {
         switchType: e
       } = t.dataset;
-      e && (customWallpaperLibrary.switchTypeInUI !== e && customWallpaperLibrary.setSwitchType(e), customWallpaperLibrary.closeIOptionsModal());
+      e && (Rl.switchTypeInUI !== e && Rl.setSwitchType(e), Rl.closeIOptionsModal());
     }
     async _applyLibrary() {
       var t;
@@ -37581,8 +37602,8 @@ p {
         const {
           libraryId: e
         } = this.library;
-        if (!(null === (t = customWallpaperLibrary.getLibraryItems(e)) || void 0 === t ? void 0 : t.length)) return;
-        if (ul.a.wpSource === e) return void (ul.a.switchType !== customWallpaperLibrary.switchTypeInUI && ul.a.setSwitchType(customWallpaperLibrary.switchTypeInUI));
+        if (!(null === (t = Rl.getLibraryItems(e)) || void 0 === t ? void 0 : t.length)) return;
+        if (ul.a.wpSource === e) return void (ul.a.switchType !== Rl.switchTypeInUI && ul.a.setSwitchType(Rl.switchTypeInUI));
         if (!navigator.onLine) return void Ti.default.error(i18n("wallpaper_no_network_connect"));
         this._applyUserLibraryAuto();
       } finally {
@@ -37603,7 +37624,7 @@ p {
         await i(o.url), ul.a.enableUserLibraryAuto({
           libraryId: t,
           libraryName: e
-        }, customWallpaperLibrary.switchTypeInUI, o);
+        }, Rl.switchTypeInUI, o);
       } catch (t) {
         !t.__CANCEL__ && t.message && Ti.default.error(t.message);
       } finally {
@@ -37616,7 +37637,7 @@ p {
       this._renameLibraryName(t.value);
     }
     _renameLibraryName(t) {
-      t ? (this.library.libraryName = t, this.new || (customWallpaperLibrary.renameLibraryName(this.library.libraryId, t), ul.a.setWpSourceName(t))) : Ti.default.error(i18n("wallpaper_library_name_illegal"));
+      t ? (this.library.libraryName = t, this.new || (Rl.renameLibraryName(this.library.libraryId, t), ul.a.setWpSourceName(t))) : Ti.default.error(i18n("wallpaper_library_name_illegal"));
     }
     _onEnterKeyModifyLibraryName(t) {
       const e = t.currentTarget;
@@ -37625,17 +37646,17 @@ p {
     async _addImagesToLibrary({
       currentTarget: t
     }) {
-      let e = Array.from(t.files).filter((t) => /^image\//.test(t.type));
+      let e = Array.from(t.files).filter(t => /^image\//.test(t.type));
       if (0 === e.length) return;
       this._dirty = !0;
-      const i = customWallpaperLibrary.maxCountPerLibrary - this._libraryCount;
-      e.length > i && (e = e.slice(0, i)), e.length > customWallpaperLibrary.maxFileLenPerUpload && (e = e.slice(0, customWallpaperLibrary.maxFileLenPerUpload));
+      const i = Rl.maxCountPerLibrary - this._libraryCount;
+      e.length > i && (e = e.slice(0, i)), e.length > Rl.maxFileLenPerUpload && (e = e.slice(0, Rl.maxFileLenPerUpload));
       const o = Ti.default.loading(i18n("wallpaper_loading"));
       await c.a.sleep(150);
       try {
-        this.new && (await customWallpaperLibrary.createWallpaperLibraryOnly(this.library.libraryId, this.library.libraryName), this.new = !1);
-        const i = await customWallpaperLibrary.addImagesToLibrary(this.library.libraryId, e);
-        i && customWallpaperLibrary.appendCustomLibraryItem(this.library.libraryId, i);
+        this.new && (await Rl.createWallpaperLibraryOnly(this.library.libraryId, this.library.libraryName), this.new = !1);
+        const i = await Rl.addImagesToLibrary(this.library.libraryId, e);
+        i && Rl.appendCustomLibraryItem(this.library.libraryId, i);
       } catch (t) {
         Ti.default.error(i18n("wallpaper_add_images_to_library_error"));
       } finally {
@@ -37657,7 +37678,7 @@ p {
               r = await Object(Ci.removeWallpaperLibraryItem)(e, i, t);
             if (r.error) throw r.error;
             if (0 !== r.code) throw r;
-            ul.a.dropCloudRecentUsed(n), customWallpaperLibrary.popCustomLibraryItem(e, i);
+            ul.a.dropCloudRecentUsed(n), Rl.popCustomLibraryItem(e, i);
           } catch (t) {
             console.warn(t), Ti.default.error(i18n("wallpaper_delete_library_item_failure"));
           } finally {
@@ -37667,20 +37688,20 @@ p {
       } else Ti.default.error(i18n("wallpaper_user_library_limit_text"));
     }
     _popupToShow() {
-      this._once = !1, this.library.libraryId === ul.a.wpSource ? customWallpaperLibrary.setSwitchType(ul.a.switchType) : customWallpaperLibrary.setSwitchType("one-day");
+      this._once = !1, this.library.libraryId === ul.a.wpSource ? Rl.setSwitchType(ul.a.switchType) : Rl.setSwitchType("one-day");
     }
     _popupToHide() {}
     updated(t) {
       t.has("open") && (this.open ? this._popupToShow() : this._popupToHide());
     }
     _clearSideEffect(t) {
-      c.a.stopBubble(t), customWallpaperLibrary.closeIOptionsModal();
+      c.a.stopBubble(t), Rl.closeIOptionsModal();
     }
     _createWallpaperLibrary({
       currentTarget: t
     }) {
-      let e = Array.from(t.files).filter((t) => /^image\//.test(t.type));
-      0 !== e.length && (e.length > customWallpaperLibrary.maxFileLenPerUpload && (e = e.slice(0, customWallpaperLibrary.maxFileLenPerUpload)), customWallpaperLibrary.createWallpaperLibrary(e));
+      let e = Array.from(t.files).filter(t => /^image\//.test(t.type));
+      0 !== e.length && (e.length > Rl.maxFileLenPerUpload && (e = e.slice(0, Rl.maxFileLenPerUpload)), Rl.createWallpaperLibrary(e));
     }
     render() {
       var t, e;
@@ -37705,7 +37726,7 @@ p {
               <div class="library-items global-scrollbar">
                 <div
                   class="upload-button library-item"
-                  style="${this._libraryCount >= customWallpaperLibrary.maxCountPerLibrary ? "display: none;" : ""}"
+                  style="${this._libraryCount >= Rl.maxCountPerLibrary ? "display: none;" : ""}"
                 >
                   <label class="upload-button-label" for="aitem-upload-input">
                     <i-usesvg class="upload-icon" color="#dbdbdb" iconfont type="icon-xingzhuangjiehe2x"></i-usesvg>
@@ -37720,7 +37741,7 @@ p {
                     style="display: none;"
                   />
                 </div>
-                ${null === (t = customWallpaperLibrary.getLibraryItems(this.library.libraryId)) || void 0 === t ? void 0 : t.map((t) => a.e`
+                ${null === (t = Rl.getLibraryItems(this.library.libraryId)) || void 0 === t ? void 0 : t.map(t => a.e`
                     <div class="library-item">
                       <wp-item-raw class="library-item-content" .type=${t.type} .content=${t.content}></wp-item-raw>
 
@@ -37738,16 +37759,16 @@ p {
                   <strong class="switch-text">${i18n("wallpaper_auto_options_text")}:</strong>
 
                   <div class="switch-options-wrap">
-                    <span class="current-option" @click=${customWallpaperLibrary.toggleIOptionsModal}>
-                      ${customWallpaperLibrary.switch_interval_options[customWallpaperLibrary.switchTypeInUI]}
+                    <span class="current-option" @click=${Rl.toggleIOptionsModal}>
+                      ${Rl.switch_interval_options[Rl.switchTypeInUI]}
                     </span>
                     <i-usesvg class="option-dropdown" iconfont type="icon-you1"></i-usesvg>
 
                     <ul
-                      class="switch-popup-options${customWallpaperLibrary.iOptionsModalShow ? " active" : ""}"
+                      class="switch-popup-options${Rl.iOptionsModalShow ? " active" : ""}"
                       @click=${this._checkSwitchType}
                     >
-                      ${Object.entries(customWallpaperLibrary.switch_interval_options).map(([t, e]) => a.e` <li class="popup-option" data-switch-type=${t}>${e}</li> `)}
+                      ${Object.entries(Rl.switch_interval_options).map(([t, e]) => a.e` <li class="popup-option" data-switch-type=${t}>${e}</li> `)}
                     </ul>
                   </div>
                 </div>
@@ -37763,7 +37784,7 @@ p {
                 <infinito-button
                   class="sure-button"
                   primary
-                  ?disabled=${!(null === (e = customWallpaperLibrary.getLibraryItems(this.library.libraryId)) || void 0 === e ? void 0 : e.length)}
+                  ?disabled=${!(null === (e = Rl.getLibraryItems(this.library.libraryId)) || void 0 === e ? void 0 : e.length)}
                   @click=${this._applyLibrary}
                   >${i18n("apply")}</infinito-button
                 >
@@ -37775,7 +37796,7 @@ p {
     `;
     }
   };
-  ModalLibraryEdit.styles = [S.a, a.b`
+  Nl.styles = [S.a, a.b`
       .library-edit-panel {
         width: 652px;
         height: 480px;
@@ -38039,13 +38060,13 @@ p {
       }
     `], Dl([Object(a.g)({
     type: Boolean
-  })], ModalLibraryEdit.prototype, "open", void 0), Dl([Object(a.g)({
+  })], Nl.prototype, "open", void 0), Dl([Object(a.g)({
     type: Boolean
-  })], ModalLibraryEdit.prototype, "new", void 0), Dl([Object(a.g)({
+  })], Nl.prototype, "new", void 0), Dl([Object(a.g)({
     type: Object
-  })], ModalLibraryEdit.prototype, "library", void 0), Dl([Object(a.g)({
+  })], Nl.prototype, "library", void 0), Dl([Object(a.g)({
     type: Object
-  })], ModalLibraryEdit.prototype, "closeLibraryEditPopup", void 0), ModalLibraryEdit = Dl([Object(a.c)("modal-library-edit")], ModalLibraryEdit);
+  })], Nl.prototype, "closeLibraryEditPopup", void 0), Nl = Dl([Object(a.c)("modal-library-edit")], Nl);
   var Ul = i(384),
     Bl = function (t, e, i, o) {
       var n,
@@ -38054,7 +38075,7 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let ModalLibraryPreview = class extends s.a {
+  let zl = class extends s.a {
     constructor() {
       super(...arguments), this._inLoading = !1, this._inLoadingNext = !1, this._libraryItems = [], this._bing = {}, this._scrollThreshold = 100, this._lockLoadNext = !1;
     }
@@ -38067,7 +38088,7 @@ p {
     async _loadLibraryItems() {
       this._inLoading = !0;
       try {
-        const t = await wallpaperLibraryState.loadWallpapersRaw({
+        const t = await wl.loadWallpapersRaw({
           source: "all" === this.librarySource ? "" : this.librarySource,
           page: this._page
         });
@@ -38082,7 +38103,7 @@ p {
       if (!(this._page > this._pageCount)) {
         this._inLoading && (this._inLoading = !1), this._inLoadingNext = !0;
         try {
-          const t = await wallpaperLibraryState.loadWallpapersRaw({
+          const t = await wl.loadWallpapersRaw({
             source: "all" === this.librarySource ? "" : this.librarySource,
             page: this._page
           });
@@ -38118,7 +38139,7 @@ p {
         } finally {
           this._inLoading = !1;
         } else this._loadLibraryItems();
-        this.librarySource === ul.a.wpSource ? customWallpaperLibrary.setSwitchType(ul.a.switchType) : customWallpaperLibrary.setSwitchType("one-day");
+        this.librarySource === ul.a.wpSource ? Rl.setSwitchType(ul.a.switchType) : Rl.setSwitchType("one-day");
       } else Ti.default.error(i18n("unknown_mistake"));
     }
     popupToHide() {}
@@ -38128,12 +38149,12 @@ p {
       const {
         switchType: e
       } = t.dataset;
-      e && (customWallpaperLibrary.switchTypeInUI !== e && customWallpaperLibrary.setSwitchType(e), customWallpaperLibrary.closeIOptionsModal());
+      e && (Rl.switchTypeInUI !== e && Rl.setSwitchType(e), Rl.closeIOptionsModal());
     }
     async _applyLibrary() {
       try {
         if ("bing" === this.librarySource && "bing" === ul.a.wpSource) return;
-        if (ul.a.wpSource === this.librarySource) return void (ul.a.switchType !== customWallpaperLibrary.switchTypeInUI && ul.a.setSwitchType(customWallpaperLibrary.switchTypeInUI));
+        if (ul.a.wpSource === this.librarySource) return void (ul.a.switchType !== Rl.switchTypeInUI && ul.a.setSwitchType(Rl.switchTypeInUI));
         if (!navigator.onLine) return void Ti.default.error(i18n("wallpaper_no_network_connect"));
         "bing" !== this.librarySource ? await this._applyCloudAuto() : await this._applyBingWallpaper();
       } finally {
@@ -38147,7 +38168,7 @@ p {
         });
       try {
         const e = await ul.a.getNextWp(this.librarySource);
-        await t(e.url), ul.a.enableCloudAuto(this.librarySource, customWallpaperLibrary.switchTypeInUI, e);
+        await t(e.url), ul.a.enableCloudAuto(this.librarySource, Rl.switchTypeInUI, e);
       } catch (t) {
         !t.__CANCEL__ && t.message && Ti.default.error(t.message);
       } finally {
@@ -38165,7 +38186,7 @@ p {
       }
     }
     _clearSideEffect(t) {
-      c.a.stopBubble(t), customWallpaperLibrary.closeIOptionsModal();
+      c.a.stopBubble(t), Rl.closeIOptionsModal();
     }
     render() {
       return a.e`
@@ -38187,7 +38208,7 @@ p {
                   </div>
                 ` : a.e`
                   <div class="library-preview-items global-scrollbar" @scroll=${this._scrollToLoadIfNeeded}>
-                    ${this._libraryItems.map((t) => a.e`
+                    ${this._libraryItems.map(t => a.e`
                           <wp-item-raw
                             class="library-preview-item"
                             .type=${t.type}
@@ -38212,16 +38233,16 @@ p {
                 <strong class="switch-text">${i18n("wallpaper_auto_options_text")}:</strong>
 
                 <div class="switch-options-wrap">
-                  <span class="current-option" @click=${customWallpaperLibrary.toggleIOptionsModal}>
-                    ${customWallpaperLibrary.switch_interval_options[customWallpaperLibrary.switchTypeInUI]}
+                  <span class="current-option" @click=${Rl.toggleIOptionsModal}>
+                    ${Rl.switch_interval_options[Rl.switchTypeInUI]}
                   </span>
                   <i-usesvg class="option-dropdown" iconfont type="icon-you1"></i-usesvg>
 
                   <ul
-                    class="switch-popup-options${customWallpaperLibrary.iOptionsModalShow ? " active" : ""}"
+                    class="switch-popup-options${Rl.iOptionsModalShow ? " active" : ""}"
                     @click=${this._checkSwitchType}
                   >
-                    ${Object.entries(customWallpaperLibrary.switch_interval_options).map(([t, e]) => a.e` <li class="popup-option" data-switch-type=${t}>${e}</li> `)}
+                    ${Object.entries(Rl.switch_interval_options).map(([t, e]) => a.e` <li class="popup-option" data-switch-type=${t}>${e}</li> `)}
                   </ul>
                 </div>
               </div>
@@ -38241,7 +38262,7 @@ p {
     `;
     }
   };
-  ModalLibraryPreview.styles = [S.a, a.b`
+  zl.styles = [S.a, a.b`
       .library-preview-panel {
         width: 652px;
         height: 480px;
@@ -38458,11 +38479,11 @@ p {
       }
     `], Bl([Object(a.g)({
     type: Boolean
-  })], ModalLibraryPreview.prototype, "open", void 0), Bl([Object(a.g)({
+  })], zl.prototype, "open", void 0), Bl([Object(a.g)({
     type: String
-  })], ModalLibraryPreview.prototype, "librarySource", void 0), Bl([Object(a.g)({
+  })], zl.prototype, "librarySource", void 0), Bl([Object(a.g)({
     type: Object
-  })], ModalLibraryPreview.prototype, "close", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_inLoading", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_inLoadingNext", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_libraryItems", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_libraryCount", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_libraryName", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_libraryDesc", void 0), Bl([Object(a.f)()], ModalLibraryPreview.prototype, "_bing", void 0), ModalLibraryPreview = Bl([Object(a.c)("modal-library-preview")], ModalLibraryPreview);
+  })], zl.prototype, "close", void 0), Bl([Object(a.f)()], zl.prototype, "_inLoading", void 0), Bl([Object(a.f)()], zl.prototype, "_inLoadingNext", void 0), Bl([Object(a.f)()], zl.prototype, "_libraryItems", void 0), Bl([Object(a.f)()], zl.prototype, "_libraryCount", void 0), Bl([Object(a.f)()], zl.prototype, "_libraryName", void 0), Bl([Object(a.f)()], zl.prototype, "_libraryDesc", void 0), Bl([Object(a.f)()], zl.prototype, "_bing", void 0), zl = Bl([Object(a.c)("modal-library-preview")], zl);
   var Fl = i(778),
     Hl = i.n(Fl),
     Wl = function (t, e, i, o) {
@@ -38472,9 +38493,9 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let AutoWallpaper = class extends s.a {
+  let ql = class extends s.a {
     constructor() {
-      super(...arguments), this._wallpaper_source_items = window.__INFINITY__.wallpaper_sources, this._itemOptionsPopup = "", this._openOrCloseItemOptionsPopup = (t) => {
+      super(...arguments), this._wallpaper_source_items = window.__INFINITY__.wallpaper_sources, this._itemOptionsPopup = "", this._openOrCloseItemOptionsPopup = t => {
         t.stopPropagation();
         const e = t.currentTarget,
           {
@@ -38486,7 +38507,7 @@ p {
       }, this._libraryPreviewPopupShow = !1, this._closeLibraryPreviewPopup = () => {
         this._libraryPreviewPopupShow && (this._libraryPreviewPopupShow = !1), this._libraryPreviewSource && (this._libraryPreviewSource = null);
       }, this._clearSideEffect = () => {
-        this._closeLibraryEditPopup(), this._closeLibraryPreviewPopup(), customWallpaperLibrary.closeIOptionsModal(), this._itemOptionsPopup = "";
+        this._closeLibraryEditPopup(), this._closeLibraryPreviewPopup(), Rl.closeIOptionsModal(), this._itemOptionsPopup = "";
       }, this._hideItemOptionsPopup = () => this._itemOptionsPopup && (this._itemOptionsPopup = "");
     }
     _checkPSourceAndOpen(t) {
@@ -38503,11 +38524,11 @@ p {
     _createWallpaperLibrary({
       currentTarget: t
     }) {
-      let e = Array.from(t.files).filter((t) => /^image\//.test(t.type));
-      0 !== e.length && (e.length > customWallpaperLibrary.maxFileLenPerUpload && (e = e.slice(0, customWallpaperLibrary.maxFileLenPerUpload)), customWallpaperLibrary.createWallpaperLibrary(e));
+      let e = Array.from(t.files).filter(t => /^image\//.test(t.type));
+      0 !== e.length && (e.length > Rl.maxFileLenPerUpload && (e = e.slice(0, Rl.maxFileLenPerUpload)), Rl.createWallpaperLibrary(e));
     }
     _clickToCreateLibrary(t) {
-      return l.userStore.isLogin ? 1 === customWallpaperLibrary.customLibrary.length ? (t.preventDefault(), void Ti.default.error(i18n("wallpaper_create_library_limit"))) : (this._isNewLibraryPopup = !0, void this._openAndSetLibraryPopup(`${window.__INFINITY__.wpLibraryId}${Object(ml.a)()}`, i18n("add_new_wallpaper_libary"))) : (t.preventDefault(), void Ti.default.popupLogin());
+      return l.userStore.isLogin ? 1 === Rl.customLibrary.length ? (t.preventDefault(), void Ti.default.error(i18n("wallpaper_create_library_limit"))) : (this._isNewLibraryPopup = !0, void this._openAndSetLibraryPopup(`${window.__INFINITY__.wpLibraryId}${Object(ml.a)()}`, i18n("add_new_wallpaper_libary"))) : (t.preventDefault(), void Ti.default.popupLogin());
     }
     _openAndSetLibraryPopup(t, e) {
       this._library = {
@@ -38520,8 +38541,8 @@ p {
         title: i18n("confirm_remove_wallpaper_library"),
         text: i18n("remove_wallpaper_library_warn"),
         onConfirm: () => {
-          const e = customWallpaperLibrary.customLibraryMap[t];
-          Array.isArray(e) && l.wallpaperStore.removeCloudRecentUsedP(e.map((t) => t.id)), customWallpaperLibrary.removeWallpaperLibrary(t);
+          const e = Rl.customLibraryMap[t];
+          Array.isArray(e) && l.wallpaperStore.removeCloudRecentUsedP(e.map(t => t.id)), Rl.removeWallpaperLibrary(t);
         }
       });
     }
@@ -38554,12 +38575,12 @@ p {
           </div>
 
           <!-- user wallpaper library -->
-          ${customWallpaperLibrary.customLibrary.map(({
+          ${Rl.customLibrary.map(({
         libraryId: t,
         libraryName: e
       }) => a.e`
               <div
-                class="ws-item${customWallpaperLibrary.pSource === t ? " active" : ""}"
+                class="ws-item${Rl.pSource === t ? " active" : ""}"
                 data-psource=${t}
                 data-pname=${e}
                 data-user-library
@@ -38568,7 +38589,7 @@ p {
                 <i-usesvg class="ws-item-checked-icon" color="#ff8181" iconfont type="icon-xuanzhong"></i-usesvg>
                 <img
                   class="ws-item-img"
-                  src=${customWallpaperLibrary.getLibraryCoverImg(t) || Hl.a}
+                  src=${Rl.getLibraryCoverImg(t) || Hl.a}
                   decoding="async"
                   importance="auto"
                   width="200"
@@ -38605,7 +38626,7 @@ p {
         desc: i,
         value: o
       }) => a.e`
-              <div class="ws-item${customWallpaperLibrary.pSource === o ? " active" : ""}" data-psource=${o}>
+              <div class="ws-item${Rl.pSource === o ? " active" : ""}" data-psource=${o}>
                 <i-usesvg class="ws-item-checked-icon" color="#ff8181" iconfont type="icon-xuanzhong"></i-usesvg>
                 <img class="ws-item-img" src=${t} decoding="async" importance="auto" width="200" />
                 <div class="ws-item-info">
@@ -38647,7 +38668,7 @@ p {
     `;
     }
   };
-  AutoWallpaper.styles = [S.a, $l], Wl([Object(a.f)()], AutoWallpaper.prototype, "_itemOptionsPopup", void 0), Wl([Object(a.f)()], AutoWallpaper.prototype, "_editLibraryPopupShow", void 0), Wl([Object(a.f)()], AutoWallpaper.prototype, "_isNewLibraryPopup", void 0), Wl([Object(a.f)()], AutoWallpaper.prototype, "_library", void 0), Wl([Object(a.f)()], AutoWallpaper.prototype, "_libraryPreviewPopupShow", void 0), Wl([Object(a.f)()], AutoWallpaper.prototype, "_libraryPreviewSource", void 0), AutoWallpaper = Wl([Object(a.c)("auto-wallpaper")], AutoWallpaper);
+  ql.styles = [S.a, $l], Wl([Object(a.f)()], ql.prototype, "_itemOptionsPopup", void 0), Wl([Object(a.f)()], ql.prototype, "_editLibraryPopupShow", void 0), Wl([Object(a.f)()], ql.prototype, "_isNewLibraryPopup", void 0), Wl([Object(a.f)()], ql.prototype, "_library", void 0), Wl([Object(a.f)()], ql.prototype, "_libraryPreviewPopupShow", void 0), Wl([Object(a.f)()], ql.prototype, "_libraryPreviewSource", void 0), ql = Wl([Object(a.c)("auto-wallpaper")], ql);
   var Gl = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -38655,7 +38676,7 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let WallpaperItemRaw = class extends s.a {
+  let Vl = class extends s.a {
     constructor() {
       super(...arguments), this.type = "image", this._inLoading = !1, this._showImage = ({
         currentTarget: t
@@ -38695,7 +38716,7 @@ p {
     `;
     }
   };
-  WallpaperItemRaw.styles = a.b`
+  Vl.styles = a.b`
     .wp-item-raw {
       width: 100%;
       height: 100%;
@@ -38738,9 +38759,9 @@ p {
     }
   `, Gl([Object(a.g)({
     type: String
-  })], WallpaperItemRaw.prototype, "type", void 0), Gl([Object(a.g)({
+  })], Vl.prototype, "type", void 0), Gl([Object(a.g)({
     type: String
-  })], WallpaperItemRaw.prototype, "content", void 0), Gl([Object(a.f)()], WallpaperItemRaw.prototype, "_inLoading", void 0), WallpaperItemRaw = Gl([Object(a.c)("wp-item-raw")], WallpaperItemRaw);
+  })], Vl.prototype, "content", void 0), Gl([Object(a.f)()], Vl.prototype, "_inLoading", void 0), Vl = Gl([Object(a.c)("wp-item-raw")], Vl);
   var Ql = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -38748,15 +38769,15 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let WallpaperItem = class extends s.a {
+  let Yl = class extends s.a {
     constructor() {
-      super(...arguments), this._emitCollectEvent = (t) => {
+      super(...arguments), this._emitCollectEvent = t => {
         t.stopPropagation();
         const e = new CustomEvent("collect", {
           detail: this.wp.id
         });
         this.dispatchEvent(e);
-      }, this._emitLikeEvent = (t) => {
+      }, this._emitLikeEvent = t => {
         if (t.stopPropagation(), "cloud" !== this.wp.type) return;
         const e = new CustomEvent("like", {
           detail: this.wp.id
@@ -38797,7 +38818,7 @@ p {
     `;
     }
   };
-  WallpaperItem.styles = a.b`
+  Yl.styles = a.b`
     .wp-item {
       width: 100%;
       height: 100%;
@@ -38866,11 +38887,11 @@ p {
     }
   `, Ql([Object(a.g)({
     type: Object
-  })], WallpaperItem.prototype, "wp", void 0), Ql([Object(a.g)({
+  })], Yl.prototype, "wp", void 0), Ql([Object(a.g)({
     type: Boolean
-  })], WallpaperItem.prototype, "disableLike", void 0), Ql([Object(a.g)({
+  })], Yl.prototype, "disableLike", void 0), Ql([Object(a.g)({
     type: Boolean
-  })], WallpaperItem.prototype, "disableCollect", void 0), WallpaperItem = Ql([Object(a.c)("wp-item")], WallpaperItem);
+  })], Yl.prototype, "disableCollect", void 0), Yl = Ql([Object(a.c)("wp-item")], Yl);
   var Xl = i(429),
     Zl = function (t, e, i, o) {
       var n,
@@ -38879,7 +38900,7 @@ p {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let WallpaperDefault = class extends s.a {
+  let Kl = class extends s.a {
     constructor() {
       super(...arguments), this._tabList = ["cloud-wallpaper", "wallpaper-auto"], this._activeTab = this._tabList[0], this._activeDefaultTab = ({
         currentTarget: t
@@ -38909,7 +38930,7 @@ p {
     }
     loadUserWpNeededRaw() {
       const t = [];
-      return t.push(customWallpaperLibrary.loadUserWallpaperLibrary(), ul.a.loadCollectionP(), ul.a.loadLikedP()), r.a.all(t);
+      return t.push(Rl.loadUserWallpaperLibrary(), ul.a.loadCollectionP(), ul.a.loadLikedP()), r.a.all(t);
     }
     _loadUserWpNeeded() {
       Object(x.c)(() => {
@@ -38924,14 +38945,14 @@ p {
       });
     }
     _registerReaction() {
-      Object(x.h)(() => ul.a.wpSource, (t) => customWallpaperLibrary.setPSource(t), {
+      Object(x.h)(() => ul.a.wpSource, t => Rl.setPSource(t), {
         fireImmediately: !0
-      }), Object(x.h)(() => Xl.userStore.isLogin, (t) => {
-        t || (ul.a.setCloudCollection([]), ul.a.setLiked([]), customWallpaperLibrary.setCustomLibrary([]), customWallpaperLibrary.clearCustomLibraryMap());
+      }), Object(x.h)(() => Xl.userStore.isLogin, t => {
+        t || (ul.a.setCloudCollection([]), ul.a.setLiked([]), Rl.setCustomLibrary([]), Rl.clearCustomLibraryMap());
       });
     }
     async _afterShow() {
-      await this.updateComplete, this._initHeaderBarPos(), this.initHeaderBar(), this._registerReaction(), wallpaperLibraryState.initDataIfNeeded();
+      await this.updateComplete, this._initHeaderBarPos(), this.initHeaderBar(), this._registerReaction(), wl.initDataIfNeeded();
     }
     updated(t) {
       t.has("open") && this.open && (this._life_once || (this._afterShow(), this._life_once = !0), this._lockLoadUserWp || this._loadUserWpNeeded(), this._$cloudWallpaper && this._$cloudWallpaper.whenOpen());
@@ -38966,9 +38987,9 @@ p {
     `;
     }
   };
-  WallpaperDefault.styles = hl, Zl([Object(a.g)({
+  Kl.styles = hl, Zl([Object(a.g)({
     type: Boolean
-  })], WallpaperDefault.prototype, "open", void 0), Zl([Object(a.h)(".modal-wallpaper-header .mw-header-bar")], WallpaperDefault.prototype, "_$headerBar", void 0), Zl([Object(a.i)(".modal-wallpaper-header .title")], WallpaperDefault.prototype, "_$headerItems", void 0), Zl([Object(a.f)()], WallpaperDefault.prototype, "_activeTab", void 0), Zl([Object(a.h)(".modal-wallpaper-content >.content-cloud-wallpaper")], WallpaperDefault.prototype, "_$cloudWallpaper", void 0), WallpaperDefault = Zl([Object(a.c)("wallpaper-default")], WallpaperDefault);
+  })], Kl.prototype, "open", void 0), Zl([Object(a.h)(".modal-wallpaper-header .mw-header-bar")], Kl.prototype, "_$headerBar", void 0), Zl([Object(a.i)(".modal-wallpaper-header .title")], Kl.prototype, "_$headerItems", void 0), Zl([Object(a.f)()], Kl.prototype, "_activeTab", void 0), Zl([Object(a.h)(".modal-wallpaper-content >.content-cloud-wallpaper")], Kl.prototype, "_$cloudWallpaper", void 0), Kl = Zl([Object(a.c)("wallpaper-default")], Kl);
   var Jl = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -38976,7 +38997,7 @@ p {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let ModalWallpaperDefault = class extends s.a {
+  let tc = class extends s.a {
     constructor() {
       super(...arguments), this.show = !1, this.onCloseModal = () => l.pluginStore.hideLast();
     }
@@ -38992,7 +39013,7 @@ p {
   };
   Jl([Object(a.g)({
     type: Boolean
-  })], ModalWallpaperDefault.prototype, "show", void 0), ModalWallpaperDefault = Jl([Object(a.c)("modal-wallpaper-default")], ModalWallpaperDefault);
+  })], tc.prototype, "show", void 0), tc = Jl([Object(a.c)("modal-wallpaper-default")], tc);
   var ec = a.b`:host {
   display: inline-block;
   height: 0;
@@ -39039,7 +39060,7 @@ p {
       const t = this.shadowRoot.querySelector(".modal-chatai-iframe");
       za.b.updateIframe(t), t.addEventListener("load", () => {
         this.postOpenChat();
-      }), window.addEventListener("message", (t) => {
+      }), window.addEventListener("message", t => {
         const {
           type: e
         } = t.data;
@@ -39194,9 +39215,9 @@ ul {
       if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
       return r > 3 && a && Object.defineProperty(e, i, a), a;
     };
-  let IDotExpanded = class extends a.a {
+  let lc = class extends a.a {
     constructor() {
-      super(...arguments), this.isDropdown = !1, this.disabled = !1, this.liNodes = [], this.renderDot = (t) => {
+      super(...arguments), this.isDropdown = !1, this.disabled = !1, this.liNodes = [], this.renderDot = t => {
         if (t.preventDefault(), t.stopPropagation(), this.disabled) return;
         this.classList.add("active");
         const e = document.createElement("div");
@@ -39204,7 +39225,7 @@ ul {
         const i = document.createElement("div");
         i.className = "infinity-modal";
         const o = document.createElement("ul");
-        if (o.className = "dot-ul", this.liNodes.forEach((t) => {
+        if (o.className = "dot-ul", this.liNodes.forEach(t => {
           t.style.cssText = "", o.appendChild(t);
         }), e.appendChild(i), e.appendChild(o), document.body.appendChild(e), "DIV" === t.currentTarget.tagName) {
           const e = t.currentTarget.getBoundingClientRect(),
@@ -39220,7 +39241,7 @@ ul {
             p = this.clientHeight * l.settingStore.sideScaleRatio;
           o.style.top = r + c + p >= s ? r - c + "px" : i + "px";
         }
-        o.addEventListener("click", (t) => {
+        o.addEventListener("click", t => {
           "LI" === t.target.tagName && (document.body.removeChild(e), this.classList.remove("active"));
         }), i.addEventListener("click", () => {
           document.body.removeChild(e), this.classList.remove("active");
@@ -39228,7 +39249,7 @@ ul {
       };
     }
     firstUpdated() {
-      this.dot.addEventListener("mousedown", (t) => t.stopPropagation()), this.dot.addEventListener("touchstart", (t) => t.stopPropagation()), this.dot.addEventListener("touchend", this.renderDot), this.dot.addEventListener("click", this.renderDot);
+      this.dot.addEventListener("mousedown", t => t.stopPropagation()), this.dot.addEventListener("touchstart", t => t.stopPropagation()), this.dot.addEventListener("touchend", this.renderDot), this.dot.addEventListener("click", this.renderDot);
     }
     render() {
       const t = {
@@ -39261,13 +39282,13 @@ ul {
       }
     }
   };
-  IDotExpanded.styles = ac, sc([Object(a.h)("#dot")], IDotExpanded.prototype, "dot", void 0), sc([Object(a.h)(".drop-wrapper")], IDotExpanded.prototype, "dropWrapper", void 0), sc([Object(a.h)("#slot")], IDotExpanded.prototype, "liSlot", void 0), sc([Object(a.g)({
+  lc.styles = ac, sc([Object(a.h)("#dot")], lc.prototype, "dot", void 0), sc([Object(a.h)(".drop-wrapper")], lc.prototype, "dropWrapper", void 0), sc([Object(a.h)("#slot")], lc.prototype, "liSlot", void 0), sc([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], IDotExpanded.prototype, "isDropdown", void 0), sc([Object(a.g)({
+  })], lc.prototype, "isDropdown", void 0), sc([Object(a.g)({
     type: Boolean,
     reflect: !0
-  })], IDotExpanded.prototype, "disabled", void 0), IDotExpanded = sc([Object(a.c)("i-dot-expanded")], IDotExpanded);
+  })], lc.prototype, "disabled", void 0), lc = sc([Object(a.c)("i-dot-expanded")], lc);
   var cc = a.b`.wrapper {
   position: relative;
   width: 800px;
@@ -39483,13 +39504,13 @@ input[type='checkbox']:checked + label::after {
     } = o.C,
     mc = [],
     bc = [];
-  let SettingGuide = class extends s.a {
+  let vc = class extends s.a {
     render() {
       const {
         webClickName: t
       } = l.settingStore;
       return a.e`
-      <div class="wrapper" @click=${(t) => t.stopPropagation()}>
+      <div class="wrapper" @click=${t => t.stopPropagation()}>
         <div class="close-btn" @click=${() => l.settingStore.toggleSettingHomeModal()}>
           <img src=${dc.a} />
         </div>
@@ -39502,7 +39523,7 @@ input[type='checkbox']:checked + label::after {
         <div class="content">
           ${t ? null : a.e`
                 <div class="items">
-                  ${i18n("set_infinity_to_homepage").split("_#_").filter(Boolean).map((t) => a.e` <p class="tips">${t}</p> `)}
+                  ${i18n("set_infinity_to_homepage").split("_#_").filter(Boolean).map(t => a.e` <p class="tips">${t}</p> `)}
                   <button class="setting-btn" @click=${this.handleSetting}>
                     <img
                       src="http://127.0.0.1:17841/cdn/icon/assets/btn-setting-home.png@2x.png"
@@ -39529,11 +39550,11 @@ input[type='checkbox']:checked + label::after {
           <div class="items">
             ${t ? a.e`
                   <div>
-                    ${i18n("set_homepage_title2").split("_#_").filter(Boolean).map((t) => a.e` <p class="tips">${t}</p> `)}
+                    ${i18n("set_homepage_title2").split("_#_").filter(Boolean).map(t => a.e` <p class="tips">${t}</p> `)}
                   </div>
                 ` : a.e`
                   <div>
-                    ${i18n("set_homepage_desc").split("_#_").filter(Boolean).map((t) => a.e` <p class="tips">${t}</p> `)}
+                    ${i18n("set_homepage_desc").split("_#_").filter(Boolean).map(t => a.e` <p class="tips">${t}</p> `)}
                   </div>
                 `}
             <div
@@ -39542,7 +39563,7 @@ input[type='checkbox']:checked + label::after {
         "m-40": t
       })}
             >
-              ${bc.map((t) => a.e`
+              ${bc.map(t => a.e`
                   <div class="b-items" @click=${() => this.handleClick(t.url)}>
                     <div>
                       <img .src=${t.src} />
@@ -39575,7 +39596,7 @@ input[type='checkbox']:checked + label::after {
       this.inputEle.checked = !t, l.settingStore.toggleShowSettingHome(this.inputEle.checked);
     }
   };
-  SettingGuide.styles = cc, gc([Object(a.h)("input")], SettingGuide.prototype, "inputEle", void 0), SettingGuide = gc([Object(a.c)("setting-guide")], SettingGuide);
+  vc.styles = cc, gc([Object(a.h)("input")], vc.prototype, "inputEle", void 0), vc = gc([Object(a.c)("setting-guide")], vc);
   var yc = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -39583,7 +39604,7 @@ input[type='checkbox']:checked + label::after {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let SettingHome = class extends s.a {
+  let wc = class extends s.a {
     constructor() {
       super(...arguments), this.open = !0;
     }
@@ -39609,7 +39630,7 @@ input[type='checkbox']:checked + label::after {
   };
   yc([Object(a.g)({
     type: Boolean
-  })], SettingHome.prototype, "open", void 0), SettingHome = yc([Object(a.c)("setting-home")], SettingHome);
+  })], wc.prototype, "open", void 0), wc = yc([Object(a.c)("setting-home")], wc);
   var xc = a.b`.wrapper {
   position: relative;
   width: 560px;
@@ -39806,10 +39827,10 @@ input[type='checkbox']:checked + label::after {
     };
   const Ic = [];
   for (let t = 1; t < 7; t++) Ic.push(i(785)(`./${t}.png`));
-  let LoginTipsContent = class extends s.a {
+  let jc = class extends s.a {
     render() {
       return a.e`
-      <div class="wrapper" @click=${(t) => t.stopPropagation()}>
+      <div class="wrapper" @click=${t => t.stopPropagation()}>
         <div class="close-btn" @click=${() => l.userStore.toggleLoginTipModal()}>
           <img src=${kc.a} />
         </div>
@@ -39837,7 +39858,7 @@ input[type='checkbox']:checked + label::after {
       l.userStore.toggleLoginTipModal(), l.userStore.openModal();
     }
   };
-  LoginTipsContent.styles = xc, LoginTipsContent = Ac([Object(a.c)("login-tips-content")], LoginTipsContent);
+  jc.styles = xc, jc = Ac([Object(a.c)("login-tips-content")], jc);
   var $c = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -39845,7 +39866,7 @@ input[type='checkbox']:checked + label::after {
     if ("object" == typeof Reflect && "function" == typeof Reflect.decorate) a = Reflect.decorate(t, e, i, o);else for (var s = t.length - 1; s >= 0; s--) (n = t[s]) && (a = (r < 3 ? n(a) : r > 3 ? n(e, i, a) : n(e, i)) || a);
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
-  let LoginTips = class extends s.a {
+  let Cc = class extends s.a {
     firstUpdated() {
       document.querySelector('infinito-portal-destination[name="login-tips"]').addEventListener("click", () => {
         l.userStore.closeLoginTipModal();
@@ -39866,7 +39887,7 @@ input[type='checkbox']:checked + label::after {
     `;
     }
   };
-  LoginTips = $c([Object(a.c)("login-tips")], LoginTips);
+  Cc = $c([Object(a.c)("login-tips")], Cc);
   var Tc = function (t, e, i, o) {
     var n,
       r = arguments.length,
@@ -39875,16 +39896,16 @@ input[type='checkbox']:checked + label::after {
     return r > 3 && a && Object.defineProperty(e, i, a), a;
   };
   i.e(32).then(i.bind(null, 813)), i.e(29).then(i.bind(null, 812)), i.e(31).then(i.bind(null, 814)), i.e(36).then(i.bind(null, 815)), async function () {
-    Fi.slave.listenMessage("tabs-time-to-switch-wallpaper", () => l.wallpaperStore.timeToSwitchWallpaper()), Fi.slave.listenMessage("tabs-sync", l.syncTabsStore), Fi.slave.listenMessage("tabs-sync-status", l.syncStore.changeSyncStatus), Fi.slave.listenMessage("tabs-reload", () => location.reload()), Fi.slave.listenMessage("websocket-sync", l.syncStore.getAutoLatest), (await Fi.slave.postTask("slave:prefetch")) && (await i.e(39).then(i.bind(null, 807))), o.l && (Fi.slave.listenMessage("master:tabs-update-bookmarks", () => topbarBookmarksState.updateBookmarks()), Fi.slave.listenMessage("master:gmail-number-updated", (t) => l.gmailStore.update(t)), Fi.slave.listenMessage("master:login", (t) => l.userStore.login3rdSuccess(t)), Fi.slave.listenMessage("master:cancelLogin", () => l.userStore.cancelLogin()));
+    Fi.slave.listenMessage("tabs-time-to-switch-wallpaper", () => l.wallpaperStore.timeToSwitchWallpaper()), Fi.slave.listenMessage("tabs-sync", l.syncTabsStore), Fi.slave.listenMessage("tabs-sync-status", l.syncStore.changeSyncStatus), Fi.slave.listenMessage("tabs-reload", () => location.reload()), Fi.slave.listenMessage("websocket-sync", l.syncStore.getAutoLatest), (await Fi.slave.postTask("slave:prefetch")) && (await i.e(39).then(i.bind(null, 807))), o.l && (Fi.slave.listenMessage("master:tabs-update-bookmarks", () => O.updateBookmarks()), Fi.slave.listenMessage("master:gmail-number-updated", t => l.gmailStore.update(t)), Fi.slave.listenMessage("master:login", t => l.userStore.login3rdSuccess(t)), Fi.slave.listenMessage("master:cancelLogin", () => l.userStore.cancelLogin()));
   }();
-  let PluginBox = class extends s.a {
+  let Ec = class extends s.a {
     firstUpdated() {
-      this.addEventListener("on-close", (t) => {
+      this.addEventListener("on-close", t => {
         t.stopPropagation(), this.hide();
       }), this.initNeededDom(["side-profile", "wallpaper"]), o.s && document.referrer.includes(o.v) && !sessionStorage.getItem("tutorial_reffer") && l.pluginStore.show("side-tutorial");
     }
     initNeededDom(t) {
-      requestIdleCallback((e) => {
+      requestIdleCallback(e => {
         for (; e.timeRemaining() && t.length > 0;) l.pluginStore.initDom(t.pop());
         t.length > 0 && this.initNeededDom(t);
       });
@@ -39923,7 +39944,7 @@ input[type='checkbox']:checked + label::after {
               <side-search></side-search>
             </i-side2>
           ` : null}
-      ${t["side-editicon"] || iconsUiState.iconEditing ? a.e`
+      ${t["side-editicon"] || B.iconEditing ? a.e`
             <i-side2 ?show="${e.includes("editIcon")}">
               <side-editicon></side-editicon>
             </i-side2>
@@ -39961,7 +39982,7 @@ input[type='checkbox']:checked + label::after {
       return this;
     }
   };
-  PluginBox = Tc([Object(a.c)("plugin-box")], PluginBox);
+  Ec = Tc([Object(a.c)("plugin-box")], Ec);
   const Pc = () => {
     const t = document.querySelector(".main-middle");
     t.classList.add("hide"), requestIdleCallback(() => {
@@ -39975,25 +39996,25 @@ input[type='checkbox']:checked + label::after {
       }, 30);
     },
     Mc = async () => {
-      console.time("level1-main"), await new r.a((t) => {
+      console.time("level1-main"), await new r.a(t => {
         Object(x.c)(() => {
           l.settingStore.firstSync && l.siteStore.firstSync && l.searchStore.firstSync && setTimeout(t, 0);
         }), document.oncontextmenu = function (t) {
           const e = t.composedPath()[0];
           return !!c.a.isInputType(e);
-        }, document.body.addEventListener("dragstart", (t) => {
+        }, document.body.addEventListener("dragstart", t => {
           t.preventDefault();
         }), c.a.send({
           key: "bg-open-newtab"
         });
-      }), Array.prototype.filter.call(document.body.children, (t) => "SCRIPT" !== t.nodeName).forEach((t) => {
-        t.addEventListener("wheel", (t) => {
+      }), Array.prototype.filter.call(document.body.children, t => "SCRIPT" !== t.nodeName).forEach(t => {
+        t.addEventListener("wheel", t => {
           t.ctrlKey && t.preventDefault();
         });
       }), window.__INFINITY__.startAnimationEnd ? Pc() : Rc(), console.timeEnd("level1-main");
     },
     Dc = async () => {
-      if (window.__INFINITY__.maxLocalFileSize = 5242880, window.__INFINITY__.xMaxLocalFileSize = 10485760, window.__INFINITY__.minFileMaxWidthOrHeight = 8192, console.time("level2-plugin"), await new r.a((t) => {
+      if (window.__INFINITY__.maxLocalFileSize = 5242880, window.__INFINITY__.xMaxLocalFileSize = 10485760, window.__INFINITY__.minFileMaxWidthOrHeight = 8192, console.time("level2-plugin"), await new r.a(t => {
         setTimeout(() => {
           t(null);
         }, 0);

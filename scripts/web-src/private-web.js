@@ -9,6 +9,114 @@
 (function () {
   "use strict";
 
+  // Small-screen adaptation. The upstream desktop drawer uses fixed 420px
+  // panels (and 360px cards) that overflow a phone viewport. This stylesheet
+  // is injected into the document and every open shadow root; it only applies
+  // below 620px, so the desktop layout is untouched.
+  var MOBILE_CSS = [
+    "@media (max-width: 620px) {",
+    "  i-side2 { --side-width: calc(100vw - 50px) !important; }",
+    "  .side-header { padding: 16px 20px !important; }",
+    "  .container { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }",
+    "  .global-scrollbar { max-width: 100% !important; }",
+    "  side-setting, side-user, side-icons { width: 100% !important; max-width: 100% !important; }",
+    "  .side-content { width: 100% !important; }",
+    "  .side-setting { width: 100% !important; max-width: 100% !important; }",
+    "  .side-setting .header-box { width: 100% !important; }",
+    "  .side-setting .header { max-width: 100% !important; margin: 8px 0 !important; }",
+    "  .side-setting > .global-scrollbar { padding: 0 12px 20px !important; }",
+    "  .side-setting .rule-box .rule-option,",
+    "  .side-setting .rule-box.slider-type .rule-option { width: 100% !important; max-width: 100% !important; }",
+    "  infinito-card { width: 100% !important; max-width: 100% !important; }",
+    "  .profile-side { width: 100% !important; }",
+    "  .aside-scrollbar { width: 92px !important; }",
+    "  .side-nav { padding-left: 6px !important; padding-right: 2px !important; }",
+    "  .side-nav .nav-item { padding: 9px 0 9px 2px !important; font-size: 12px !important; }",
+    "  .side-nav .nav-item-logo { width: 14px !important; height: 14px !important; margin-right: 6px !important; }",
+    "  .main { width: auto !important; flex: 1 1 auto !important; min-width: 0 !important;",
+    "          padding: 16px 8px 10px !important; box-sizing: border-box !important; }",
+    "  .main-scrollbar { min-width: 0 !important; }",
+    "  .card { padding: 8px 10px 12px !important; }",
+    "  .card-header .title { max-width: 96px !important; }",
+    "  .card-header .img-box { width: 46px !important; height: 46px !important; }",
+    "  .card-footer .add-btn { min-width: 80px !important; }",
+    "  .side-notes { flex-direction: column !important; }",
+    "  .side-notes-left { width: 100% !important; height: 130px !important; }",
+    "  .side-notes-right { width: 100% !important; }",
+    "  .note-editor { width: 100% !important; }",
+    "  .modal-wallpaper { width: calc(100vw - 24px) !important; max-width: calc(100vw - 24px) !important;",
+    "                     height: min(520px, calc(100vh - 24px)) !important; }",
+    "  .modal-wallpaper .modal-wallpaper-header { margin-left: 16px !important; margin-right: 16px !important; }",
+    "  .cloud-wallpaper .cloud-wallpaper-header { padding: 12px 12px 10px !important; }",
+    "  .cloud-wallpaper .cloud-wallpaper-body { padding-left: 12px !important; padding-right: 12px !important; }",
+    "  .cloud-wallpaper .cloud-wallpaper-body .cloud-wallpaper-filter { display: none !important; }",
+    "  .cloud-wallpaper .cloud-wallpaper-body .cloud-wallpaper-content .wp-items .wp-item,",
+    "  .cloud-wallpaper .cloud-wallpaper-body .cloud-wallpaper-content .wp-local-items .pick-local-button {",
+    "    width: calc(50% - 6px) !important; height: 92px !important;",
+    "    margin-right: 6px !important; margin-bottom: 10px !important;",
+    "  }",
+    "  .cloud-wallpaper .cloud-wallpaper-body .cloud-wallpaper-content .wp-items .wp-item:nth-child(2n) {",
+    "    margin-right: 0 !important;",
+    "  }",
+    "  img, input, select, textarea, button { max-width: 100% !important; }",
+    "}",
+  ].join("\n");
+
+  function ensureMobileStyle(root) {
+    if (!root || !root.querySelector) return;
+    var target = root.head || root;
+    if (target.querySelector && target.querySelector("style[data-infinity-mobile]")) return;
+    var style = document.createElement("style");
+    style.setAttribute("data-infinity-mobile", "1");
+    style.textContent = MOBILE_CSS;
+    target.appendChild(style);
+  }
+
+  function scan(root) {
+    if (!root || !root.querySelector) return;
+    ensureMobileStyle(root);
+    var all = root.querySelectorAll("*");
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].shadowRoot) scan(all[i].shadowRoot);
+    }
+  }
+
+  function scanTree(node) {
+    if (!node || node.nodeType !== 1) return;
+    if (node.shadowRoot) scan(node.shadowRoot);
+    if (!node.querySelectorAll) return;
+    var all = node.querySelectorAll("*");
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].shadowRoot) scan(all[i].shadowRoot);
+    }
+  }
+
+  // Components build their shadow roots lazily (the drawer is created on
+  // first open), so cover both the roots that already exist and future ones.
+  if (window.Element && Element.prototype.attachShadow) {
+    var nativeAttachShadow = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) {
+      var root = nativeAttachShadow.call(this, init);
+      ensureMobileStyle(root);
+      return root;
+    };
+  }
+  scan(document);
+  [0, 100, 500, 1500].forEach(function (ms) {
+    setTimeout(function () { scan(document); }, ms);
+  });
+  document.addEventListener("click", function () {
+    setTimeout(function () { scan(document); }, 0);
+  }, true);
+  if (window.MutationObserver) {
+    new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var added = records[i].addedNodes;
+        for (var j = 0; j < added.length; j++) scanTree(added[j]);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   var CARD_ID = "infinity-about-card";
   var webVersion = "";
   var extensionInfo = null;

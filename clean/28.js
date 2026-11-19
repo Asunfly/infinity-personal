@@ -1,52 +1,52 @@
 (window.webpackJsonp = window.webpackJsonp || []).push([[28, 39], {
-  13: function (e, t, require) {
+  13: function (e, t, n) {
     "use strict";
 
-    require.d(t, "a", function () {
-      return StorageManager;
-    }), require.d(t, "d", function () {
-      return noteStorage;
-    }), require.d(t, "g", function () {
-      return searchStorage;
-    }), require.d(t, "h", function () {
-      return settingStorage;
-    }), require.d(t, "i", function () {
-      return siteStorage;
-    }), require.d(t, "j", function () {
-      return syncStorage;
-    }), require.d(t, "k", function () {
-      return todoStorage;
-    }), require.d(t, "l", function () {
-      return userStorage;
-    }), require.d(t, "n", function () {
-      return wallpaperStorage;
-    }), require.d(t, "o", function () {
-      return weatherStorage;
-    }), require.d(t, "m", function () {
-      return wallpaperAutoDataStorage;
-    }), require.d(t, "b", function () {
-      return bookmarksStorage;
-    }), require.d(t, "c", function () {
-      return gmailStorage;
-    }), require.d(t, "f", function () {
-      return privacyStorage;
-    }), require.d(t, "e", function () {
-      return notificationStorage;
+    n.d(t, "a", function () {
+      return f;
+    }), n.d(t, "d", function () {
+      return p;
+    }), n.d(t, "g", function () {
+      return m;
+    }), n.d(t, "h", function () {
+      return h;
+    }), n.d(t, "i", function () {
+      return w;
+    }), n.d(t, "j", function () {
+      return y;
+    }), n.d(t, "k", function () {
+      return b;
+    }), n.d(t, "l", function () {
+      return v;
+    }), n.d(t, "n", function () {
+      return E;
+    }), n.d(t, "o", function () {
+      return k;
+    }), n.d(t, "m", function () {
+      return S;
+    }), n.d(t, "b", function () {
+      return x;
+    }), n.d(t, "c", function () {
+      return O;
+    }), n.d(t, "f", function () {
+      return C;
+    }), n.d(t, "e", function () {
+      return j;
     });
-    var storeKeys,
-      promiseModule = require(5),
-      promiseInterop = require.n(promiseModule),
-      configModule = (require(7), require(0)),
-      runtimeEnv = require(50),
-      localForageModule = require(23),
-      localForage = require.n(localForageModule),
-      offscreenStorage = require(166);
-    async function setStorage(e, t, n, r = !1) {
+    var r,
+      a = n(5),
+      o = n.n(a),
+      i = (n(7), n(0)),
+      s = n(50),
+      c = n(23),
+      u = n.n(c),
+      l = n(166);
+    async function d(e, t, n, r = !1) {
       try {
-        if ("idb" === n) await localForage.a.setItem(e, t);else if ("localstorage" === n) {
+        if ("idb" === n) await u.a.setItem(e, t);else if ("localstorage" === n) {
           let n = t;
-          r || (n = JSON.stringify(t)), configModule.l && runtimeEnv.a ? await Object(offscreenStorage.d)(e, n) : localStorage.setItem(e, n);
-        } else "storage.local" === n && (await new promiseInterop.a((n, r) => chrome.storage.local.set({
+          r || (n = JSON.stringify(t)), i.l && s.a ? await Object(l.d)(e, n) : localStorage.setItem(e, n);
+        } else "storage.local" === n && (await new o.a((n, r) => chrome.storage.local.set({
           [e]: t
         }, () => {
           const e = chrome.runtime.lastError;
@@ -61,9 +61,9 @@
         };
       }
     }
-    async function removeStorage(e, t) {
+    async function g(e, t) {
       try {
-        return "idb" === t ? await localForage.a.removeItem(e) : "localstorage" === t ? configModule.l && runtimeEnv.a ? await Object(offscreenStorage.c)(e) : localStorage.removeItem(e) : "storage.local" === t && (await new promiseInterop.a((t, n) => chrome.storage.local.remove(e, () => {
+        return "idb" === t ? await u.a.removeItem(e) : "localstorage" === t ? i.l && s.a ? await Object(l.c)(e) : localStorage.removeItem(e) : "storage.local" === t && (await new o.a((t, n) => chrome.storage.local.remove(e, () => {
           const e = chrome.runtime.lastError;
           e && n(e), t(null);
         }))), {
@@ -77,8 +77,8 @@
     }
     !function (e) {
       e.storeNote = "store-notes", e.storeSearch = "store-search", e.storeSetting = "store-setting", e.storeSite = "store-site", e.storeSync = "store-sync", e.storeTodo = "store-todo", e.storeUser = "store-user", e.storeWallpaper = "store-wallpaper", e.storeWeather = "store-weather", e.storeBookmarks = "store-bookmarks", e.storeGmail = "store-gmail", e.storePrivacy = "store-privacy", e.storeWallpaperAutoData = "store-wallpaper-auto-data", e.storeNotification = "store-notification";
-    }(storeKeys || (storeKeys = {}));
-    class StorageManager {
+    }(r || (r = {}));
+    class f {
       constructor(e, t, n) {
         this.options = {
           ensureStringValue: !1,
@@ -91,29 +91,29 @@
       static async deleteAllForLogout() {
         const e = Array.from(this.instanceKeyMapper.values());
         let t;
-        return (await promiseInterop.a.all(e.map(async (e) => await e.deleteForLogout()))).some((e) => !!e.error && (t = e.error, !0)) ? {
+        return (await o.a.all(e.map(async e => await e.deleteForLogout()))).some(e => !!e.error && (t = e.error, !0)) ? {
           error: t
         } : {
           data: !0
         };
       }
       setInstanceMapper() {
-        StorageManager.instanceKeyMapper.set(this.key, this);
+        f.instanceKeyMapper.set(this.key, this);
       }
       async create(e) {
-        return await setStorage(this.key, e, this.type);
+        return await d(this.key, e, this.type);
       }
       async read(e) {
         return await async function (e, t, n = !1) {
           try {
             if ("idb" === t) {
               return {
-                data: await localForage.a.getItem(e)
+                data: await u.a.getItem(e)
               };
             }
             if ("localstorage" === t) {
               let t;
-              return t = configModule.l && runtimeEnv.a ? await Object(offscreenStorage.a)(e) : localStorage.getItem(e), !n && t ? "undefined" === t ? {
+              return t = i.l && s.a ? await Object(l.a)(e) : localStorage.getItem(e), !n && t ? "undefined" === t ? {
                 data: void 0
               } : {
                 data: JSON.parse(t)
@@ -123,7 +123,7 @@
             }
             if ("storage.local" === t) {
               return {
-                data: await new promiseInterop.a((t, n) => chrome.storage.local.get(e, (r) => {
+                data: await new o.a((t, n) => chrome.storage.local.get(e, r => {
                   const a = chrome.runtime.lastError;
                   a && n(a), t(null == r ? void 0 : r[e]);
                 }))
@@ -155,7 +155,7 @@
         };
       }
       async delete(e) {
-        return await removeStorage(this.key, e || this.type);
+        return await g(this.key, e || this.type);
       }
       async deleteWithRetain(...e) {
         if (0 === e.length) return {
@@ -172,7 +172,7 @@
         };
         if (t && "object" == typeof t) {
           const n = {};
-          return e.forEach((e) => {
+          return e.forEach(e => {
             n[e] = t[e];
           }), await this.create(n);
         }
@@ -188,53 +188,53 @@
         } : await this.delete();
       }
     }
-    StorageManager.instanceKeyMapper = new Map();
-    const noteStorage = new StorageManager(storeKeys.storeNote, "idb"),
-      searchStorage = new class extends StorageManager {
+    f.instanceKeyMapper = new Map();
+    const p = new f(r.storeNote, "idb"),
+      m = new class extends f {
         async create(e) {
           return "localstorage" !== this.type && setTimeout(() => {
-            setStorage(this.key, e, "localstorage");
+            d(this.key, e, "localstorage");
           }, 0), super.create(e);
         }
         async delete() {
           return "localstorage" !== this.type && requestAnimationFrame(() => {
-            removeStorage(this.key, "localstorage");
+            g(this.key, "localstorage");
           }), super.delete();
         }
         async deleteForLogout() {
           return await super.deleteWithRetain("ignoreSuggest");
         }
-      }(storeKeys.storeSearch, configModule.i ? "localstorage" : "idb"),
-      settingStorage = new class extends StorageManager {
+      }(r.storeSearch, i.i ? "localstorage" : "idb"),
+      h = new class extends f {
         async create(e) {
           return "localstorage" !== this.type && setTimeout(() => {
-            setStorage(this.key, e, "localstorage");
+            d(this.key, e, "localstorage");
           }, 0), super.create(e);
         }
         async delete() {
           return "localstorage" !== this.type && requestAnimationFrame(() => {
-            removeStorage(this.key, "localstorage");
+            g(this.key, "localstorage");
           }), super.delete();
         }
         async deleteForLogout() {
           return await super.deleteWithRetain("permission");
         }
-      }(storeKeys.storeSetting, configModule.i ? "localstorage" : "idb"),
-      siteStorage = new class extends StorageManager {
+      }(r.storeSetting, i.i ? "localstorage" : "idb"),
+      w = new class extends f {
         async create(e) {
           return "localstorage" !== this.type && setTimeout(() => {
-            setStorage(this.key, e, "localstorage");
+            d(this.key, e, "localstorage");
           }, 0), super.create(e);
         }
         async delete() {
           return "localstorage" !== this.type && requestAnimationFrame(() => {
-            removeStorage(this.key, "localstorage");
+            g(this.key, "localstorage");
           }), super.delete();
         }
-      }(storeKeys.storeSite, configModule.i ? "localstorage" : "idb"),
-      syncStorage = new class extends StorageManager {
+      }(r.storeSite, i.i ? "localstorage" : "idb"),
+      y = new class extends f {
         constructor() {
-          super(...arguments), this.userStore = null, this.sendTabsSync = (e) => {
+          super(...arguments), this.userStore = null, this.sendTabsSync = e => {
             console.warn("SyncStorageManager ~ sync: need inject sendTabsSync", e);
           };
         }
@@ -268,48 +268,48 @@
           });
           return this.sendTabsSync(this.key), i;
         }
-      }(storeKeys.storeSync, "idb"),
-      todoStorage = new StorageManager(storeKeys.storeTodo, "idb"),
-      userStorage = new StorageManager(storeKeys.storeUser, configModule.i ? "localstorage" : "idb"),
-      wallpaperStorage = new StorageManager(storeKeys.storeWallpaper, "idb"),
-      weatherStorage = new StorageManager(storeKeys.storeWeather, "idb"),
-      wallpaperAutoDataStorage = new StorageManager(storeKeys.storeWallpaperAutoData, "idb"),
-      bookmarksStorage = new StorageManager(storeKeys.storeBookmarks, "localstorage", {
+      }(r.storeSync, "idb"),
+      b = new f(r.storeTodo, "idb"),
+      v = new f(r.storeUser, i.i ? "localstorage" : "idb"),
+      E = new f(r.storeWallpaper, "idb"),
+      k = new f(r.storeWeather, "idb"),
+      S = new f(r.storeWallpaperAutoData, "idb"),
+      x = new f(r.storeBookmarks, "localstorage", {
         keepWithLogout: !0
       }),
-      gmailStorage = new StorageManager(storeKeys.storeGmail, "localstorage", {
+      O = new f(r.storeGmail, "localstorage", {
         keepWithLogout: !0
       }),
-      privacyStorage = new StorageManager(storeKeys.storePrivacy, "localstorage", {
+      C = new f(r.storePrivacy, "localstorage", {
         keepWithLogout: !0
       }),
-      notificationStorage = new StorageManager(storeKeys.storeNotification, "idb");
+      j = new f(r.storeNotification, "idb");
   },
-  36: function (e, t, require) {
+  36: function (e, t, n) {
     "use strict";
 
-    require.d(t, "d", function () {
-      return wallpaperCacheKey;
-    }), require.d(t, "e", function () {
-      return base64ImageKey;
-    }), require.d(t, "f", function () {
-      return safariVersionMatch;
-    }), require.d(t, "g", function () {
-      return webpFormatPrefix;
-    }), require.d(t, "b", function () {
-      return defaultWallpaperUrl;
-    }), require.d(t, "c", function () {
-      return buildWallpaperCacheUrl;
-    }), require.d(t, "a", function () {
+    n.d(t, "d", function () {
+      return r;
+    }), n.d(t, "e", function () {
+      return a;
+    }), n.d(t, "f", function () {
+      return o;
+    }), n.d(t, "g", function () {
+      return i;
+    }), n.d(t, "b", function () {
+      return s;
+    }), n.d(t, "c", function () {
+      return c;
+    }), n.d(t, "a", function () {
       return u;
     });
-    require(19);
-    const wallpaperCacheKey = "store-wallpaper-cache",
-      base64ImageKey = "infinity-image-base64",
-      safariVersionMatch = navigator.userAgent.toLowerCase().match(/version\/([\d.]+).*safari/),
-      webpFormatPrefix = "format/webp/",
-      defaultWallpaperUrl = "http://127.0.0.1:17841/cdn/img/findaphoto/bigLink/default.png",
-      buildWallpaperCacheUrl = () => `${defaultWallpaperUrl}?imageView2/2/w/${screen.width}/${safariVersionMatch ? "" : webpFormatPrefix}interlace/1`,
+    n(19);
+    const r = "store-wallpaper-cache",
+      a = "infinity-image-base64",
+      o = navigator.userAgent.toLowerCase().match(/version\/([\d.]+).*safari/),
+      i = "format/webp/",
+      s = "http://127.0.0.1:17841/cdn/img/findaphoto/bigLink/default.png",
+      c = () => `${s}?imageView2/2/w/${screen.width}/${o ? "" : i}interlace/1`,
       u = !0;
   },
   397: function (e, t, n) {
@@ -412,52 +412,52 @@
       return r(e) && (void 0 !== (t = e[o]) ? !!t : "RegExp" == a(e));
     };
   },
-  51: function (e, t, require) {
+  51: function (e, t, n) {
     "use strict";
 
-    require.d(t, "a", function () {
-      return resolveIconUrl;
-    }), require.d(t, "b", function () {
-      return withImageParams;
-    }), require.d(t, "c", function () {
-      return withBlurredThumbnail;
+    n.d(t, "a", function () {
+      return i;
+    }), n.d(t, "b", function () {
+      return s;
+    }), n.d(t, "c", function () {
+      return c;
     });
-    var wallpaperCache = require(36);
-    const httpUrlPattern = /^http[s]?:\/\//;
-    function isHttpUrl(e) {
-      return httpUrlPattern.test(e);
+    var r = n(36);
+    const a = /^http[s]?:\/\//;
+    function o(e) {
+      return a.test(e);
     }
-    const resolveIconUrl = (e, t) => {
+    const i = (e, t) => {
       const n = "http://127.0.0.1:17841/cdn/icon/assets/images/" + e;
-      return !0 === t ? withImageParams(n) : !1 === t ? n : /\.(png|jpg|jpeg)$/.test(e) ? withImageParams(n) : n;
+      return !0 === t ? s(n) : !1 === t ? n : /\.(png|jpg|jpeg)$/.test(e) ? s(n) : n;
     };
-    function withImageParams(e) {
-      return isHttpUrl(e) ? e.includes("?") ? e : wallpaperCache.f ? e + "?imageView2/0/q/100" : e + "?imageView2/0/format/webp/q/100" : e;
+    function s(e) {
+      return o(e) ? e.includes("?") ? e : r.f ? e + "?imageView2/0/q/100" : e + "?imageView2/0/format/webp/q/100" : e;
     }
-    function withBlurredThumbnail(e) {
-      return isHttpUrl(e) ? e.includes("?") ? e : wallpaperCache.f ? e + "?imageMogr2/thumbnail/240x/blur/1x0/quality/100|imageslim" : e + "?imageMogr2/thumbnail/240x/format/webp/blur/1x0/quality/100|imageslim" : e;
+    function c(e) {
+      return o(e) ? e.includes("?") ? e : r.f ? e + "?imageMogr2/thumbnail/240x/blur/1x0/quality/100|imageslim" : e + "?imageMogr2/thumbnail/240x/format/webp/blur/1x0/quality/100|imageslim" : e;
     }
   },
-  807: function (e, t, require) {
+  807: function (e, t, n) {
     "use strict";
 
-    require.r(t);
-    require(7);
-    var promiseModule = require(5),
-      promiseInterop = require.n(promiseModule);
-    function loadImage(e) {
-      return new promiseInterop.a((t) => {
+    n.r(t);
+    n(7);
+    var r = n(5),
+      a = n.n(r);
+    function o(e) {
+      return new a.a(t => {
         const n = new Image();
         n.onload = function () {
           n.onload = null, t(n);
         }, n.src = e;
       });
     }
-    var storageManagers = require(13);
-    var iconUrlHelpers = require(51);
-    var configModule = require(0);
-    require(19), require(64), require(397);
-    const browserInfo = function () {
+    var i = n(13);
+    var s = n(51);
+    var c = n(0);
+    n(19), n(64), n(397);
+    const u = function () {
       function e(e) {
         return /cpu (?:iphone )?os (\d+_\d+)/.test(e) ? parseFloat(RegExp.$1.replace("_", ".")) : 2;
       }
@@ -577,44 +577,44 @@
         };
       }();
     }();
-    let browserName = browserInfo.browser.name;
-    if ("chrome" === browserName) {
-      const e = browserInfo.browser.chrome;
-      e.includes("(qq") ? browserName = "qq" : e.includes("(sougou)") ? browserName = "sogou" : configModule.G ? browserName = "360p" : e.includes("(360EE") && (browserName = "360safe");
+    let l = u.browser.name;
+    if ("chrome" === l) {
+      const e = u.browser.chrome;
+      e.includes("(qq") ? l = "qq" : e.includes("(sougou)") ? l = "sogou" : c.G ? l = "360p" : e.includes("(360EE") && (l = "360safe");
     }
-    var defaultAssets = require(162);
-    const preloadTasks = [async function () {
+    var d = n(162);
+    const g = [async function () {
       const {
         data: e,
         error: t
-      } = await storageManagers.o.read();
+      } = await i.o.read();
       if (t || !e) return;
       const {
           list: n
         } = e,
         r = [];
       if (!(null == n ? void 0 : n.length)) return;
-      n.map((e) => r.push(...e.items));
-      let s = r.map((e) => e.conditionCode);
-      s = [...new Set(s)], await promiseInterop.a.all(s.map((e) => loadImage(`http://127.0.0.1:17841/cdn/icon/assets/weather/code_${Number(e)}.png`)));
+      n.map(e => r.push(...e.items));
+      let s = r.map(e => e.conditionCode);
+      s = [...new Set(s)], await a.a.all(s.map(e => o(`http://127.0.0.1:17841/cdn/icon/assets/weather/code_${Number(e)}.png`)));
     }, async function () {
       try {
         const {
           data: e,
           error: t
-        } = await storageManagers.g.read();
+        } = await i.g.read();
         if (t || !e) return;
         const n = e.list;
-        await promiseInterop.a.all(n.map(({
+        await a.a.all(n.map(({
           logo: e
-        }) => loadImage(Object(iconUrlHelpers.b)(e))));
+        }) => o(Object(s.b)(e))));
       } catch (e) {}
     }, async function () {
       try {
         const {
           data: e,
           error: t
-        } = await storageManagers.d.read();
+        } = await i.d.read();
         if (t || !e) return;
         const n = e.list,
           r = [];
@@ -623,47 +623,47 @@
         }) => {
           const t = document.createElement("div");
           t.innerHTML = e;
-          t.querySelectorAll("img").forEach((e) => {
-            r.push(loadImage(e.getAttribute("src")));
+          t.querySelectorAll("img").forEach(e => {
+            r.push(o(e.getAttribute("src")));
           });
-        }), await promiseInterop.a.all(r);
+        }), await a.a.all(r);
       } catch (e) {}
     }, async function () {
-      const e = ["error.png", "loading.png", "network-error.png", "success.png"].map((e) => Object(iconUrlHelpers.a)(e, !1));
+      const e = ["error.png", "loading.png", "network-error.png", "success.png"].map(e => Object(s.a)(e, !1));
       try {
         const t = [];
-        t.push(...e.map((e) => loadImage(e))), await promiseInterop.a.all(t);
+        t.push(...e.map(e => o(e))), await a.a.all(t);
       } catch (e) {}
     }, async function () {
       var e;
-      const t = Object(iconUrlHelpers.a)("syncing.png", !1),
-        n = Object(iconUrlHelpers.a)("sync_failed.png", !1),
-        r = Object(iconUrlHelpers.a)("add_engine.gif", !1),
-        u = Object(iconUrlHelpers.a)("setting/animate-default.png"),
-        g = Object(iconUrlHelpers.a)("setting/animate-default-active.png"),
-        f = Object(iconUrlHelpers.a)("setting/animate-bounce.png"),
-        p = Object(iconUrlHelpers.a)("setting/animate-bounce-active.png"),
-        m = Object(iconUrlHelpers.a)("setting/animate-easin.png"),
-        h = Object(iconUrlHelpers.a)("setting/animate-easin-active.png"),
-        w = Object(iconUrlHelpers.a)("setting/edit.svg", !1),
-        y = Object(iconUrlHelpers.a)("back.svg", !1),
-        b = Object(iconUrlHelpers.b)("http://127.0.0.1:17841/cdn/icon/assets/background_image/login-bg.png");
+      const t = Object(s.a)("syncing.png", !1),
+        n = Object(s.a)("sync_failed.png", !1),
+        r = Object(s.a)("add_engine.gif", !1),
+        u = Object(s.a)("setting/animate-default.png"),
+        g = Object(s.a)("setting/animate-default-active.png"),
+        f = Object(s.a)("setting/animate-bounce.png"),
+        p = Object(s.a)("setting/animate-bounce-active.png"),
+        m = Object(s.a)("setting/animate-easin.png"),
+        h = Object(s.a)("setting/animate-easin-active.png"),
+        w = Object(s.a)("setting/edit.svg", !1),
+        y = Object(s.a)("back.svg", !1),
+        b = Object(s.b)("http://127.0.0.1:17841/cdn/icon/assets/background_image/login-bg.png");
       let v = [];
-      ["360p", "360safe"].includes(browserName) ? v = [] : ["360safe", "qq", "sogou", "chrome", "safari", "edge", "firefox"].includes(browserName) && (v = [1, 2]), !configModule.C.isZh && ["360safe", "qq", "sogou"].includes(browserName) && (v = []), v.length && (v = v.map((e) => Object(iconUrlHelpers.b)(`http://127.0.0.1:17841/cdn/icon/assets/set_homepage/browser/${browserName}/${configModule.C.lang}-${e}.jpg`)));
+      ["360p", "360safe"].includes(l) ? v = [] : ["360safe", "qq", "sogou", "chrome", "safari", "edge", "firefox"].includes(l) && (v = [1, 2]), !c.C.isZh && ["360safe", "qq", "sogou"].includes(l) && (v = []), v.length && (v = v.map(e => Object(s.b)(`http://127.0.0.1:17841/cdn/icon/assets/set_homepage/browser/${l}/${c.C.lang}-${e}.jpg`)));
       try {
         const {
           data: s,
           error: c
-        } = await storageManagers.l.read();
+        } = await i.l.read();
         if (c) return;
-        const l = (null === (e = null == s ? void 0 : s.userInfo) || void 0 === e ? void 0 : e.avatar) || defaultAssets.g;
-        await promiseInterop.a.all([l, t, n, r, u, f, m, y, g, p, h, w, b, ...v].filter(Boolean).map((e) => loadImage(e)));
+        const l = (null === (e = null == s ? void 0 : s.userInfo) || void 0 === e ? void 0 : e.avatar) || d.g;
+        await a.a.all([l, t, n, r, u, f, m, y, g, p, h, w, b, ...v].filter(Boolean).map(e => o(e)));
       } catch (e) {}
     }];
     !function e() {
-      requestIdleCallback(async (t) => {
-        for (; t.timeRemaining() > 0 && preloadTasks.length > 0;) await preloadTasks.pop()();
-        preloadTasks.length > 0 && e();
+      requestIdleCallback(async t => {
+        for (; t.timeRemaining() > 0 && g.length > 0;) await g.pop()();
+        g.length > 0 && e();
       });
     }();
   }

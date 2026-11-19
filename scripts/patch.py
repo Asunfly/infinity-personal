@@ -47,6 +47,7 @@ PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORIGINAL = os.path.join(PROJECT, "original", "wemark")
 REBUILD = os.path.join(PROJECT, "rebuild")
 LEGACY_NORMALIZER = os.path.join(PROJECT, "scripts", "legacy-url-normalizer.js")
+PROJECT_VERSION = "0.0.1"
 
 
 def main():
@@ -132,6 +133,9 @@ def main():
         print(r.stderr, end="")
         sys.exit(1)
 
+    # 2c1. private project version (after rename-5js exposes extensionVersion)
+    set_project_version()
+
     # 2d. Legacy email/SMS-code pages use a Secure captcha cookie, which is
     # rejected on plain-HTTP LAN origins. Fall back to the body token there.
     _patch_support_cookie()
@@ -205,6 +209,54 @@ def remove_ai_chat():
     with open(html, "w", encoding="utf-8") as f:
         f.write(text)
     print("  hid .btn-chatai in newtab/index.html")
+
+
+def set_project_version():
+    """Use the private project version (0.0.1) in the manifest, the runtime
+    config and the About card. The extension marks 'local' only when its
+    configured backend host is a loopback address; the production zip gets
+    the same bundle with the base URL rewritten by extension-package.js, so
+    the runtime check removes the marker there automatically."""
+    manifest = os.path.join(REBUILD, "manifest.json")
+    with open(manifest, "r", encoding="utf-8") as f:
+        m = json.load(f)
+    old_version = str(m.get("version") or "11.0.41")
+    m["version"] = PROJECT_VERSION
+    with open(manifest, "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=2)
+
+    # Each entry bundle (newtab, popup, background, account chunks) carries
+    # its own copy of webpack module 0. Module 0 is whatever copy loaded
+    # first, so patch every copy, not just 5.js.
+    old_literal = json.dumps(old_version)
+    new_literal = json.dumps(PROJECT_VERSION)
+    version_count = 0
+    for p in _iter_files(REBUILD, (".js",)):
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        n = text.count(old_literal)
+        if not n:
+            continue
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text.replace(old_literal, new_literal))
+        version_count += n
+    assert version_count > 0, "extension version literal not found in bundles"
+
+    js14 = os.path.join(REBUILD, "14.js")
+    with open(js14, "r", encoding="utf-8", errors="ignore") as f:
+        text = f.read()
+    old_about = '<p class="version">v${o.z}</p>'
+    assert text.count(old_about) == 1, "About version markup not found"
+    local_marker = (
+        '<p class="version">v${o.z}'
+        '${/^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/.test('
+        '(function(){try{return new URL(o.B).hostname}catch(e){return""}})())'
+        '?" local":""}</p>'
+    )
+    text = text.replace(old_about, local_marker, 1)
+    with open(js14, "w", encoding="utf-8") as f:
+        f.write(text)
+    print(f"  version: {PROJECT_VERSION} (local marker for loopback backend)")
 
 
 def hide_retired_ui():
@@ -431,7 +483,10 @@ def debrand(mock):
     text = text.replace(
         site_merge,
         "mergeRemote(t,e){if(!t.sites)return;" + norm_js +
-        "__normalizeLegacySites(t.sites,location.origin);"
+        # Extension pages have a chrome-extension:// origin, so asset paths
+        # must be absolute. The build base is known here; the zip packager
+        # rewrites this literal to PUBLIC_BASE_URL for each deployment.
+        "__normalizeLegacySites(t.sites," + json.dumps(mock) + ");"
         "const i=Object(h.getCurrentWeather)()",
         1,
     )

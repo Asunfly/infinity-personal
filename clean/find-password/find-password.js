@@ -717,9 +717,9 @@
     e(7);
     (async () => {
       const {
-        initI18n: initI18n
+        initI18n: t
       } = await Promise.all([e.e(4), e.e(5)]).then(e.bind(null, 6));
-      await initI18n(), await Promise.all([e.e(0), e.e(1), e.e(2), e.e(3), e.e(26)]).then(e.bind(null, 604));
+      await t(), await Promise.all([e.e(0), e.e(1), e.e(2), e.e(3), e.e(26)]).then(e.bind(null, 604));
     })();
   },
   58: function (t, n) {
