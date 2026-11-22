@@ -10,7 +10,9 @@
  *   node scripts/reset-password.mjs <email> [new-password]
  *
  * Docker:
- *   docker compose exec infinity-personal node scripts/reset-password.mjs <email>
+ *   docker compose exec -u node infinity-personal node scripts/reset-password.mjs <email>
+ *   (-u node: run as the server's user, so nothing in the data directory
+ *   ends up owned by root)
  *
  * Without a password argument a random one is generated and printed once.
  * Every existing session of the account is signed out.

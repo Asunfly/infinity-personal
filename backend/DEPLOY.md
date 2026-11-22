@@ -129,14 +129,15 @@ WantedBy=multi-user.target
 
 ```bash
 # 办法一：直接设新密码（不给密码则随机生成并打印一次）；该账号的所有登录会话随即失效
-docker compose exec infinity-personal node scripts/reset-password.mjs --list
-docker compose exec infinity-personal node scripts/reset-password.mjs someone@example.com
-docker compose exec infinity-personal node scripts/reset-password.mjs someone@example.com 'new-password'
+docker compose exec -u node infinity-personal node scripts/reset-password.mjs --list
+docker compose exec -u node infinity-personal node scripts/reset-password.mjs someone@example.com
+docker compose exec -u node infinity-personal node scripts/reset-password.mjs someone@example.com 'new-password'
 
 # 办法二：用户在“找回密码”页提交邮箱后，一次性验证码会写进服务日志（10 分钟内有效，只能用一次）
 docker compose logs --since 10m infinity-personal | grep reset-code
 ```
 
+`-u node` 让脚本以服务进程的身份运行（`docker compose exec` 默认是 root，由它新建的文件服务进程写不了）。
 不用 Docker 时在 `backend/` 目录下执行 `node scripts/reset-password.mjs ...`；验证码在
 `server.log`（或 systemd journal）里。固定验证码 `123456` 不能再用来重置密码。
 
