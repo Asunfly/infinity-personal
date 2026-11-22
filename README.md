@@ -203,9 +203,9 @@ cd backend && npm run test:web     # 或 node scripts/test-web.mjs
 
 ```bash
 cd backend
-npm run test:sites              # Web 端 36 项
-npm run test:sites:extension    # 扩展 28 项（新标签页 + 工具栏弹窗 + service worker）
-npm run test:sites:sync         # Web ↔ 扩展 跨端同步 18 项
+npm run test:sites              # Web 端
+npm run test:sites:extension    # 扩展（新标签页 + 工具栏弹窗 + service worker）
+npm run test:sites:sync         # Web ↔ 扩展，经真实备份跨端同步
 node --test ../scripts/test-sites-unit.mjs
 ```
 

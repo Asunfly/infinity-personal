@@ -7,6 +7,9 @@ clean
 analysis
 scripts
 backend/data
+# the compose volume (database, uploads) and local test fixtures
+data
+testdata
 backend/node_modules
 backend/server.pid
 verify-*.png
