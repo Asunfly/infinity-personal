@@ -1,3 +1,6 @@
+try {
+  importScripts("private-sites.js");
+} catch (e) {}
 !function (t) {
   self.webpackChunk = function (e, r) {
     for (var o in r) t[o] = r[o];
@@ -8692,8 +8695,13 @@
           {
             setting: a
           } = o,
-          c = s.length - 1;
-        0 === s.length ? s.push([t]) : s[c].length < a.layout.row * a.layout.col ? s[c].push(t) : s.push([t]), await PromiseCtor.a.all([siteStore.update({
+          c = s.length - 1,
+          __ipP = !!(self.__IPS && self.__IPS.placeInData(e, t));
+        delete t.__ipFolder;
+        __ipP || (0 === s.length ? s.push([t]) : s[c].length < a.layout.row * a.layout.col ? s[c].push(t) : s.push([t])), await PromiseCtor.a.all([siteStore.update(__ipP ? {
+          sites: s,
+          secretGarden: e.secretGarden || null
+        } : {
           sites: s
         })]);
         const {

@@ -186,7 +186,7 @@
     p = !1,
     edition = "pro",
     browserName = "chrome",
-    extensionVersion = "0.0.2",
+    extensionVersion = "0.0.3",
     buildId = "1783058950124",
     m = u || l || h || c || p,
     b = (u || l || h || p) && !c,
@@ -5108,12 +5108,13 @@
         };
       }
     },
-    St = async (t, e, n = "all") => {
+    St = async (t, e, n = "all", __ipB = "") => {
       try {
         const r = await l.a.get(u.y + "/sync/download_url", {
           id: t,
           type: e,
-          keys: n
+          keys: n,
+          base: __ipB
         }, {
           _auth: !0
         });
@@ -9149,6 +9150,7 @@
         topUseful: !1,
         windmill: !0,
         pagin: !1,
+        secretGarden: !1,
         hideInfinityAI: !1,
         isShowHomepageBtn: !0,
         isHideIcp: !1,
@@ -15763,6 +15765,8 @@
             _auth: !0
           }) : await i.a.get(r.y + "/upload/token", {
             type: n
+          }, {
+            _auth: !0
           }), 0 !== t.code || !t.data.token) return {
             error: t
           };
@@ -15791,7 +15795,7 @@
         };
       } catch (t) {
         return {
-          error: t
+          error: t && "error token" === t.message ? new Error(self.__IPS ? self.__IPS.t("loginToUpload") : "Please sign in to upload images") : t
         };
       }
     };
@@ -19816,6 +19820,10 @@ i-input {
       e.value.target.includes(":") || (e.value.target = "http://" + this.value.target);
       const n = Object.assign({}, e.value);
       "color" === n.bgType ? delete n.bgImage : "image" === n.bgType && (delete n.bgFont, delete n.bgText, delete n.bgColorImage, "transparent" === n.bgColor && (n.bgColor = void 0));
+      if (window.__IPS) {
+        const __ipF = window.__IPS.folderValue(this);
+        void 0 !== __ipF && (n.__ipFolder = __ipF);
+      }
       const r = new CustomEvent("on-submit", {
         detail: {
           value: n
@@ -19879,7 +19887,11 @@ i-input {
         }), this._validateName(e);
       }}
           />
-        </div>` : r.e` <div class="item">
+        </div>
+        ${window.__IPS ? window.__IPS.folderField(this, {
+        variant: "item",
+        siteId: this.value && this.value.id
+      }) : ""}` : r.e` <div class="item">
           <div class="label-box">
             <span class="label">${Object(b.i18n)("search_engine")}</span
             ><span .hidden="${!1 !== this.validate.name}" class="error">*${Object(b.i18n)("search_engine_error")}</span>

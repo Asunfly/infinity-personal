@@ -37,9 +37,15 @@ infinity-pro-tab/
 ├── scripts/
 │   ├── patch.py            扩展地址替换 / 去官方依赖脚本（可重复跑）
 │   ├── patch-web.py        Web 端生成脚本（同源相对地址 + 去官方依赖 + 账密注册页）
+│   ├── patch_sites.py      两端共用的补丁：添加/编辑链接的“文件夹”选项、秘密花园、同步 base
+│   ├── web-src/private-sites.js  上述功能的实现（新标签页、弹窗、service worker 共用一份）
 │   ├── test-backend.sh     后端到端测试
-│   ├── test-multiuser.mjs  多用户隔离 / refresh token 安全测试
+│   ├── test-security.mjs   安全回归（路径穿越、上传鉴权、找回密码、SSRF 等，自起临时实例）
+│   ├── test-sync.mjs       备份快照回归（每条备份记录都是完整快照，自起临时实例）
+│   ├── test-multiuser.mjs  多用户隔离 / refresh token 测试
 │   ├── test-web.mjs        Web 端端到端测试（注册→自动登录→首次备份）
+│   ├── test-sites*.mjs     文件夹选项 + 秘密花园：Web、扩展、Web↔扩展跨端同步、单元测试
+│   ├── lib/                浏览器测试用的 CDP 驱动（独立的无头 Chrome for Testing）
 │   └── verify-*.mjs        扩展 / 无 Infinity 残留 / 回归验证
 ├── verify-rebuild.png      还原版新标签页截图
 └── verify-original.png     原版新标签页截图（真实后端不可达）
@@ -146,6 +152,9 @@ http://127.0.0.1:17841/user-register/index.html
 - 去官方依赖与扩展同一策略：ICP、联盟披露、官方推广卡片、QQ/微信/移动端二维码、
   第三方登录、Infinity Games/Infinitytab 默认图标、GA 上报、AI 聊天入口都已移除。
 - Web 端共用 `rebuild/` 里的图片、图标和 `_locales` 语言包（文件名是内容哈希，两端一致）。
+- 发布即生效：bundle 文件名是官方的内容哈希，打补丁后并不会变，而脚本允许浏览器缓存 10 分钟。
+  所以构建时给页面里的脚本地址和 webpack 运行时拼出的 chunk 地址都加了 `?v=<VERSION>`，
+  页面本身不缓存——升级后浏览器在一次刷新内整体切到新版，不会出现“新页面 + 旧 chunk”的混合状态。
 
 Web 端测试（后端需已启动）：
 
@@ -156,6 +165,67 @@ cd backend && npm run test:web     # 或 node scripts/test-web.mjs
 它会用独立 Chrome for Testing profile 打开 Web 端、注册新账号、检查自动登录和首次备份
 （7 个 key、文件非空、`/oss-upload` 全 200、`/v2/sync/done` 200），并断言 0 console 异常、
 0 失败请求。不会影响你日常使用的 Chrome。
+
+## 添加到文件夹 / 秘密花园（2026-11-22 新增，扩展 + Web）
+
+**添加链接时选择文件夹。** “自定义网站”对话框、图标编辑面板和扩展工具栏弹窗里多了一个
+“文件夹”下拉框：
+
+- 默认“不放入文件夹”，效果与以前完全相同（追加到当前页末尾）；
+- 选了某个文件夹，链接直接放进该文件夹；
+- 编辑已有链接时下拉框显示它当前所在的文件夹，改选即可移入/移出/换文件夹
+  （普通文件夹只剩一个链接时照旧自动解散，和拖拽出文件夹的行为一致）；
+- 下拉框里**始终有“秘密花园”**，不随开关状态变化。
+
+**秘密花园。** “设置 → 视图”里新增“秘密花园”开关：
+
+- 打开：桌面上出现一个名为“秘密花园”的文件夹，用法与普通文件夹相同；
+- 关闭：这个文件夹连同里面的链接从桌面消失（不在 `sites` 里，搜索、翻页都看不到）；
+- 再打开：回到关闭前的位置，内容不变；
+- 关闭期间仍可把链接添加/移动到秘密花园，会提示“已添加到秘密花园（当前已隐藏…）”；
+- 秘密花园不会因为清空而自动解散，也不能通过“解散文件夹”删除，只能用开关隐藏。
+
+数据怎么存：文件夹有固定标识（`uuid: folder-secret-garden`）。显示时它就是 `siteStore.sites`
+里的一个普通文件夹；隐藏时整体移到 `siteStore.secretGarden = { folder, pos }`。两者都在
+`site` 这个备份 key 里，所以随云同步走：在一端隐藏/显示/增删链接，其它设备下次打开页面时跟随
+（开关本身在 `setting` key 里）。旧版客户端（不认识这个字段）上传的备份不会删掉其它设备上的秘密花园。
+
+首次同步（登录，或把云同步关掉后重新打开）时，本机和云端的秘密花园会**合并保留**，不管弹窗里选的是
+“使用云端数据”“保留本地数据”还是“合并”：花园通常处于隐藏状态，如果跟着可见数据的选择整体丢掉其中一边，
+用户根本看不到自己丢了什么（选“保留本地数据”还会把其它设备上的隐藏链接一并删掉）。首次同步完成之后，
+和其它数据一样以云端最新备份为准。
+
+注意：秘密花园是“从界面上藏起来”，不是加密。链接仍以明文存在本机浏览器存储和服务器的备份文件里。
+
+实现方式：行为全部在 `scripts/web-src/private-sites.js`（`window.__IPS`），`scripts/patch_sites.py`
+只往压缩后的官方 bundle 里插入很小的调用点；每个插入点都按出现次数断言，上游代码变了构建会直接失败。
+
+```bash
+cd backend
+npm run test:sites              # Web 端 36 项
+npm run test:sites:extension    # 扩展 28 项（新标签页 + 工具栏弹窗 + service worker）
+npm run test:sites:sync         # Web ↔ 扩展 跨端同步 18 项
+node --test ../scripts/test-sites-unit.mjs
+```
+
+## 云同步的备份记录是完整快照（2026-11-22 修正）
+
+客户端在第一次备份之后只上传**发生变化的** key（比如只传 `site`），而服务端每种类型只保留最近
+3 条记录。修正前每条记录只含当次上传的 key：连续改 3 次图标后，含 `setting` / `note` / `todo`
+/ `wallpaper` 的那条完整记录就被清掉了，云端只剩 `site`，新设备登录只能恢复出一部分数据，
+“恢复到某个备份节点”也只恢复一个 key。
+
+现在的规则（`backend/src/routes.js` 的 backup snapshots 一段，`scripts/test-sync.mjs` 覆盖）：
+
+- `/v2/sync/done` 提交时，本次没上传的 key 从最新快照继承（同盘硬链接，不占额外空间），
+  所以每条记录都是当时的完整状态，清理旧记录不会丢 key；
+- 记录按**提交顺序**排序：两台设备同时备份时，后完成的那次是最新状态，并包含先完成那次的改动；
+- `/v2/sync/download_url?id=latest` 可带 `base=<本机已同步到的记录>`：只返回这之后上传过的 key，
+  本机尚未备份的其它改动不会被云端旧数据盖掉；不带 `base`（新设备、旧客户端）或记录已被清理时返回全部；
+- 修正前写入的旧记录照常可读：`latest` 会在现存记录里逐 key 取最新的一份，下一次备份自动补齐成完整快照。
+
+同步时机没有变（官方设计）：改动约 4 秒后上传；其它设备在**打开新页面时**拉取。
+同一个 key 被两台设备各自修改时后提交者覆盖先提交者，不做合并。
 
 ## 下载浏览器扩展（由后端按当前地址生成）
 
@@ -185,6 +255,12 @@ GET /extension/info       查看版本、将连接的后端地址、缓存大小
 4. “加载已解压的扩展程序” → 选择解压后的文件夹。
 
 下载的扩展会固定连接下载时服务器上的 `PUBLIC_BASE_URL`；换了后端地址需要重新下载。
+
+升级扩展：把新 zip 解压覆盖到原目录，然后在 `chrome://extensions` 点该扩展卡片上的**“重新加载”**。
+只重启浏览器不够——Chrome 会继续运行旧版的后台 service worker，直到点了重新加载
+（实测如此；这期间新页面 + 旧 service worker 仍可用，从工具栏弹窗添加到文件夹/秘密花园的链接
+会由新标签页补做归位）。本地数据保留。换一个目录加载等于全新安装，登录后从云端恢复。
+
 验证：
 
 ```bash
@@ -259,16 +335,34 @@ bash scripts/build-release.sh
 
 > 已有 profile 注意：默认站点只在首次安装/新 profile 生效；已有用户的 siteStore 和 `backend/data/uploads/sync/...` 历史备份里可能仍保存旧链接。干净部署建议从空 `backend/data` 开始，或清空扩展站点数据/旧同步节点后重新登录。
 
-## 后端多用户与安全（2026-11-17 起）
+## 后端多用户与安全（2026-11-17 起，2026-11-22 加固）
 
-- 账号、备份、壁纸库/点赞/收藏/配色均按 `uid` 隔离；`scripts/test-multiuser.mjs` 覆盖双用户互相看不到/下不到备份、跨用户删除被拒、壁纸库隔离、refresh token 伪造/重放被拒。
-- Refresh token 改为**不透明随机串、落库只存 SHA-256、一次性轮换**；旧式 `rt_<uid>_...` 已失效。
-- `/v2/user/login_uid`（QQ/微信旧路径）必须携带 `/v2/mock-oauth-token` 签发的短期 `mockToken`，不能再用任意 uid 直接登录；mock OAuth 页面也已修正为读取响应 `data`。
-- `/files/sync/...` 备份文件必须带 `/v2/sync/download_url` 签发的 `sig`（HMAC，绑定完整 key，1 小时有效）；无签名返回 403。上传的公开图片仍按原路径提供。
-- 密码落库改为 **scrypt 加盐哈希**（客户端仍按扩展原行为先传 MD5，服务端收到后再哈希）；旧库里的老密码在成功登录时自动升级为 scrypt，不需要用户改密。
-- 登录、注册、发码接口加了基础限流（登录 60 次/分钟/IP、注册 30 次/分钟/IP、发码 30 次/分钟/IP）。
-- `/v2/user/register` 的 Web 端与扩展端现在都走**账号+密码、不带验证码**（同一个注册页，`scripts/test-web.mjs` 覆盖）。
-- 仍是私有服务级、待继续成熟的部分：邮箱/短信验证码仍固定 `123456`、OAuth 为本地 mock、SQLite 单机；这些不影响多用户隔离和账密登录。
+- 账号、备份、壁纸库/点赞/收藏/配色均按 `uid` 隔离；`scripts/test-multiuser.mjs` 覆盖双用户互相看不到/下不到备份、跨用户删除被拒、壁纸库隔离、refresh token 伪造被拒。
+- 密码落库为 **scrypt 加盐哈希**（客户端仍按扩展原行为先传 MD5，服务端收到后再哈希）。
+- access token 是 JWT（默认 30 天），refresh token 是不透明随机串、落库只存 SHA-256、用一次换一次，
+  默认 180 天有效（必须比 access token 长，否则两者同时过期，每 30 天被登出一次）。
+  同一浏览器的多个页面会拿同一个 refresh token 同时来换，所以刚换过的 token 在 20 秒内仍可再换一次；
+  改密码会立即作废该账号的全部 token（无宽限）。
+- `/files/sync/...` 备份文件必须带 `/v2/sync/download_url` 签发的 `sig`（HMAC，绑定完整 key，1 小时有效）。
+
+2026-11-22 的安全复查修掉的问题（`scripts/test-security.mjs` 逐项回归，120 项）：
+
+| 问题 | 修正 |
+|---|---|
+| `/files/..%2Fbackend.db` 等 URL 编码的 `..` 能读走数据库、源码 | 所有读路径统一 `normalizeKey` + `safeJoin`，`/files/` 只开放 sync / uploads / avatars / wallpapers 四个根 |
+| 上传 key、文件名可以带 `..` 写到任意位置；备份参数能触发递归删除 | key 规范化后再校验前缀；备份的 `type` / `record_time` / `keys` 走白名单 |
+| **自定义图标上传**：上传凭证的前缀是所有账号共用的 `uploads/<类型>/`，任何登录用户都能覆盖别人的图片，`type` 还能带 `..`；`/v2/upload_wallpaper` 完全不需要登录 | 凭证只允许写 `uploads/<类型>/<本人 uid>/`，`type` 走白名单；壁纸/头像上传必须登录且文件名由服务端生成；不同用途的 token（上传/下载/mock）互不通用 |
+| 上传内容不校验，可传 HTML/SVG 再从同源打开执行脚本 | 只接受按文件头识别出的位图（png/jpg/gif/webp/ico/bmp/avif），响应带 `nosniff` + 沙箱 CSP，无法识别的一律按附件下载 |
+| 上传没有大小和总量限制 | 单次 20 MB（`MAX_UPLOAD_MB`），每账号图片 500 MB（`UPLOAD_QUOTA_MB`），普通 JSON 请求 2 MB |
+| 找回密码用固定验证码 `123456`，知道邮箱就能改别人密码 | 改为随机一次性验证码（10 分钟、5 次尝试），写入服务端日志由管理员转告；另有 `backend/scripts/reset-password.mjs` |
+| mock 第三方登录对任何人开放，可登录共享账号 | 默认关闭（`MOCK_OAUTH=true` 才开，仅供开发） |
+| 改密码后旧 token 仍然有效 | 改密/重置即作废全部 access / refresh token |
+| 抓取图标/标题的 SSRF 防护可被 DNS 重绑定、跳转、IP 写法绕过 | 改为在建立连接时校验解析结果（含每一跳重定向），限制响应大小 |
+| 登录/发码限流只按 IP 且可被伪造的 `X-Forwarded-For` 绕过 | 默认不信任代理头（`TRUST_PROXY=true` 才读），登录另按账号限流 |
+| 容器内以 root 运行 | 入口脚本降权到 `node` 用户，根文件系统只读，`no-new-privileges` |
+
+仍然是私有服务级的部分：注册页/绑定页的验证码仍是固定值（`VERIFY_CODE`，只用于这些旧页面，不能重置密码）；
+没有邮件/短信通道；SQLite 单机。公网部署请放在反向代理之后，并在账号建好后设 `ALLOW_REGISTER=false`。
 
 ## 还原的办法（诚实版）
 
@@ -306,15 +400,16 @@ OAuth、邮件/短信、Unsplash 等需要独立申请的凭据见 [`THIRD-PARTY
 - P0：`GET /search/list-tn`、登录/注册、`POST /refresh_token`、
   `GET /user/get_user_profile`、同步三段式（`/sync/token` → OSS 直传 → `/sync/done`，
   `/sync/list` → `/sync/download_url` → 文件直链 GET）。
-- P1：壁纸列表/随机/必应/下一张/点赞/收藏/壁纸库/自定义配色；找回/重置/改密；
-  邮箱/手机验证码（固定 123456）、图形验证码、区号列表；绑定/解绑；注销。
+- P1：壁纸列表/随机/必应/下一张/点赞/收藏/壁纸库/自定义配色；找回/重置/改密
+  （重置码为随机一次性码，见上一节）；注册/绑定页验证码（固定值）、图形验证码、区号列表；绑定/解绑；注销。
 - P2：天气（定位/预报/城市搜索）、图标搜索、通知列表、上传凭证 + OSS 直传、
   头像上传、V1 老用户恢复（`recovery-pro` / `recover_basic`，返回空数据包）。
   报错上报接口 `/v2/collect` 已在 2026-11-16 移除。
 - 静态资源：146 个官方 CDN 原图已下载到本地按原路径提供；缺失的天气状态图标、
   教程图、壁纸源预览、设置动画预览等已补到 `backend/assets/cdn/...`，只有真正
   未知的动态 CDN 路径才回退本地占位图；8 张本地壁纸由 `scripts/gen-images.py` 生成。
-- token 是真 JWT（HS256，30 天过期），`exp` 前 60 秒客户端会自动调刷新接口；
+- token 是真 JWT（HS256，30 天过期），`exp` 前 60 秒起客户端会自动调刷新接口
+  （refresh token 180 天）；
   无 token 或 token 失效时按客户端约定返回 `code 3010`（不返回 HTTP 401，
   客户端只认 `code`）。数据存在 SQLite（`backend/data/backend.db`），
   用户、备份记录、壁纸库、点赞/收藏、配色各一张表；配置见 `backend/config.json`

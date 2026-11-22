@@ -81,7 +81,7 @@
     p = !1,
     edition = "pro",
     browserName = "chrome",
-    extensionVersion = "0.0.2",
+    extensionVersion = "0.0.3",
     buildId = "1783058950124",
     m = u || l || h || c || p,
     b = (u || l || h || p) && !c,
@@ -1892,12 +1892,13 @@
         };
       }
     },
-    getSyncDetail = async (t, e, n = "all") => {
+    getSyncDetail = async (t, e, n = "all", __ipB = "") => {
       try {
         const r = await httpClient.a.get(config.y + "/sync/download_url", {
           id: t,
           type: e,
-          keys: n
+          keys: n,
+          base: __ipB
         }, {
           _auth: !0
         });
@@ -5113,6 +5114,7 @@
         topUseful: !1,
         windmill: !0,
         pagin: !1,
+        secretGarden: !1,
         hideInfinityAI: !1,
         isShowHomepageBtn: !0,
         isHideIcp: !1,
@@ -11089,6 +11091,8 @@
             _auth: !0
           }) : await o.a.get(r.y + "/upload/token", {
             type: n
+          }, {
+            _auth: !0
           }), 0 !== t.code || !t.data.token) return {
             error: t
           };
@@ -11117,7 +11121,7 @@
         };
       } catch (t) {
         return {
-          error: t
+          error: t && "error token" === t.message ? new Error(self.__IPS ? self.__IPS.t("loginToUpload") : "Please sign in to upload images") : t
         };
       }
     };

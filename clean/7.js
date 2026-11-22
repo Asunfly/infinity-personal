@@ -1345,7 +1345,7 @@
         const {
           data: l,
           error: d
-        } = await apiModule.d.getSyncDetail(a ? "latest" : e, t, n);
+        } = await apiModule.d.getSyncDetail(a ? "latest" : e, t, n, a && this.isRecovered ? this.syncId : "");
         s && (null == r || r()), d ? s ? null == c || c.error(i18n("sync_fail")) : this.downloadEnd(d.message || "download error") : (await this.useRemote(l, s), this.downloadEnd(null, e), this.tiggerBackup());
       }
       tiggerBackup() {
@@ -1385,7 +1385,7 @@
             this.mergeType = n, this.diffColorItems();
             try {
               localStorage.setItem("restoring", "1"), await s.a.all(backupStores.map(async (e) => {
-                if (o && o[e.backupFileKey]) if (1 === n) e.restartAutoBackupReaction(!0);else if (2 === n) try {
+                if (o && o[e.backupFileKey]) if (1 === n) window.__IPS && window.__IPS.adoptGarden(e, o[e.backupFileKey]), e.restartAutoBackupReaction(!0);else if (2 === n) try {
                   await e.mergeRemote(o[e.backupFileKey], !0), "site" === e.backupFileKey && siteStoreModule.a.setRedirectVersion("");
                 } catch (e) {} else {
                   if (0 !== n) throw new Error("not check");
@@ -1509,6 +1509,7 @@
     decorateSyncStore([mobx.g], SyncStore.prototype, "downloading", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "backuping", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "isBackup", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "isOpenSync", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncId", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "lastSyncTime", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncSucsess", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncFail", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncFailMsg", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "autosSyncList", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "waitMergeData", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "waitMergeId", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "manualSyncList", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "isRecovered", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "recoverErrorTimes", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "master", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "prerender", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "autoBackupPipe", void 0), decorateSyncStore([mobx.e], SyncStore.prototype, "autoSyncing", null), decorateSyncStore([mobx.b], SyncStore.prototype, "changeSyncSwitch", null), decorateSyncStore([mobx.b], SyncStore.prototype, "autoBackup", null), decorateSyncStore([mobx.b], SyncStore.prototype, "manualBackup", null), decorateSyncStore([mobx.b], SyncStore.prototype, "toSync", null), decorateSyncStore([mobx.b], SyncStore.prototype, "backupEnd", null), decorateSyncStore([mobx.b], SyncStore.prototype, "downloadEnd", null), decorateSyncStore([mobx.b], SyncStore.prototype, "syncEnd", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getSyncList", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getDetail", null), decorateSyncStore([mobx.b], SyncStore.prototype, "tiggerBackup", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getV1RemoteData", null), decorateSyncStore([mobx.b], SyncStore.prototype, "changeRecoveredStatus", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getAutoLatest", void 0), decorateSyncStore([mobx.b], SyncStore.prototype, "pushAutoBackupPipe", null), decorateSyncStore([mobx.b], SyncStore.prototype, "cleanupPipe", null), decorateSyncStore([mobx.b], SyncStore.prototype, "clearList", null), decorateSyncStore([mobx.b], SyncStore.prototype, "changeSyncStatus", void 0);
     const syncStore = new SyncStore();
     syncStore.initSyncStore(storage.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
+    window.__IPS && window.__IPS.attachSync(syncStore, () => userStoreModule.userStore);
     Object(mobx.c)(() => {
       var e;
       if (syncStore.firstSync) {
@@ -2587,7 +2588,7 @@
       };
     class SiteStore extends syncStoreBase.a {
       constructor() {
-        super(...arguments), this.sites = [], this.editingId = null, this.currentPageIndex = 0, this.redirectVersion = "", this.updatedIconVersion = "", this.mergeSiteArray = (e, t, i) => {
+        super(...arguments), this.sites = [], this.secretGarden = null, this.editingId = null, this.currentPageIndex = 0, this.redirectVersion = "", this.updatedIconVersion = "", this.mergeSiteArray = (e, t, i) => {
           const n = (e) => {
               if ("object" == typeof e) {
                 if (e.target === builtinConfig.p.target) {
@@ -2724,6 +2725,7 @@
       }
       mergeRemote(e, t) {
         if (!e.sites) return;
+        const __ipG = window.__IPS && window.__IPS.beforeMerge(this, e, t);
         const i = Object(weatherStoreModule.getCurrentWeather)();
         if (t) this.setWeatherIcon(e.sites, i), this.sites = e.sites;else {
           const {
@@ -2736,6 +2738,7 @@
             } = this.mergeSiteArray(Object(mobx.j)(this.sites), e.sites, a);
           this.setWeatherIcon(o, i), this.sites = o;
         }
+        window.__IPS && window.__IPS.afterMerge(this, __ipG);
         this.sites.length ? this.sites.length - 1 < this.currentPageIndex && document.querySelector("newtab-main").toPage(this.sites.length - 1) : this.currentPageIndex = 0;
       }
       clearEditSite() {
@@ -2787,6 +2790,7 @@
       destroyFolder(e) {
         const [t, i] = e,
           n = this.sites[t][i].children;
+        if (window.__IPS && window.__IPS.isGarden(this.sites[t][i])) return;
         0 === n.length ? this.sites[t].splice(i, 1) : (this.sites[t][i] = n.shift(), n.length > 0 && this.sites[t].push(...n));
       }
       manualDestroyFolder(e) {
@@ -2854,6 +2858,7 @@
         });
       }
       async submitSite(e) {
+        const __ipF = window.__IPS ? window.__IPS.takeFolder(e) : void 0;
         if ("color" === e.bgType ? delete e.bgImage : "image" === e.bgType && (delete e.bgFont, delete e.bgText, delete e.bgColorImage, "transparent" === e.bgColor && (e.bgColor = void 0)), e.updatetime = await utilsModule.a.getTimestamp(), this.editingId) {
           const t = document.querySelector("newtab-main").iconSearchShow,
             i = this.findIcon(t ? 0 : this.currentPageIndex, this.editingId);
@@ -2864,13 +2869,14 @@
               this.setWeatherIcon(siteStore.sites, e);
             }
           });
+          window.__IPS && window.__IPS.afterEdit(this, this.editingId, __ipF);
         } else {
           const t = Object.assign({
               uuid: utilsModule.a.randomId("site-"),
               id: utilsModule.a.randomId("siteId-"),
               type: "web"
             }, e),
-            i = siteStore.addSite(t, this.currentPageIndex);
+            i = window.__IPS && __ipF ? window.__IPS.addToFolder(this, t, __ipF, this.currentPageIndex) : siteStore.addSite(t, this.currentPageIndex);
           if (t.target === builtinConfig.p.target) {
             const e = Object(weatherStoreModule.getCurrentWeather)();
             this.setWeatherIcon(siteStore.sites, e);
@@ -2904,11 +2910,15 @@
         }), this.sites = [...this.sites], this.updatedIconVersion = "11.0.39";
       }
     }
-    __decorate([mobx.g], SiteStore.prototype, "sites", void 0), __decorate([mobx.g], SiteStore.prototype, "editingId", void 0), __decorate([mobx.g], SiteStore.prototype, "currentPageIndex", void 0), __decorate([mobx.g], SiteStore.prototype, "redirectVersion", void 0), __decorate([mobx.g], SiteStore.prototype, "updatedIconVersion", void 0), __decorate([mobx.e], SiteStore.prototype, "uids", null), __decorate([mobx.b], SiteStore.prototype, "changeCurrentPage", null), __decorate([mobx.b], SiteStore.prototype, "mergeRemote", null), __decorate([mobx.b], SiteStore.prototype, "clearEditSite", null), __decorate([mobx.b], SiteStore.prototype, "setEditSite", null), __decorate([mobx.b], SiteStore.prototype, "delSites", null), __decorate([mobx.b], SiteStore.prototype, "insertSite", null), __decorate([mobx.b], SiteStore.prototype, "destroyFolder", null), __decorate([mobx.b], SiteStore.prototype, "manualDestroyFolder", null), __decorate([mobx.b], SiteStore.prototype, "finishingSites", null), __decorate([mobx.b], SiteStore.prototype, "reSort", void 0), __decorate([mobx.b], SiteStore.prototype, "addSite", null), __decorate([mobx.b], SiteStore.prototype, "changeFolderName", null), __decorate([mobx.b], SiteStore.prototype, "setWeatherIcon", null), __decorate([mobx.b], SiteStore.prototype, "submitSite", null), __decorate([mobx.b], SiteStore.prototype, "setRedirectVersion", null), __decorate([mobx.b], SiteStore.prototype, "updateIconData", null);
+    __decorate([mobx.g], SiteStore.prototype, "sites", void 0), __decorate([mobx.g], SiteStore.prototype, "secretGarden", void 0), __decorate([mobx.g], SiteStore.prototype, "editingId", void 0), __decorate([mobx.g], SiteStore.prototype, "currentPageIndex", void 0), __decorate([mobx.g], SiteStore.prototype, "redirectVersion", void 0), __decorate([mobx.g], SiteStore.prototype, "updatedIconVersion", void 0), __decorate([mobx.e], SiteStore.prototype, "uids", null), __decorate([mobx.b], SiteStore.prototype, "changeCurrentPage", null), __decorate([mobx.b], SiteStore.prototype, "mergeRemote", null), __decorate([mobx.b], SiteStore.prototype, "clearEditSite", null), __decorate([mobx.b], SiteStore.prototype, "setEditSite", null), __decorate([mobx.b], SiteStore.prototype, "delSites", null), __decorate([mobx.b], SiteStore.prototype, "insertSite", null), __decorate([mobx.b], SiteStore.prototype, "destroyFolder", null), __decorate([mobx.b], SiteStore.prototype, "manualDestroyFolder", null), __decorate([mobx.b], SiteStore.prototype, "finishingSites", null), __decorate([mobx.b], SiteStore.prototype, "reSort", void 0), __decorate([mobx.b], SiteStore.prototype, "addSite", null), __decorate([mobx.b], SiteStore.prototype, "changeFolderName", null), __decorate([mobx.b], SiteStore.prototype, "setWeatherIcon", null), __decorate([mobx.b], SiteStore.prototype, "submitSite", null), __decorate([mobx.b], SiteStore.prototype, "setRedirectVersion", null), __decorate([mobx.b], SiteStore.prototype, "updateIconData", null);
     const siteStore = new SiteStore();
-    siteStore.initSyncStore(storage.i, ["sites", "redirectVersion", "updatedIconVersion"], {
+    siteStore.initSyncStore(storage.i, ["sites", "secretGarden", "redirectVersion", "updatedIconVersion"], {
       sites: Object(builtinConfig.m)(config.C.lang)
-    }), siteStore.initAutoBackup("site", ["sites"]), Object(mobx.h)(() => [settingStoreModule.b.setting.layout.col, settingStoreModule.b.setting.layout.row].join(","), () => {
+    }), siteStore.initAutoBackup("site", ["sites", "secretGarden"]), window.__IPS && window.__IPS.attach({
+      siteStore: siteStore,
+      settingStore: settingStoreModule.b,
+      mobx: mobx
+    }), Object(mobx.h)(() => [settingStoreModule.b.setting.layout.col, settingStoreModule.b.setting.layout.row].join(","), () => {
       siteStore.firstSync && setTimeout(() => {
         Object(settingStoreModule.a)(!1);
       }, 0);

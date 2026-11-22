@@ -272,6 +272,66 @@ def _patch_icon_referrer():
     print(f"  imported images: added no-referrer to {blob_total} blob fetches")
 
 
+def _patch_sites_features(level, chunk8):
+    """Folder choice for added links + the secret garden (see patch_sites.py)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import patch_sites as ps
+
+    for path, fns in (
+        (level, (ps.patch_site_store, ps.patch_sync_store, ps.patch_main_chunk, ps.patch_editicon)),
+        (chunk8, (ps.patch_site_store, ps.patch_sync_store)),
+    ):
+        text = _read(path)
+        for fn in fns:
+            text = fn(text, os.path.basename(path))
+        _write(path, text)
+    counts = ps.patch_all_js(OUT)
+    ps.expect_counts(counts, {"uploads": 2, "defaults": 2, "sync_defs": 2, "sync_calls": 2}, "web/")
+    ps.install_helper(OUT)
+    ps.add_script_tag(os.path.join(OUT, "index.html"),
+                      '<script src="/newtab/newtab.fddd9784.js"></script>', version=VERSION)
+    print("  sites: folder field on add/edit forms, secret garden switch, authenticated upload tokens, sync base")
+
+
+def _version_assets():
+    """Make a release reach every browser at once.
+
+    The bundle file names are upstream content hashes and do not change when
+    this script patches the files, while the backend lets browsers cache
+    scripts for ten minutes. Right after an upgrade a browser would run the
+    new page with old cached chunks (new entry script, old lazy chunks), a
+    mix no release was ever tested as. The pages are served no-cache, so
+    putting the release version on every script URL -- the tags in the
+    pages and the chunk URLs the webpack runtime builds -- switches a
+    browser from one release to the next in a single page load.
+    """
+    runtimes = 0
+    for path in _iter_files(OUT, (".js",)):
+        text = _read(path)
+        new, n = re.subn(r'\+"\.js"\}\((\w)\)', r'+".js?v=%s"}(\1)' % VERSION, text)
+        if n:
+            _write(path, new)
+            runtimes += n
+    if runtimes < 1 or '".js?v=%s"' % VERSION not in _read(os.path.join(OUT, "newtab", "newtab.fddd9784.js")):
+        raise SystemExit("ERROR: webpack chunk URL builder not found in the web runtime")
+
+    tags = 0
+    def versioned(m):
+        nonlocal tags
+        url = m.group(2)
+        if "?" in url or "//" in url:
+            return m.group(0)
+        tags += 1
+        return m.group(1) + url + "?v=" + VERSION + m.group(3)
+    for path in _iter_files(OUT, (".html",)):
+        text = _read(path)
+        new = re.sub(r'(<script[^>]*\ssrc=")([^"]+\.js)(")', versioned, text)
+        new = re.sub(r'(<link[^>]*\shref=")([^"]+\.css)(")', versioned, new)
+        if new != text:
+            _write(path, new)
+    print(f"  release versioning: {runtimes} chunk URL builders, {tags} script/style tags -> ?v={VERSION}")
+
+
 def _clean_tracking_urls():
     url_re = re.compile(r'"((?:https?:)?//[^"\s]+)"')
     drop_src = {"infinitynewtab", "lm"}
@@ -847,6 +907,13 @@ def main():
 
     # 11f. internal app names restored from raw-key backups.
     _patch_internal_site_names()
+
+    # 11g. folder field on the add/edit link forms and the secret garden
+    # switch (helper: web-src/private-sites.js; shared with the extension).
+    _patch_sites_features(level, chunk8)
+
+    # 11h. version every script URL (must run after all page/bundle edits)
+    _version_assets()
 
     # 12. build marker
     _write(os.path.join(OUT, "BUILD-INFO.json"),

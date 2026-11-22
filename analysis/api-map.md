@@ -194,6 +194,18 @@ _.jsonp(url, params, opts)
 - 本地 7 个 store 的字段变化会触发自动备份反应（`initAutoBackup`），经 `updateSyncPipe` 把变更写进 `store-sync` 的 `autoBackupPipe {data, timestamp, websocketKeys}`，再走 `/sync/token` → OSS 上传 → `/sync/done`
 - 手动备份：收集 7 个 store 的全量数据 → `/sync/token?type=manual` → 上传 → `/sync/done`
 
+私有后端对这套协议的实现要点（2026-11-22 修正，`backend/src/routes.js` “backup snapshots”，`scripts/test-sync.mjs`）：
+
+- 客户端只在**没有任何自动备份记录**时上传全部 7 个 key，之后每次只上传 `websocketKeys` 里变化的 key；
+  服务端每种类型只留 3 条记录。所以 `/sync/done` 必须把记录补成完整快照（未上传的 key 从最新快照继承），
+  否则未变化的 key 会随旧记录被清理而从云端消失。`backups.keys_json` 记录快照里的全部 key，
+  `backups.fresh_json` 记录当次真正上传的 key。
+- 记录按提交顺序（行 id）排序，`meta[0]` 永远是刚提交的那条——客户端把它当作自己的 `syncId`。
+- `/sync/download_url?id=latest` 增加可选参数 `base`（客户端补丁 `patch_sync_base`：已完成首次同步的客户端
+  传自己的 `syncId`）：`base` 是现存记录且不是最新一条时，只返回其后各条记录 `fresh_json` 的并集；
+  否则返回完整快照。`keys` 参数不是 `all` 时按它再过滤。
+- `id=<记录 id>` 返回该条记录的全部 key（“恢复到此节点”）。
+
 ### 3.4 壁纸与收藏（核心）
 
 壁纸 URL 有一套客户端变换（`newtab/newtab.js` 壁纸模块的 `k()` 函数）：原始地址 `rawSrc` 派生出 `url = rawSrc + "?imageView2/2/w/<屏宽>/...interlace/1"`、`content/thumbnail`（小图变体）。**后端返回 `rawSrc` 即可，变换由客户端做；壁纸列表由 `assets/wallpapers/` 目录驱动（加文件即扩展列表），每项 `_id = "wp-" + md5(文件名).slice(0,12)`，`source = "local"`（2026-11-14 Phase 2 M5 去 mock 化）。**

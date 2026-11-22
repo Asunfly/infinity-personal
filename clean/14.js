@@ -1867,6 +1867,10 @@ i-input {
       e.value.target.includes(":") || (e.value.target = "http://" + this.value.target);
       const i = Object.assign({}, e.value);
       "color" === i.bgType ? delete i.bgImage : "image" === i.bgType && (delete i.bgFont, delete i.bgText, delete i.bgColorImage, "transparent" === i.bgColor && (i.bgColor = void 0));
+      if (window.__IPS) {
+        const __ipF = window.__IPS.folderValue(this);
+        void 0 !== __ipF && (i.__ipFolder = __ipF);
+      }
       const o = new CustomEvent("on-submit", {
         detail: {
           value: i
@@ -1930,7 +1934,11 @@ i-input {
         }), this._validateName(e);
       }}
           />
-        </div>` : o.e` <div class="item">
+        </div>
+        ${window.__IPS ? window.__IPS.folderField(this, {
+        variant: "item",
+        siteId: this.value && this.value.id
+      }) : ""}` : o.e` <div class="item">
           <div class="label-box">
             <span class="label">${Object(v.i18n)("search_engine")}</span
             ><span .hidden="${!1 !== this.validate.name}" class="error">*${Object(v.i18n)("search_engine_error")}</span>
@@ -6512,7 +6520,7 @@ i-input {
       const {
         data: c,
         error: p
-      } = await a.d.getSyncDetail(r ? "latest" : t, e, o);
+      } = await a.d.getSyncDetail(r ? "latest" : t, e, o, r && this.isRecovered ? this.syncId : "");
       n && (null == l || l()), p ? n ? null == s || s.error(i18n("sync_fail")) : this.downloadEnd(p.message || "download error") : (await this.useRemote(c, n), this.downloadEnd(null, t), this.tiggerBackup());
     }
     tiggerBackup() {
@@ -6552,7 +6560,7 @@ i-input {
           this.mergeType = o, this.diffColorItems();
           try {
             localStorage.setItem("restoring", "1"), await n.a.all(j.map(async (t) => {
-              if (a && a[t.backupFileKey]) if (1 === o) t.restartAutoBackupReaction(!0);else if (2 === o) try {
+              if (a && a[t.backupFileKey]) if (1 === o) window.__IPS && window.__IPS.adoptGarden(t, a[t.backupFileKey]), t.restartAutoBackupReaction(!0);else if (2 === o) try {
                 await t.mergeRemote(a[t.backupFileKey], !0), "site" === t.backupFileKey && l.a.setRedirectVersion("");
               } catch (t) {} else {
                 if (0 !== o) throw new Error("not check");
@@ -6676,6 +6684,7 @@ i-input {
   I([r.g], SyncStore.prototype, "downloading", void 0), I([r.g], SyncStore.prototype, "backuping", void 0), I([r.g], SyncStore.prototype, "isBackup", void 0), I([r.g], SyncStore.prototype, "isOpenSync", void 0), I([r.g], SyncStore.prototype, "syncId", void 0), I([r.g], SyncStore.prototype, "lastSyncTime", void 0), I([r.g], SyncStore.prototype, "syncSucsess", void 0), I([r.g], SyncStore.prototype, "syncFail", void 0), I([r.g], SyncStore.prototype, "syncFailMsg", void 0), I([r.g], SyncStore.prototype, "autosSyncList", void 0), I([r.g], SyncStore.prototype, "waitMergeData", void 0), I([r.g], SyncStore.prototype, "waitMergeId", void 0), I([r.g], SyncStore.prototype, "manualSyncList", void 0), I([r.g], SyncStore.prototype, "isRecovered", void 0), I([r.g], SyncStore.prototype, "recoverErrorTimes", void 0), I([r.g], SyncStore.prototype, "master", void 0), I([r.g], SyncStore.prototype, "prerender", void 0), I([r.g], SyncStore.prototype, "autoBackupPipe", void 0), I([r.e], SyncStore.prototype, "autoSyncing", null), I([r.b], SyncStore.prototype, "changeSyncSwitch", null), I([r.b], SyncStore.prototype, "autoBackup", null), I([r.b], SyncStore.prototype, "manualBackup", null), I([r.b], SyncStore.prototype, "toSync", null), I([r.b], SyncStore.prototype, "backupEnd", null), I([r.b], SyncStore.prototype, "downloadEnd", null), I([r.b], SyncStore.prototype, "syncEnd", null), I([r.b], SyncStore.prototype, "getSyncList", null), I([r.b], SyncStore.prototype, "getDetail", null), I([r.b], SyncStore.prototype, "tiggerBackup", null), I([r.b], SyncStore.prototype, "getV1RemoteData", null), I([r.b], SyncStore.prototype, "changeRecoveredStatus", null), I([r.b], SyncStore.prototype, "getAutoLatest", void 0), I([r.b], SyncStore.prototype, "pushAutoBackupPipe", null), I([r.b], SyncStore.prototype, "cleanupPipe", null), I([r.b], SyncStore.prototype, "clearList", null), I([r.b], SyncStore.prototype, "changeSyncStatus", void 0);
   const syncStore = new SyncStore();
   syncStore.initSyncStore(A.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
+  window.__IPS && window.__IPS.attachSync(syncStore, () => g.userStore);
   Object(r.c)(() => {
     var t;
     if (syncStore.firstSync) {
@@ -7785,7 +7794,7 @@ i-input {
     };
   class SiteStore extends a.a {
     constructor() {
-      super(...arguments), this.sites = [], this.editingId = null, this.currentPageIndex = 0, this.redirectVersion = "", this.updatedIconVersion = "", this.mergeSiteArray = (t, e, i) => {
+      super(...arguments), this.sites = [], this.secretGarden = null, this.editingId = null, this.currentPageIndex = 0, this.redirectVersion = "", this.updatedIconVersion = "", this.mergeSiteArray = (t, e, i) => {
         const o = (t) => {
             if ("object" == typeof t) {
               if (t.target === p.p.target) {
@@ -8071,6 +8080,7 @@ i-input {
         });
       }
       __normalizeLegacySites(t.sites, "http://127.0.0.1:17841");
+      const __ipG = window.__IPS && window.__IPS.beforeMerge(this, t, e);
       const i = Object(h.getCurrentWeather)();
       if (e) this.setWeatherIcon(t.sites, i), this.sites = t.sites;else {
         const {
@@ -8083,6 +8093,7 @@ i-input {
           } = this.mergeSiteArray(Object(o.j)(this.sites), t.sites, r);
         this.setWeatherIcon(a, i), this.sites = a;
       }
+      window.__IPS && window.__IPS.afterMerge(this, __ipG);
       this.sites.length ? this.sites.length - 1 < this.currentPageIndex && document.querySelector("newtab-main").toPage(this.sites.length - 1) : this.currentPageIndex = 0;
     }
     clearEditSite() {
@@ -8134,6 +8145,7 @@ i-input {
     destroyFolder(t) {
       const [e, i] = t,
         o = this.sites[e][i].children;
+      if (window.__IPS && window.__IPS.isGarden(this.sites[e][i])) return;
       0 === o.length ? this.sites[e].splice(i, 1) : (this.sites[e][i] = o.shift(), o.length > 0 && this.sites[e].push(...o));
     }
     manualDestroyFolder(t) {
@@ -8201,6 +8213,7 @@ i-input {
       });
     }
     async submitSite(t) {
+      const __ipF = window.__IPS ? window.__IPS.takeFolder(t) : void 0;
       if ("color" === t.bgType ? delete t.bgImage : "image" === t.bgType && (delete t.bgFont, delete t.bgText, delete t.bgColorImage, "transparent" === t.bgColor && (t.bgColor = void 0)), t.updatetime = await l.a.getTimestamp(), this.editingId) {
         const e = document.querySelector("newtab-main").iconSearchShow,
           i = this.findIcon(e ? 0 : this.currentPageIndex, this.editingId);
@@ -8211,13 +8224,14 @@ i-input {
             this.setWeatherIcon(siteStore.sites, t);
           }
         });
+        window.__IPS && window.__IPS.afterEdit(this, this.editingId, __ipF);
       } else {
         const e = Object.assign({
             uuid: l.a.randomId("site-"),
             id: l.a.randomId("siteId-"),
             type: "web"
           }, t),
-          i = siteStore.addSite(e, this.currentPageIndex);
+          i = window.__IPS && __ipF ? window.__IPS.addToFolder(this, e, __ipF, this.currentPageIndex) : siteStore.addSite(e, this.currentPageIndex);
         if (e.target === p.p.target) {
           const t = Object(h.getCurrentWeather)();
           this.setWeatherIcon(siteStore.sites, t);
@@ -8251,11 +8265,15 @@ i-input {
       }), this.sites = [...this.sites], this.updatedIconVersion = "11.0.39";
     }
   }
-  g([o.g], SiteStore.prototype, "sites", void 0), g([o.g], SiteStore.prototype, "editingId", void 0), g([o.g], SiteStore.prototype, "currentPageIndex", void 0), g([o.g], SiteStore.prototype, "redirectVersion", void 0), g([o.g], SiteStore.prototype, "updatedIconVersion", void 0), g([o.e], SiteStore.prototype, "uids", null), g([o.b], SiteStore.prototype, "changeCurrentPage", null), g([o.b], SiteStore.prototype, "mergeRemote", null), g([o.b], SiteStore.prototype, "clearEditSite", null), g([o.b], SiteStore.prototype, "setEditSite", null), g([o.b], SiteStore.prototype, "delSites", null), g([o.b], SiteStore.prototype, "insertSite", null), g([o.b], SiteStore.prototype, "destroyFolder", null), g([o.b], SiteStore.prototype, "manualDestroyFolder", null), g([o.b], SiteStore.prototype, "finishingSites", null), g([o.b], SiteStore.prototype, "reSort", void 0), g([o.b], SiteStore.prototype, "addSite", null), g([o.b], SiteStore.prototype, "changeFolderName", null), g([o.b], SiteStore.prototype, "setWeatherIcon", null), g([o.b], SiteStore.prototype, "submitSite", null), g([o.b], SiteStore.prototype, "setRedirectVersion", null), g([o.b], SiteStore.prototype, "updateIconData", null);
+  g([o.g], SiteStore.prototype, "sites", void 0), g([o.g], SiteStore.prototype, "secretGarden", void 0), g([o.g], SiteStore.prototype, "editingId", void 0), g([o.g], SiteStore.prototype, "currentPageIndex", void 0), g([o.g], SiteStore.prototype, "redirectVersion", void 0), g([o.g], SiteStore.prototype, "updatedIconVersion", void 0), g([o.e], SiteStore.prototype, "uids", null), g([o.b], SiteStore.prototype, "changeCurrentPage", null), g([o.b], SiteStore.prototype, "mergeRemote", null), g([o.b], SiteStore.prototype, "clearEditSite", null), g([o.b], SiteStore.prototype, "setEditSite", null), g([o.b], SiteStore.prototype, "delSites", null), g([o.b], SiteStore.prototype, "insertSite", null), g([o.b], SiteStore.prototype, "destroyFolder", null), g([o.b], SiteStore.prototype, "manualDestroyFolder", null), g([o.b], SiteStore.prototype, "finishingSites", null), g([o.b], SiteStore.prototype, "reSort", void 0), g([o.b], SiteStore.prototype, "addSite", null), g([o.b], SiteStore.prototype, "changeFolderName", null), g([o.b], SiteStore.prototype, "setWeatherIcon", null), g([o.b], SiteStore.prototype, "submitSite", null), g([o.b], SiteStore.prototype, "setRedirectVersion", null), g([o.b], SiteStore.prototype, "updateIconData", null);
   const siteStore = new SiteStore();
-  siteStore.initSyncStore(u.i, ["sites", "redirectVersion", "updatedIconVersion"], {
+  siteStore.initSyncStore(u.i, ["sites", "secretGarden", "redirectVersion", "updatedIconVersion"], {
     sites: Object(p.m)(c.C.lang)
-  }), siteStore.initAutoBackup("site", ["sites"]), Object(o.h)(() => [s.b.setting.layout.col, s.b.setting.layout.row].join(","), () => {
+  }), siteStore.initAutoBackup("site", ["sites", "secretGarden"]), window.__IPS && window.__IPS.attach({
+    siteStore: siteStore,
+    settingStore: s.b,
+    mobx: o
+  }), Object(o.h)(() => [s.b.setting.layout.col, s.b.setting.layout.row].join(","), () => {
     siteStore.firstSync && setTimeout(() => {
       Object(s.a)(!1);
     }, 0);
@@ -17890,7 +17908,7 @@ a.icp-link:hover {
         mousedown: this.mousedown,
         "icon-content": !0,
         "icon-drag": !0,
-        folder: p && p.length,
+        folder: !!p,
         "folder-item": this.isFolderItem,
         "weather-item": u === K.p.target,
         "shake-item": "merge" === e && h === o,
@@ -28223,7 +28241,7 @@ i-input {
           action: {
             addCustomIcon: c.a.getTargetLogDomain(t.value.target)
           }
-        }), l.siteStore.submitSite(t.value), this.close();
+        }), window.__IPS && (t.value.__ipFolder = window.__IPS.folderValue(this)), l.siteStore.submitSite(t.value), this.close();
       }, this.getPermissionUrl = () => {
         let t = [];
         return t = o.k ? ["http://*/", "https://*/"] : o.r ? "<all_urls>" : ["<all_urls>"], t;
@@ -28408,6 +28426,10 @@ i-input {
         }), this.isAutoName = !1;
       }}"
               ></i-input>
+              ${window.__IPS ? window.__IPS.folderField(this, {
+        variant: "input",
+        visible: this.show
+      }) : ""}
             </div>
             <infinito-button
               class="step-btn"
@@ -33152,6 +33174,11 @@ i-mask.hide {
     }]), {
       key: "pagin",
       label: Object(Z.i18n)("pagin"),
+      type: "switch",
+      miniHide: !0
+    }, {
+      key: "secretGarden",
+      label: window.__IPS ? window.__IPS.t("secretGarden") : "Secret Garden",
       type: "switch",
       miniHide: !0
     }, ...(o.s ? [{

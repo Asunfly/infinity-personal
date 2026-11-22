@@ -1,0 +1,354 @@
+"""Client patches shared by patch.py (extension) and patch-web.py (web).
+
+Two features are added to the minified upstream bundles:
+
+  * a folder field on the add-link and edit-link forms, and
+  * the "secret garden": a folder that a switch under Settings -> View hides
+    and shows again in place.
+
+Two fixes ride along because they touch the same bundles: the upload-token
+request carries the session (patch_upload_auth), and a synced client tells
+the server which backup it already has (patch_sync_base).
+
+The behaviour lives in scripts/web-src/private-sites.js (window.__IPS /
+self.__IPS). This module only inserts small call sites into the bundles.
+Every edit is anchored on upstream text and asserts how many times the
+anchor occurs, so an upstream change fails the build instead of silently
+dropping a hook. Each inserted call is null-safe: a page that does not load
+the helper behaves exactly as before.
+
+The site store ships in two chunks per build (14.js + 7.js in the
+extension, level.*.js + 8.*.js on the web) with different minified names;
+whichever chunk registers first is the live one, so both are patched with
+name-agnostic patterns.
+"""
+import os
+import re
+import shutil
+
+HELPER_NAME = "private-sites.js"
+HELPER_SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web-src", HELPER_NAME)
+SCRIPT_TAG = '<script src="/%s"></script>' % HELPER_NAME
+
+
+def _read(path):
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        return f.read()
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _replace(text, old, new, what, expected=1):
+    n = text.count(old)
+    if n != expected:
+        raise SystemExit("ERROR: %s: expected %d occurrence(s), found %d" % (what, expected, n))
+    return text.replace(old, new)
+
+
+def _sub(text, pattern, repl, what, expected=1):
+    new, n = re.subn(pattern, repl, text)
+    if n != expected:
+        raise SystemExit("ERROR: %s: expected %d match(es), found %d" % (what, expected, n))
+    return new
+
+
+# ---------------------------------------------------------------- site store
+def patch_site_store(text, label):
+    """Persist/back up the hidden garden, keep it out of the upstream merge
+    and folder-collapse rules, and let submitSite honour a folder choice."""
+    w = lambda what: "%s: site store %s" % (label, what)
+
+    # A second persisted, observable key next to `sites`.
+    text = _replace(text, "this.sites=[],this.editingId=null,",
+                    "this.sites=[],this.secretGarden=null,this.editingId=null,", w("constructor"))
+    text = _sub(text, r'(\w+)\(\[(\w+)\.g\],(\w+)\.prototype,"sites",void 0\),',
+                r'\g<0>\1([\2.g],\3.prototype,"secretGarden",void 0),', w("observable decorator"))
+    text = _replace(text, '["sites","redirectVersion","updatedIconVersion"]',
+                    '["sites","secretGarden","redirectVersion","updatedIconVersion"]', w("storage keys"))
+    # Back the key up with the sites, and hand the stores to the helper.
+    text = _sub(
+        text,
+        r'(\w+)\.initAutoBackup\("site",\["sites"\]\),Object\((\w+)\.h\)\(\(\)=>\[(\w+)\.b\.setting\.layout\.col,',
+        r'\1.initAutoBackup("site",["sites","secretGarden"]),'
+        r'window.__IPS&&window.__IPS.attach({siteStore:\1,settingStore:\3.b,mobx:\2}),'
+        r'Object(\2.h)(()=>[\3.b.setting.layout.col,',
+        w("backup keys / attach"))
+
+    # mergeRemote: lift the garden out of both sides before the upstream
+    # merge and put it back afterwards (see private-sites.js).
+    text = _sub(
+        text,
+        r'(const (\w+)=Object\(\w+\.getCurrentWeather\)\(\);'
+        r'if\((\w+)\)this\.setWeatherIcon\((\w+)\.sites,\2\),this\.sites=\4\.sites;'
+        r'else\{const\{col:\w+,row:\w+\}=\w+\.b\.setting\.layout,\w+=\w+\*\w+,'
+        r'\{result:(\w+)\}=this\.mergeSiteArray\(Object\(\w+\.j\)\(this\.sites\),\4\.sites,\w+\);'
+        r'this\.setWeatherIcon\(\5,\2\),this\.sites=\5\})'
+        r'(this\.sites\.length\?)',
+        r'const __ipG=window.__IPS&&window.__IPS.beforeMerge(this,\4,\3);'
+        r'\1window.__IPS&&window.__IPS.afterMerge(this,__ipG);\6',
+        w("mergeRemote"))
+
+    # A folder left with one link dissolves; the garden must not.
+    text = _sub(
+        text,
+        r'destroyFolder\((\w+)\)\{const\[(\w+),(\w+)\]=\1,(\w+)=this\.sites\[\2\]\[\3\]\.children;',
+        r'\g<0>if(window.__IPS&&window.__IPS.isGarden(this.sites[\2][\3]))return;',
+        w("destroyFolder"))
+
+    # submitSite: the forms attach the chosen folder to the value.
+    text = _sub(text, r'async submitSite\((\w+)\)\{if\(',
+                r'async submitSite(\1){const __ipF=window.__IPS?window.__IPS.takeFolder(\1):void 0;if(',
+                w("submitSite entry"))
+    text = _sub(
+        text,
+        r'\}\}\)\}else\{const (\w+)=Object\.assign\(\{uuid:(\w+)\.a\.randomId\("site-"\)',
+        r'}});window.__IPS&&window.__IPS.afterEdit(this,this.editingId,__ipF)}'
+        r'else{const \1=Object.assign({uuid:\2.a.randomId("site-")',
+        w("submitSite edit branch"))
+    text = _sub(
+        text,
+        r',(\w+)=(\w+)\.addSite\((\w+),this\.currentPageIndex\);',
+        r',\1=window.__IPS&&__ipF?window.__IPS.addToFolder(this,\3,__ipF,this.currentPageIndex)'
+        r':\2.addSite(\3,this.currentPageIndex);',
+        w("submitSite add branch"))
+    return text
+
+
+# ---------------------------------------------------------------- sync store
+def patch_sync_store(text, label):
+    """Hand the sync store to the helper and keep the cloud's garden when
+    the first-sync prompt is answered with "keep my local data".
+
+    The sync store lives in the same two chunks as the site store.
+    """
+    w = lambda what: "%s: sync store %s" % (label, what)
+    text = _sub(
+        text,
+        r'(\w+)\.initSyncStore\(\w+\.\w,\["autoBackupPipe","syncId","lastSyncTime","isOpenSync","isRecovered",'
+        r'"recoverErrorTimes","prerender","waitMergeData","waitMergeId","manualSyncList","autosSyncList"\],'
+        r'void 0,50\);(?=.{0,400}?\b(\w+)\.userStore\b)',
+        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore);',
+        w("attach"))
+    text = _sub(
+        text,
+        r'if\((\w+)&&\1\[(\w+)\.backupFileKey\]\)if\(1===(\w+)\)\2\.restartAutoBackupReaction\(!0\);'
+        r'else if\(2===\3\)',
+        r'if(\1&&\1[\2.backupFileKey])if(1===\3)'
+        r'window.__IPS&&window.__IPS.adoptGarden(\2,\1[\2.backupFileKey]),\2.restartAutoBackupReaction(!0);'
+        r'else if(2===\3)',
+        w("first sync, keep local"))
+    return text
+
+
+# ---------------------------------------------------------------- main chunk
+def patch_main_chunk(text, label):
+    """Settings switch, folder field on the add dialog, empty-folder class."""
+    w = lambda what: "%s: %s" % (label, what)
+
+    # Settings -> View: the secret garden switch (after "pagination").
+    text = _sub(
+        text,
+        r'\{key:"pagin",label:Object\(\w+\.i18n\)\("pagin"\),type:"switch",miniHide:!0\},',
+        r'\g<0>{key:"secretGarden",label:window.__IPS?window.__IPS.t("secretGarden"):"Secret Garden",'
+        r'type:"switch",miniHide:!0},',
+        w("view settings"))
+
+    # Add dialog (icons-custom), step 0: folder field under the name input.
+    text = _replace(
+        text,
+        'this.isAutoName=!1}}"\n'
+        '              ></i-input>\n'
+        '            </div>\n'
+        '            <infinito-button\n'
+        '              class="step-btn"\n'
+        '              @click="${()=>{this.toNextStep()}}"',
+        'this.isAutoName=!1}}"\n'
+        '              ></i-input>\n'
+        '              ${window.__IPS?window.__IPS.folderField(this,{variant:"input",visible:this.show}):""}\n'
+        '            </div>\n'
+        '            <infinito-button\n'
+        '              class="step-btn"\n'
+        '              @click="${()=>{this.toNextStep()}}"',
+        w("add dialog template"))
+    text = _sub(
+        text,
+        r'(\w+)\.siteStore\.submitSite\((\w+)\.value\),this\.close\(\)',
+        r'window.__IPS&&(\2.value.__ipFolder=window.__IPS.folderValue(this)),'
+        r'\1.siteStore.submitSite(\2.value),this.close()',
+        w("add dialog submit"))
+
+    # An empty folder (a new secret garden) is still a folder for styling.
+    text = _sub(text, r'"icon-drag":!0,folder:(\w+)&&\1\.length,', r'"icon-drag":!0,folder:!!\1,', w("folder class"))
+    return text
+
+
+# ---------------------------------------------------------------- edit form
+def patch_editicon(text, label):
+    """i-editicon (edit side panel, toolbar popup): folder field + value."""
+    w = lambda what: "%s: i-editicon %s" % (label, what)
+    text = _sub(
+        text,
+        r'(this\.changeValue\(\{name:(\w+)\}\),this\._validateName\(\2\)\}\}\n\s+/>\n\s+</div>)'
+        r'(`:\w+\.e` <div class="item">)',
+        r'\1\n        ${window.__IPS?window.__IPS.folderField(this,'
+        r'{variant:"item",siteId:this.value&&this.value.id}):""}\3',
+        w("template"))
+    text = _sub(
+        text,
+        r'("transparent"===(\w+)\.bgColor&&\(\2\.bgColor=void 0\)\);)'
+        r'(const \w+=new CustomEvent\("on-submit",\{detail:\{value:\2\}\}\))',
+        r'\1if(window.__IPS){const __ipF=window.__IPS.folderValue(this);'
+        r'void 0!==__ipF&&(\2.__ipFolder=__ipF)}\3',
+        w("submit"))
+    return text
+
+
+# ---------------------------------------------------------------- extension only
+def patch_first_paint(text, label):
+    """The pre-rendered grid treats a childless folder as a plain icon."""
+    return _sub(
+        text,
+        r'(\w+)\.children&&\1\.children\.length\?\(\(',
+        r'\1.children&&(\1.children.length||"folder-secret-garden"===\1.uuid)?((',
+        "%s: first-paint folder check" % label)
+
+
+def patch_service_worker(text, label):
+    """Toolbar popup "add": load the helper and honour the chosen folder."""
+    w = lambda what: "%s: service worker %s" % (label, what)
+    text = _sub(
+        text,
+        r'const\{sites:(\w+)\}=(\w+),\{setting:(\w+)\}=(\w+),(\w+)=\1\.length-1;'
+        r'0===\1\.length\?\1\.push\(\[(\w+)\]\):'
+        r'\1\[\5\]\.length<\3\.layout\.row\*\3\.layout\.col\?\1\[\5\]\.push\(\6\):\1\.push\(\[\6\]\),'
+        r'await (\w+)\.a\.all\(\[(\w+)\.update\(\{sites:\1\}\)\]\);',
+        r'const{sites:\1}=\2,{setting:\3}=\4,\5=\1.length-1,'
+        r'__ipP=!!(self.__IPS&&self.__IPS.placeInData(\2,\6));delete \6.__ipFolder;'
+        r'__ipP||(0===\1.length?\1.push([\6]):'
+        r'\1[\5].length<\3.layout.row*\3.layout.col?\1[\5].push(\6):\1.push([\6])),'
+        r'await \7.a.all([\8.update(__ipP?{sites:\1,secretGarden:\2.secretGarden||null}:{sites:\1})]);',
+        w("addIcon"))
+    if text.startswith("try{importScripts("):
+        raise SystemExit("ERROR: %s" % w("already patched"))
+    return 'try{importScripts("%s")}catch(e){}' % HELPER_NAME + text
+
+
+# ---------------------------------------------------------------- any bundle
+def patch_upload_auth(text):
+    """Send the session with the upload-token request.
+
+    Upstream asks for the token anonymously and relies on the server's
+    "token expired" answer to trigger a refresh-and-retry. The private
+    backend only issues upload tokens to signed-in accounts, so that detour
+    ran (and rotated the refresh token) on every upload, and showed a
+    "session expired" prompt to people who had never signed in. Returns the
+    patched text and the number of call sites changed.
+    """
+    text, n = re.subn(
+        r'(await \w+\.a\.get\(\w+\.y\+"/upload/token",\{type:\w+\})\)',
+        r'\1,{_auth:!0})', text)
+    if n:
+        text, m = re.subn(
+            r'(return\{data:\{url:\w+,key:\w+\}\}\}catch\((\w+)\)\{return\{error:)\2\}\}',
+            r'\1\2&&"error token"===\2.message?new Error(self.__IPS?self.__IPS.t("loginToUpload")'
+            r':"Please sign in to upload images"):\2}}', text)
+        if m != n:
+            raise SystemExit("ERROR: upload error handler: expected %d match(es), found %d" % (n, m))
+    return text, n
+
+
+def patch_sync_base(text):
+    """Tell the server which backup this client is already in step with.
+
+    A backup after the first uploads only the stores that changed, and the
+    private backend completes every record into a full snapshot (so pruning
+    old records can never drop a store). When a signed-in, already-synced
+    client then asks for the latest backup, it names its own record as
+    `base` and receives only the stores uploaded after it: being handed the
+    unchanged ones as well would overwrite local edits that are still
+    waiting for their own backup. A first sync sends no base and gets the
+    whole snapshot. Returns the text and the number of API definitions and
+    of store call sites changed.
+    """
+    text, defs = re.subn(
+        r'(async\((\w+),(\w+),(\w+)="all")(\)=>\{try\{const \w+=await \w+\.a\.get\('
+        r'\w+\.y\+"/sync/download_url",\{id:\2,type:\3,keys:\4)(\},\{_auth:!0\}\))',
+        r'\1,__ipB=""\5,base:__ipB\6', text)
+    text, calls = re.subn(
+        r'\.getSyncDetail\((\w+)\?"latest":(\w+),(\w+),(\w+)\)',
+        r'.getSyncDetail(\1?"latest":\2,\3,\4,\1&&this.isRecovered?this.syncId:"")', text)
+    return text, defs, calls
+
+
+def patch_default_settings(text):
+    """Give the new switch an explicit default next to its neighbours."""
+    old = "pagin:!1,hideInfinityAI:!1,"
+    return text.replace(old, "pagin:!1,secretGarden:!1,hideInfinityAI:!1,"), text.count(old)
+
+
+def install_helper(dest_dir):
+    shutil.copyfile(HELPER_SRC, os.path.join(dest_dir, HELPER_NAME))
+
+
+def add_script_tag(html_path, before_tag, version=None):
+    """Load the helper ahead of the page's own bundle.
+
+    `version` adds ?v=<version> (web only): the page is served no-cache but
+    scripts are cached for a few minutes, so a new release must not run
+    against the previous release's helper.
+    """
+    html = _read(html_path)
+    tag = SCRIPT_TAG if not version else SCRIPT_TAG.replace('"></script>', '?v=%s"></script>' % version)
+    if "/%s" % HELPER_NAME in html:
+        return
+    html = _replace(html, before_tag, tag + before_tag, "%s: script tag" % os.path.basename(html_path))
+    _write(html_path, html)
+
+
+def patch_popup_html(html_path):
+    """Make room for the folder row in the toolbar popup.
+
+    Chrome caps a popup at 600px and the upstream form already fills it.
+    The folder row is compact (see private-sites.js); trimming the form's
+    outer padding keeps the whole form within the cap, and the body may
+    scroll instead of clipping the confirm button if fonts render taller.
+    """
+    html = _read(html_path)
+    html = _replace(html, "--popup-editicon-padding:24px 20px 20px", "--popup-editicon-padding:20px 20px 8px",
+                    "popup: form padding")
+    html = _replace(html, "overflow:hidden;user-select:none", "overflow-x:hidden;overflow-y:auto;user-select:none",
+                    "popup: body overflow")
+    _write(html_path, html)
+
+
+def patch_all_js(root, exts=(".js",)):
+    """Upload auth, default setting and the sync base across every bundle
+    under `root`. Returns how many places each patch touched."""
+    counts = {"uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0}
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.endswith(exts) or name == HELPER_NAME:
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            new, n = patch_upload_auth(text)
+            new, d = patch_default_settings(new)
+            new, sd, sc = patch_sync_base(new)
+            if new != text:
+                _write(path, new)
+            counts["uploads"] += n
+            counts["defaults"] += d
+            counts["sync_defs"] += sd
+            counts["sync_calls"] += sc
+    return counts
+
+
+def expect_counts(counts, expected, where):
+    """Fail the build when a bundle-wide patch missed (or over-matched)."""
+    for key, want in expected.items():
+        if counts.get(key) != want:
+            raise SystemExit("ERROR: %s: expected %d %s patch site(s), found %s"
+                             % (where, want, key, counts.get(key)))

@@ -18,7 +18,7 @@ const { cfg } = require("./config");
 const { createZip } = require("./zip");
 
 const SOURCE_BASE = (process.env.EXTENSION_SOURCE_BASE || "http://127.0.0.1:17841").replace(/\/+$/, "");
-const ZIP_FORMAT = 1;
+const ZIP_FORMAT = 2; // bump when the packaging (e.g. README.txt) changes
 const CACHE_DIR = path.join(cfg.dataDir, "extension-cache");
 const TEXT_EXT = new Set([".js", ".html", ".json", ".css", ".txt", ".xml", ".svg"]);
 
@@ -93,6 +93,12 @@ function readme(info) {
     "2. 打开 chrome://extensions（Edge: edge://extensions）",
     "3. 打开右上角的“开发者模式”",
     "4. 点击“加载已解压的扩展程序”，选择解压后的文件夹",
+    "",
+    "升级到新版本:",
+    "1. 把新 zip 解压覆盖到原来的目录",
+    "2. 打开 chrome://extensions，点击本扩展卡片上的“重新加载”按钮",
+    "   （只重启浏览器不够：浏览器会继续运行旧版的后台脚本，直到点击重新加载）",
+    "   本地数据（图标、设置等）会保留。如果换了目录重新加载，相当于全新安装，登录后会从云端恢复。",
     "",
     "注意: 本扩展已绑定上面的后端地址；更换服务器后请重新下载。",
     "",

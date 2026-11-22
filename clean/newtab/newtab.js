@@ -178,7 +178,7 @@
     h = !1,
     edition = "pro",
     browserName = "chrome",
-    extensionVersion = "0.0.2",
+    extensionVersion = "0.0.3",
     buildId = "1783058950124",
     y = u || l || f || c || h,
     b = (u || l || f || h) && !c,
@@ -2340,12 +2340,13 @@
         };
       }
     },
-    It = async (t, e, n = "all") => {
+    It = async (t, e, n = "all", __ipB = "") => {
       try {
         const r = await l.a.get(u.y + "/sync/download_url", {
           id: t,
           type: e,
-          keys: n
+          keys: n,
+          base: __ipB
         }, {
           _auth: !0
         });
@@ -5924,6 +5925,7 @@
         topUseful: !1,
         windmill: !0,
         pagin: !1,
+        secretGarden: !1,
         hideInfinityAI: !1,
         isShowHomepageBtn: !0,
         isHideIcp: !1,
@@ -13320,6 +13322,8 @@
             _auth: !0
           }) : await i.a.get(r.y + "/upload/token", {
             type: n
+          }, {
+            _auth: !0
           }), 0 !== t.code || !t.data.token) return {
             error: t
           };
@@ -13348,7 +13352,7 @@
         };
       } catch (t) {
         return {
-          error: t
+          error: t && "error token" === t.message ? new Error(self.__IPS ? self.__IPS.t("loginToUpload") : "Please sign in to upload images") : t
         };
       }
     };
@@ -16815,7 +16819,7 @@
       const {
         shadow: r
       } = setting.font;
-      return sites.filter((t) => t && Object(iconVisibilityFilter.a)(t, !1, shouldRenderAI)).map((t) => `<div class="icon"><div class="icon-content-box">\n  ${t.children && t.children.length ? ((t, e, n) => `<section class="icon-content folder" style="padding: var(--mini-icon-padding);">\n    <div class="mini-icon-box-pre">\n       ${t.children.filter((t) => Object(iconVisibilityFilter.a)(t, !1, n)).map((t, n) => n > 8 ? "" : t.target === g.p.target ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-size: 60% 60%;background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});"></div></div>` : "color" === t.bgType ? t.bgColorImage ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(imageUrlResolver.c)(t.bgColorImage)})"></div>${renderCountBadge(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="--svg-radius:var(--icon-radius);">\n             ${Object(iconSvgRenderer.a)(t)}\n                  ${Object(htmlEscape.a)(t.bgText)}\n                </text>\n              </svg>\n            </div>${renderCountBadge(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(imageUrlResolver.c)(t.bgImage)})"></div>${renderCountBadge(t.target, e)}</div>`).join("")}\n    </div>\n  </section>`)(t, setting, shouldRenderAI) : t.target === g.p.target ? ((t) => `<section class="icon-content" \n  style="background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});background-color:${t.bgColor};background-size: 60% 60%;will-change:transform;">\n</section>`)(t) : "image" === t.bgType ? ((t, e) => `<section class="icon-content" \n    style="background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});background-color:${t.bgColor || "transparent"};">\n    ${renderCountBadge(t.target, e)}\n  </section>`)(t, setting) : "color" === t.bgType ? ((t, e) => t.bgColorImage ? `<section class="icon-content" \n    style="background-image:url(${Object(imageUrlResolver.c)(t.bgColorImage)});background-color:${t.bgColor || "transparent"};">\n    ${renderCountBadge(t.target, e)}\n  </section>` : `<section class="icon-content" style="--svg-radius:var(--icon-radius);">\n  ${Object(iconSvgRenderer.a)(t)}\n      ${renderCountBadge(t.target, e)}\n  </section>`)(t, setting) : ""}\n  <section class="icon-name ${r ? "shadow" : ""}">\n    ${Object(htmlEscape.a)(t.name)}\n  </section>\n  </div></div>`).join("");
+      return sites.filter((t) => t && Object(iconVisibilityFilter.a)(t, !1, shouldRenderAI)).map((t) => `<div class="icon"><div class="icon-content-box">\n  ${t.children && (t.children.length || "folder-secret-garden" === t.uuid) ? ((t, e, n) => `<section class="icon-content folder" style="padding: var(--mini-icon-padding);">\n    <div class="mini-icon-box-pre">\n       ${t.children.filter((t) => Object(iconVisibilityFilter.a)(t, !1, n)).map((t, n) => n > 8 ? "" : t.target === g.p.target ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-size: 60% 60%;background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});"></div></div>` : "color" === t.bgType ? t.bgColorImage ? `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(imageUrlResolver.c)(t.bgColorImage)})"></div>${renderCountBadge(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="--svg-radius:var(--icon-radius);">\n             ${Object(iconSvgRenderer.a)(t)}\n                  ${Object(htmlEscape.a)(t.bgText)}\n                </text>\n              </svg>\n            </div>${renderCountBadge(t.target, e)}</div>` : `<div class="mini-icon-padding"><div class="mini-icon" style="background-color:${t.bgColor || "transparent"};background-image:url(${Object(imageUrlResolver.c)(t.bgImage)})"></div>${renderCountBadge(t.target, e)}</div>`).join("")}\n    </div>\n  </section>`)(t, setting, shouldRenderAI) : t.target === g.p.target ? ((t) => `<section class="icon-content" \n  style="background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});background-color:${t.bgColor};background-size: 60% 60%;will-change:transform;">\n</section>`)(t) : "image" === t.bgType ? ((t, e) => `<section class="icon-content" \n    style="background-image:url(${Object(imageUrlResolver.c)(t.bgImage)});background-color:${t.bgColor || "transparent"};">\n    ${renderCountBadge(t.target, e)}\n  </section>`)(t, setting) : "color" === t.bgType ? ((t, e) => t.bgColorImage ? `<section class="icon-content" \n    style="background-image:url(${Object(imageUrlResolver.c)(t.bgColorImage)});background-color:${t.bgColor || "transparent"};">\n    ${renderCountBadge(t.target, e)}\n  </section>` : `<section class="icon-content" style="--svg-radius:var(--icon-radius);">\n  ${Object(iconSvgRenderer.a)(t)}\n      ${renderCountBadge(t.target, e)}\n  </section>`)(t, setting) : ""}\n  <section class="icon-name ${r ? "shadow" : ""}">\n    ${Object(htmlEscape.a)(t.name)}\n  </section>\n  </div></div>`).join("");
     },
     renderSiteGrid = async (setting) => {
       var e;

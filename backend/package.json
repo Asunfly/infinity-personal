@@ -9,12 +9,15 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/unit.test.js && node ../scripts/test-security.mjs && node ../scripts/test-sync.mjs && node ../scripts/test-multiuser.mjs && bash ../scripts/test-backend.sh",
+    "test": "node --test test/unit.test.js && node --test ../scripts/test-sites-unit.mjs && node ../scripts/test-security.mjs && node ../scripts/test-sync.mjs && node ../scripts/test-multiuser.mjs && bash ../scripts/test-backend.sh",
     "test:multiuser": "node ../scripts/test-multiuser.mjs",
     "test:web": "node ../scripts/test-web.mjs",
     "test:extension": "node ../scripts/test-extension-download.mjs",
     "test:security": "node ../scripts/test-security.mjs",
-    "test:sync": "node ../scripts/test-sync.mjs"
+    "test:sync": "node ../scripts/test-sync.mjs",
+    "test:sites": "node ../scripts/test-sites.mjs",
+    "test:sites:extension": "node ../scripts/test-sites-extension.mjs",
+    "test:sites:sync": "node ../scripts/test-sites-sync.mjs"
   },
   "version": "1.0.0"
 }
