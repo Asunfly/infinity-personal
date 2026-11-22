@@ -59,8 +59,14 @@ test("auth: issueTokens shape and refresh rotation", () => {
   const { token, refreshToken } = issueTokens("uABC");
   assert.equal(verifyJwt(token).uid, "uABC");
   assert.match(refreshToken, /^rt_[0-9a-f]{64}$/);
-  assert.equal(rotateRefreshToken(refreshToken), "uABC");
-  assert.equal(rotateRefreshToken(refreshToken), null); // one-time use
+  const t0 = Date.now();
+  assert.equal(rotateRefreshToken(refreshToken, t0), "uABC");
+  // Several pages of one browser hold the same token and ask together:
+  // the ones that lose the race are still served for a moment...
+  assert.equal(rotateRefreshToken(refreshToken, t0 + 5 * 1000), "uABC");
+  // ...but an exchanged token is dead after that.
+  assert.equal(rotateRefreshToken(refreshToken, t0 + 21 * 1000), null);
+  assert.equal(rotateRefreshToken(refreshToken, t0 - 1000), null);
   assert.equal(rotateRefreshToken("rt_uABC_0123456789abcdef01234567"), null); // forged pattern
 });
 test("auth: file tokens are bound to the exact key", () => {
@@ -392,6 +398,50 @@ test("db: pruneBackups keeps newest 3 per type", () => {
   const rows = db.listBackups(uid, "auto");
   assert.equal(rows.length, 3);
   assert.deepEqual(rows.map((r) => r.id), ["1005", "1004", "1003"]);
+});
+test("auth: the refresh token outlives the access token", () => {
+  const before = Date.now();
+  const { token, refreshToken } = issueTokens("uTTL");
+  const day = 24 * 3600 * 1000;
+  const accessMs = verifyJwt(token).exp * 1000 - before;
+  assert.ok(Math.abs(accessMs - cfg.jwtExpiresDays * day) < 5000);
+  assert.ok(cfg.refreshExpiresDays > cfg.jwtExpiresDays);
+  // usable after the access token has lapsed, not after its own lifetime
+  assert.equal(rotateRefreshToken(refreshToken, before + (cfg.jwtExpiresDays + 1) * day), "uTTL");
+  const late = issueTokens("uTTL").refreshToken;
+  assert.equal(rotateRefreshToken(late, Date.now() + (cfg.refreshExpiresDays + 1) * day), null);
+});
+test("auth: revoking a user's refresh tokens leaves no grace period", () => {
+  const { refreshToken } = issueTokens("uREV");
+  const t0 = Date.now();
+  assert.equal(rotateRefreshToken(refreshToken, t0), "uREV"); // exchanged...
+  db.revokeRefreshTokens("uREV"); // ...then the password changes
+  assert.equal(rotateRefreshToken(refreshToken, t0 + 1000), null);
+  const other = issueTokens("uREV").refreshToken;
+  db.revokeRefreshTokens("uREV");
+  assert.equal(rotateRefreshToken(other, Date.now()), null);
+});
+test("db: backups are ordered by commit, not by token timestamp", () => {
+  // Two devices: the one whose upload token is older finishes last. Its
+  // record is the newest state, so it heads the list and survives pruning.
+  const uid = "u-order";
+  db.addBackup(uid, "auto", "2000", "pc", ["site"], 2000);
+  db.addBackup(uid, "auto", "3000", "pc", ["site"], 3000);
+  db.addBackup(uid, "auto", "1000", "pc", ["site", "note"], 1000); // committed last
+  assert.deepEqual(db.listBackups(uid, "auto").map((r) => r.id), ["1000", "3000", "2000"]);
+  db.addBackup(uid, "auto", "4000", "pc", ["site"], 4000);
+  assert.deepEqual(db.pruneBackups(uid, "auto", 3), ["2000"]);
+  assert.deepEqual(db.listBackups(uid, "auto").map((r) => r.id), ["4000", "1000", "3000"]);
+});
+test("db: a backup records what was uploaded apart from what it holds", () => {
+  const uid = "u-fresh";
+  db.addBackup(uid, "auto", "1", "pc", ["site", "note", "todo"], 1, ["site"]);
+  assert.deepEqual(db.findBackup(uid, "auto", "1").keys, ["site", "note", "todo"]);
+  assert.deepEqual(db.findBackup(uid, "auto", "1").fresh, ["site"]);
+  // rows written before snapshots existed: everything listed was uploaded
+  db.addBackup(uid, "auto", "2", "pc", ["setting"], 2);
+  assert.deepEqual(db.listBackups(uid, "auto")[0].fresh, ["setting"]);
+  assert.deepEqual(db.listBackupRecordIds(uid, "auto").sort(), ["1", "2"]);
 });
 test("content: wallpaperList", () => {  const list = wallpaperList();
   assert.equal(list.length, 8);

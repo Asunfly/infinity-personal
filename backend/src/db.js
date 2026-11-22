@@ -56,6 +56,14 @@ try { db.exec("ALTER TABLE notifications ADD COLUMN expand INTEGER DEFAULT 0"); 
 // users.token_epoch: bumped whenever the password changes, so every access
 // token issued before that moment stops verifying (see auth.js).
 try { db.exec("ALTER TABLE users ADD COLUMN token_epoch INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
+// backups.fresh_json: the keys the client uploaded for that record. keys_json
+// lists the whole snapshot (uploaded + carried over from the previous one).
+// NULL on rows written before snapshots existed: there, keys_json is exactly
+// what was uploaded.
+try { db.exec("ALTER TABLE backups ADD COLUMN fresh_json TEXT"); } catch (e) { /* already there */ }
+// refresh_tokens.revoked_at: when a token was exchanged for its successor
+// (0 / NULL when it was revoked outright). See rotateRefreshToken().
+try { db.exec("ALTER TABLE refresh_tokens ADD COLUMN revoked_at INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
 
 function kvGet(key) {
   const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
@@ -194,16 +202,27 @@ function createRefreshToken(uid, ttlSec) {
     .run(hashRefreshToken(token), uid, now + ttlSec * 1000, now);
   return token;
 }
-/** Validate and revoke/rotate one refresh token; returns uid or null. */
-function rotateRefreshToken(token) {
+/* A refresh token is exchanged once. Every open page of a browser holds the
+ * same one, though, and when the access token runs out several pages ask
+ * at the same moment: the first exchange wins, and refusing the others
+ * signs the whole browser out. So a token that was exchanged a moment ago
+ * is honoured again for a short while. Tokens revoked outright (password
+ * change, account removal) get no such grace. */
+const REFRESH_REUSE_MS = 20 * 1000;
+/** Validate and rotate one refresh token; returns its uid or null. */
+function rotateRefreshToken(token, now = Date.now()) {
   const h = hashRefreshToken(token);
-  const row = db.prepare("SELECT uid, expires_at, revoked FROM refresh_tokens WHERE token_hash = ?").get(h);
-  if (!row || row.revoked || row.expires_at < Date.now()) return null;
-  db.prepare("UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?").run(h);
+  const row = db.prepare("SELECT uid, expires_at, revoked, revoked_at FROM refresh_tokens WHERE token_hash = ?").get(h);
+  if (!row || row.expires_at < now) return null;
+  if (row.revoked) {
+    const at = Number(row.revoked_at) || 0;
+    return at > 0 && now - at >= 0 && now - at <= REFRESH_REUSE_MS ? row.uid : null;
+  }
+  db.prepare("UPDATE refresh_tokens SET revoked = 1, revoked_at = ? WHERE token_hash = ?").run(now, h);
   return row.uid;
 }
 function revokeRefreshTokens(uid) {
-  db.prepare("UPDATE refresh_tokens SET revoked = 1 WHERE uid = ?").run(uid);
+  db.prepare("UPDATE refresh_tokens SET revoked = 1, revoked_at = 0 WHERE uid = ?").run(uid);
 }
 function pruneRefreshTokens() {
   const now = Date.now();
@@ -211,18 +230,28 @@ function pruneRefreshTokens() {
     .run(now, now - 7 * 24 * 3600 * 1000);
 }
 
-/* ---------------- backups ---------------- */
-function addBackup(uid, type, recordId, platform, keys, ts) {
-  db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts) VALUES(?, ?, ?, ?, ?, ?)")
-    .run(uid, type, String(recordId), platform || "pc", JSON.stringify(keys || []), ts);
+/* ---------------- backups ----------------
+ * Records are ordered by the moment they were committed (row id), not by
+ * the timestamp the upload token was issued with: when two devices back up
+ * at once, the one that finishes last is the newest state. */
+function addBackup(uid, type, recordId, platform, keys, ts, fresh) {
+  db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, ?, ?, ?, ?, ?, ?)")
+    .run(uid, type, String(recordId), platform || "pc", JSON.stringify(keys || []), ts,
+      Array.isArray(fresh) ? JSON.stringify(fresh) : null);
+}
+function backupRow(r) {
+  const keys = JSON.parse(r.keys_json || "[]");
+  let fresh = keys;
+  try { if (r.fresh_json) fresh = JSON.parse(r.fresh_json); } catch (e) { fresh = keys; }
+  if (!Array.isArray(fresh)) fresh = keys;
+  return { id: r.record_id, platform: r.platform || "pc", keys, fresh, ts: r.ts };
 }
 function listBackups(uid, type) {
-  return db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? ORDER BY ts DESC, id DESC LIMIT 3")
-    .all(uid, type)
-    .map((r) => ({ id: r.record_id, platform: r.platform || "pc", keys: JSON.parse(r.keys_json || "[]"), ts: r.ts }));
+  return db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? ORDER BY id DESC LIMIT 3")
+    .all(uid, type).map(backupRow);
 }
 function pruneBackups(uid, type, keep = 3) {
-  const rows = db.prepare("SELECT id, record_id FROM backups WHERE uid = ? AND type = ? ORDER BY ts DESC, id DESC")
+  const rows = db.prepare("SELECT id, record_id FROM backups WHERE uid = ? AND type = ? ORDER BY id DESC")
     .all(uid, type);
   const stale = rows.slice(keep);
   if (!stale.length) return [];
@@ -235,8 +264,9 @@ function listBackupRecordIds(uid, type) {
     .map((r) => String(r.record_id));
 }
 function findBackup(uid, type, recordId) {
-  const r = db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? AND record_id = ?").get(uid, type, String(recordId));
-  return r ? { id: r.record_id, platform: r.platform || "pc", keys: JSON.parse(r.keys_json || "[]"), ts: r.ts } : null;
+  const r = db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? AND record_id = ? ORDER BY id DESC")
+    .get(uid, type, String(recordId));
+  return r ? backupRow(r) : null;
 }
 
 /* ---------------- libraries / likes / collections / colors ---------------- */
@@ -372,8 +402,9 @@ function migrateLegacy() {
     }
     for (const [uid, b] of Object.entries(old.backups || {})) {
       for (const type of ["auto", "manual"]) {
-        for (const rec of b[type] || []) {
-          addBackup(uid, type, rec.id, rec.platform, rec.keys || [], rec.ts || parseInt(rec.id, 10) || Date.now());
+        const when = (rec) => rec.ts || parseInt(rec.id, 10) || 0;
+        for (const rec of (b[type] || []).slice().sort((x, y) => when(x) - when(y))) {
+          addBackup(uid, type, rec.id, rec.platform, rec.keys || [], when(rec) || Date.now());
         }
       }
     }

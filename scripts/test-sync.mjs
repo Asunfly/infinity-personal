@@ -1,0 +1,246 @@
+#!/usr/bin/env node
+/**
+ * Backup snapshot test for the private backend.
+ *
+ * After its first backup the client uploads only the stores that changed.
+ * The server keeps three records per type, so each record has to be the
+ * complete state at that moment, or the unchanged stores fall out of the
+ * cloud and a newly signed-in device restores a fraction of the data.
+ *
+ * Starts its own backend on a throwaway port and DATA_DIR (never the dev or
+ * production data) and checks:
+ *   - every record is a complete snapshot, also after the full one is pruned
+ *   - "latest" can be narrowed to what changed after a record the client
+ *     already has (`base`), and is complete without one
+ *   - records are ordered by when they were committed
+ *   - records written before snapshots existed are still served and are
+ *     completed by the next backup
+ *
+ *   node scripts/test-sync.mjs
+ */
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PORT = 19600 + Math.floor(Math.random() * 300);
+const B = `http://127.0.0.1:${PORT}`;
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "inf-sync-"));
+
+let failed = 0;
+let passed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed += 1; console.log(`  ok   ${name}`); }
+  else { failed += 1; console.log(`  FAIL ${name}${detail !== undefined ? ` -> ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`); }
+}
+const md5 = (s) => crypto.createHash("md5").update(s).digest("hex");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Structural equality; object key order does not matter, array order does. */
+const canon = (v) => (Array.isArray(v) ? v.map(canon)
+  : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+
+async function api(method, pathname, { token, body } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(B + pathname, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return r.json();
+}
+async function register(email) {
+  const r = await api("POST", "/v2/user/register", { body: { email, password: md5("secret-pass-1") } });
+  if (!r || r.code !== 0) throw new Error(`register ${email} failed: ${JSON.stringify(r)}`);
+  return r.data;
+}
+/** One device: its session and the three steps of a backup. */
+function device(token) {
+  const ask = async (type, data) => {
+    const keys = Object.keys(data).join(",");
+    const t = await api("GET", `/v2/sync/token?type=${type}&keys=${keys}`, { token });
+    if (t.code !== 0) throw new Error(`sync/token: ${JSON.stringify(t)}`);
+    return { type, data, keys, entries: t.data, record: String(t.data[0].timestamp) };
+  };
+  const upload = async (pending, only) => {
+    for (const e of pending.entries) {
+      if (only && !only.includes(e.key)) continue;
+      const fd = new FormData();
+      fd.append("token", e.token);
+      fd.append("key", e.url);
+      fd.append("file", new Blob([JSON.stringify(pending.data[e.key])], { type: "application/json" }), "blob");
+      const up = await fetch(e.host, { method: "POST", body: fd });
+      if (!up.ok) throw new Error(`upload ${e.key}: HTTP ${up.status}`);
+    }
+  };
+  const done = (pending) => api("POST", "/v2/sync/done", {
+    token, body: { type: pending.type, websocketkeys: pending.keys, keys: pending.keys, record_time: Number(pending.record) },
+  });
+  const backup = async (data, type = "auto") => {
+    const pending = await ask(type, data);
+    await upload(pending);
+    const d = await done(pending);
+    if (d.code !== 0) throw new Error(`sync/done: ${JSON.stringify(d)}`);
+    return { record: pending.record, list: d.meta.map((m) => m._id) };
+  };
+  const read = async (query) => {
+    const dl = await api("GET", `/v2/sync/download_url?${query}`, { token });
+    if (dl.code !== 0) return { code: dl.code };
+    const out = {};
+    for (const f of dl.data) {
+      const r = await fetch(f.url);
+      out[f.fileKey] = r.status === 200 ? await r.json() : `HTTP ${r.status}`;
+    }
+    return out;
+  };
+  return { ask, upload, done, backup, read, list: () => api("GET", "/v2/sync/list", { token }) };
+}
+
+const server = spawn(process.execPath, ["server.js"], {
+  cwd: path.join(ROOT, "backend"),
+  env: Object.assign({}, process.env, {
+    PORT: String(PORT), HOST: "127.0.0.1", DATA_DIR: DATA,
+    PUBLIC_BASE_URL: B, WALLPAPER_UPSTREAM: "off", ALLOW_REGISTER: "", MOCK_OAUTH: "", TRUST_PROXY: "",
+  }),
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let serverLog = "";
+server.stdout.on("data", (d) => { serverLog += d; });
+server.stderr.on("data", (d) => { serverLog += d; });
+
+async function main() {
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`${B}/health`)).ok) break; } catch (e) { /* not up yet */ }
+    await sleep(100);
+  }
+  const STORES = ["site", "setting", "wallpaper", "todo", "note", "search", "weather"];
+  const full = (v) => Object.fromEntries(STORES.map((k) => [k, { store: k, v }]));
+
+  console.log("== every record is a complete snapshot ==");
+  const alice = await register(`sync-a-${Date.now()}@example.com`);
+  const a = device(alice.token);
+  const syncDir = path.join(DATA, "uploads", "sync", alice.user.uid, "auto");
+  check("no backup yet: latest is 'not found'", (await a.read("id=latest&type=auto&keys=all")).code === 4004);
+  const r1 = await a.backup(full(1));
+  check("first backup holds all seven stores", same(await a.read("id=latest&type=auto&keys=all"), full(1)));
+  const r2 = await a.backup({ site: { store: "site", v: 2 } });
+  const r3 = await a.backup({ setting: { store: "setting", v: 3 } });
+  const expect3 = Object.assign(full(1), { site: { store: "site", v: 2 }, setting: { store: "setting", v: 3 } });
+  check("a backup of one store still yields the whole state", same(await a.read("id=latest&type=auto&keys=all"), expect3));
+  const r4 = await a.backup({ site: { store: "site", v: 4 } });
+  const r5 = await a.backup({ note: { store: "note", v: 5 } });
+  const expect5 = Object.assign({}, expect3, { site: { store: "site", v: 4 }, note: { store: "note", v: 5 } });
+  check("the list keeps the newest three records, newest first", same(r5.list, [r5.record, r4.record, r3.record]), r5.list);
+  check("pruned records are removed from disk",
+    !fs.existsSync(path.join(syncDir, r1.record)) && !fs.existsSync(path.join(syncDir, r2.record)) &&
+    fs.readdirSync(syncDir).sort().join() === [r3.record, r4.record, r5.record].sort().join(), fs.readdirSync(syncDir));
+  check("after the full record is pruned, latest is still complete", same(await a.read("id=latest&type=auto&keys=all"), expect5));
+  check("stores that never changed again survive (todo, wallpaper, search, weather)",
+    ["todo", "wallpaper", "search", "weather"].every((k) => fs.existsSync(path.join(syncDir, r5.record, `${k}.json`))));
+  check("an older record restores the state of its own moment",
+    same(await a.read(`id=${r3.record}&type=auto&keys=all`), expect3) &&
+    same(await a.read(`id=${r4.record}&type=auto&keys=all`), Object.assign({}, expect3, { site: { store: "site", v: 4 } })));
+  check("a pruned record is 'not found'", (await a.read(`id=${r1.record}&type=auto&keys=all`)).code === 4004);
+  check("keys= narrows the answer", same(await a.read("id=latest&type=auto&keys=site,note"),
+    { site: { store: "site", v: 4 }, note: { store: "note", v: 5 } }));
+
+  console.log("== latest, relative to what the client already has ==");
+  check("base one record back: only what that record uploaded",
+    same(await a.read(`id=latest&type=auto&keys=all&base=${r4.record}`), { note: { store: "note", v: 5 } }));
+  check("base two records back: everything uploaded since",
+    same(await a.read(`id=latest&type=auto&keys=all&base=${r3.record}`), { site: { store: "site", v: 4 }, note: { store: "note", v: 5 } }));
+  check("base is the newest record: the whole snapshot", same(await a.read(`id=latest&type=auto&keys=all&base=${r5.record}`), expect5));
+  check("base was pruned: the whole snapshot", same(await a.read(`id=latest&type=auto&keys=all&base=${r1.record}`), expect5));
+  check("base is garbage: the whole snapshot",
+    same(await a.read("id=latest&type=auto&keys=all&base=..%2F..%2Fx"), expect5) &&
+    same(await a.read("id=latest&type=auto&keys=all&base="), expect5));
+  check("base only applies to latest", same(await a.read(`id=${r4.record}&type=auto&keys=all&base=${r3.record}`),
+    Object.assign({}, expect3, { site: { store: "site", v: 4 } })));
+
+  console.log("== only what was uploaded is recorded ==");
+  const ghost = await a.ask("auto", { site: { store: "site", v: 6 }, todo: { store: "todo", v: 6 } });
+  await a.upload(ghost, ["site"]); // the todo upload never arrives
+  const ghostDone = await a.done(ghost);
+  const afterGhost = await a.read("id=latest&type=auto&keys=all");
+  check("a key whose file never arrived keeps its previous content",
+    ghostDone.code === 0 && same(afterGhost.todo, { store: "todo", v: 1 }) && same(afterGhost.site, { store: "site", v: 6 }), afterGhost);
+  check("...and does not count as changed", same(await a.read(`id=latest&type=auto&keys=all&base=${r5.record}`), { site: { store: "site", v: 6 } }));
+  const empty = await a.ask("auto", { site: { store: "site", v: 7 } });
+  const emptyDone = await a.done(empty); // nothing uploaded at all
+  check("done without any uploaded file is refused", emptyDone.code === 4000, emptyDone);
+  check("...and leaves the list alone", same((await a.list()).meta.auto.map((m) => m._id)[0], ghost.record));
+  const again = await a.done(ghost);
+  check("repeating done does not add a record", again.code === 0 && again.meta.filter((m) => m._id === ghost.record).length === 1, again.meta);
+
+  console.log("== two devices at once: the last one to finish is the newest state ==");
+  const b = device((await api("POST", "/v2/user/login", { body: { email: alice.user.email, password: md5("secret-pass-1") } })).data.token);
+  const slow = await a.ask("auto", { site: { store: "site", v: 8 } }); // device A gets its token first...
+  await sleep(5);
+  const quick = await b.backup({ setting: { store: "setting", v: 9 } }); // ...device B backs up in between
+  await a.upload(slow);
+  const slowDone = await a.done(slow);
+  const both = await a.read("id=latest&type=auto&keys=all");
+  check("the late finisher heads the list", slowDone.code === 0 && same(slowDone.meta.map((m) => m._id).slice(0, 2), [slow.record, quick.record]), slowDone.meta);
+  check("latest has both devices' changes", same(both.site, { store: "site", v: 8 }) && same(both.setting, { store: "setting", v: 9 }), both);
+  check("device B, in step with its own record, is told about the site change",
+    same(await b.read(`id=latest&type=auto&keys=all&base=${quick.record}`), { site: { store: "site", v: 8 } }));
+
+  const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => (i % 2 ? a : b).ask("auto", { site: { store: "site", v: 0 } })));
+  check("upload tokens asked for at the same moment name different records",
+    new Set(burst.map((p) => p.record)).size === burst.length, burst.map((p) => p.record));
+
+  console.log("== manual backups are untouched by snapshot completion ==");
+  const m1 = await a.backup({ data: { all: 1 } }, "manual");
+  const m2 = await a.backup({ data: { all: 2 } }, "manual");
+  check("manual records hold their single file", same(await a.read(`id=${m1.record}&type=manual`), { data: { all: 1 } }) &&
+    same(await a.read(`id=${m2.record}&type=manual`), { data: { all: 2 } }));
+  check("manual and auto lists are separate", (await a.list()).meta.manual.length === 2 && (await a.list()).meta.auto.length === 3);
+  check("an auto record id is not a manual record", (await a.read(`id=${slow.record}&type=manual`)).code === 4004);
+
+  console.log("== another account sees none of it ==");
+  const mallory = device((await register(`sync-m-${Date.now()}@example.com`)).token);
+  check("no records", same((await mallory.list()).meta, { auto: [], manual: [] }));
+  check("latest is 'not found'", (await mallory.read("id=latest&type=auto&keys=all")).code === 4004);
+  check("a foreign record id is 'not found', with or without base",
+    (await mallory.read(`id=${slow.record}&type=auto&keys=all`)).code === 4004 &&
+    (await mallory.read(`id=latest&type=auto&keys=all&base=${slow.record}`)).code === 4004);
+
+  console.log("== records written before snapshots existed ==");
+  // The old code stored only the uploaded keys per record and no fresh_json.
+  const old = await register(`sync-old-${Date.now()}@example.com`);
+  const o = device(old.token);
+  const oldDir = path.join(DATA, "uploads", "sync", old.user.uid, "auto");
+  const db = new DatabaseSync(path.join(DATA, "backend.db"));
+  const legacy = [["1000001", { setting: { store: "setting", v: "old-1" }, todo: { store: "todo", v: "old-1" } }],
+    ["1000002", { site: { store: "site", v: "old-2" } }],
+    ["1000003", { site: { store: "site", v: "old-3" } }]];
+  for (const [id, data] of legacy) {
+    fs.mkdirSync(path.join(oldDir, id), { recursive: true });
+    for (const [k, v] of Object.entries(data)) fs.writeFileSync(path.join(oldDir, id, `${k}.json`), JSON.stringify(v));
+    db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts) VALUES(?, 'auto', ?, 'pc', ?, ?)")
+      .run(old.user.uid, id, JSON.stringify(Object.keys(data)), Number(id));
+  }
+  db.close();
+  const legacyLatest = await o.read("id=latest&type=auto&keys=all");
+  check("latest gathers the newest copy of every store across old records",
+    same(legacyLatest, { site: { store: "site", v: "old-3" }, setting: { store: "setting", v: "old-1" }, todo: { store: "todo", v: "old-1" } }), legacyLatest);
+  check("an old record by id is served as it was written", same(await o.read("id=1000002&type=auto&keys=all"), { site: { store: "site", v: "old-2" } }));
+  check("base works across old records", same(await o.read("id=latest&type=auto&keys=all&base=1000001"), { site: { store: "site", v: "old-3" } }));
+  const n1 = await o.backup({ note: { store: "note", v: "new-1" } });
+  const healed = { site: { store: "site", v: "old-3" }, setting: { store: "setting", v: "old-1" }, todo: { store: "todo", v: "old-1" }, note: { store: "note", v: "new-1" } };
+  check("the next backup completes itself from the old records", same(await o.read(`id=${n1.record}&type=auto&keys=all`), healed));
+  check("...so pruning the old record that held setting/todo loses nothing",
+    !fs.existsSync(path.join(oldDir, "1000001")) && same(await o.read("id=latest&type=auto&keys=all"), healed));
+
+  console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);
+}
+
+main().catch((e) => { failed += 1; console.error("test crashed:", e); })
+  .finally(() => {
+    server.kill();
+    if (failed) console.log("---- server log ----\n" + serverLog.slice(-3000));
+    try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (e) { /* best effort */ }
+    process.exit(failed ? 1 : 0);
+  });

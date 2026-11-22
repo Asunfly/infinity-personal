@@ -8,7 +8,7 @@
  *  - sync backups are per-user (list/download cannot cross users)
  *  - signed backup file URLs (unsigned access is 403)
  *  - wallpaper libraries are per-user
- *  - refresh tokens rotate and cannot be forged/reused
+ *  - refresh tokens rotate and cannot be forged
  *  - user profiles are per-user
  *
  * Run: node scripts/test-multiuser.mjs
@@ -117,11 +117,20 @@ try {
   assert.ok(libsA.data.some((l) => l.libraryId === libId));
   console.log("OK wallpaper libraries isolated");
 
-  // 6) refresh rotation: works once, reuse/forged rejected
+  // 6) refresh rotation. Every open page of a browser holds the same refresh
+  // token and they ask together when the access token runs out, so a token
+  // exchanged a moment ago is served again for a few seconds (the cut-off
+  // is covered by the unit tests); each answer is a new pair for the same
+  // account. Forged tokens are never served.
   const r1 = await json("/v2/refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: ua.refreshToken }) });
   assert.equal(r1.code, 0, JSON.stringify(r1));
+  assert.notEqual(r1.data.refreshToken, ua.refreshToken);
   const r2 = await json("/v2/refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: ua.refreshToken }) });
-  assert.equal(r2.code, 3010);
+  assert.equal(r2.code, 0, JSON.stringify(r2));
+  assert.notEqual(r2.data.refreshToken, r1.data.refreshToken);
+  const claims = JSON.parse(Buffer.from(r2.data.token.split(".")[1], "base64url").toString("utf8"));
+  assert.equal(claims.uid, ua.user.uid);
+  assert.equal((await authGet("/v2/user/get_user_profile", r2.data.token)).code, 0);
   const forged = await json("/v2/refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: `rt_${ub.user.uid}_deadbeef` }) });
   assert.equal(forged.code, 3010);
   console.log("OK refresh rotation / forged token rejected");

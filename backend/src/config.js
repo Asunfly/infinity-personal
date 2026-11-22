@@ -39,6 +39,11 @@ const cfg = {
   dataDir: path.resolve(ROOT, process.env.DATA_DIR || fileCfg.dataDir || "./data"),
   jwtSecret: process.env.JWT_SECRET || null, // else generated once, kept in the DB kv table
   jwtExpiresDays: parseInt(process.env.JWT_EXPIRES_DAYS || fileCfg.jwtExpiresDays || "30", 10),
+  // The refresh token has to outlive the access token, or it can never be
+  // used: both would lapse together and everyone would be signed out every
+  // jwtExpiresDays. With this, a browser stays signed in as long as it is
+  // used at least once per refreshExpiresDays.
+  refreshExpiresDays: num("REFRESH_EXPIRES_DAYS", fileCfg.refreshExpiresDays, 180),
   verifyCode: process.env.VERIFY_CODE || fileCfg.verifyCode || "123456",
   weather: { defaultCity: (fileCfg.weather && fileCfg.weather.defaultCity) || "101010100" },
   contact: {
@@ -84,6 +89,7 @@ cfg.wallpaper = {
 
 cfg.base = cfg.publicBaseUrl;
 cfg.assetDir = path.join(ROOT, "assets");
+cfg.refreshExpiresDays = Math.max(cfg.refreshExpiresDays, cfg.jwtExpiresDays);
 cfg.uploadDir = path.join(cfg.dataDir, "uploads");
 // Downloaded Bing daily images are runtime data, not part of the source tree.
 cfg.bingDir = path.join(cfg.dataDir, "bing");

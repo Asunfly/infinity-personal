@@ -265,6 +265,77 @@ function pruneOrphanSyncDirs(uid, type) {
     removeDir(safeJoin(base, name));
   }
 }
+/* ---- backup snapshots ---------------------------------------------------
+ * After its first backup the client uploads only the stores that changed
+ * (site, setting, note, ...). Each record must nevertheless be the complete
+ * state at that moment: only three records are kept, so records holding
+ * just the changed stores would push every other store out of the cloud,
+ * and a newly signed-in device would restore a fraction of the data. */
+const RECORD_ID_RE = /^\d{1,16}$/;
+const SNAPSHOT_MAX_KEYS = 20;
+function validSyncKeys(list) {
+  return [...new Set((Array.isArray(list) ? list : []).map((k) => String(k)).filter((k) => SYNC_KEY_RE.test(k)))];
+}
+function isFile(fp) {
+  try { return !!fp && fs.statSync(fp).isFile(); } catch (e) { return false; }
+}
+/** Where the newest copy of every backed-up key lives: Map(key -> record id).
+ * With complete snapshots that is the newest record for every key; records
+ * written before snapshots existed are covered by looking further back. */
+function latestSnapshot(uid, type) {
+  const base = syncTypeDir(uid, type);
+  const out = new Map();
+  if (!base) return out;
+  for (const rec of listBackups(uid, type)) {
+    if (!RECORD_ID_RE.test(String(rec.id))) continue;
+    for (const k of validSyncKeys(rec.keys)) {
+      if (!out.has(k) && isFile(safeJoin(base, `${rec.id}/${k}.json`))) out.set(k, String(rec.id));
+    }
+  }
+  return out;
+}
+/** Complete the record being committed in `dir`: every key it did not
+ * upload is taken over from the newest copy (a hard link where the
+ * filesystem has them, a copy otherwise). Returns all keys of the record. */
+function carryForward(uid, type, dir, uploaded) {
+  const keys = uploaded.slice();
+  const base = syncTypeDir(uid, type);
+  for (const [k, recordId] of latestSnapshot(uid, type)) {
+    if (keys.length >= SNAPSHOT_MAX_KEYS) break;
+    if (keys.includes(k)) continue;
+    const src = safeJoin(base, `${recordId}/${k}.json`);
+    const dst = safeJoin(dir, `${k}.json`);
+    if (!src || !dst || src === dst) continue;
+    try {
+      if (!isFile(dst)) {
+        try { fs.linkSync(src, dst); } catch (e) { fs.copyFileSync(src, dst); }
+      }
+      keys.push(k);
+    } catch (e) { /* the old copy vanished; this record goes without it */ }
+  }
+  return keys;
+}
+/* The upload-token timestamp names the record's directory. Two devices of
+ * one account asking in the same millisecond must not share it. */
+const lastSyncStamp = new Map();
+function nextSyncStamp(uid, type) {
+  const k = `${uid}:${type}`;
+  const ts = Math.max(Date.now(), (lastSyncStamp.get(k) || 0) + 1);
+  if (lastSyncStamp.size > 10000) lastSyncStamp.clear();
+  lastSyncStamp.set(k, ts);
+  return ts;
+}
+/** Keys uploaded by records committed after `baseId`, or null when that
+ * record is unknown (pruned, never existed) or is already the newest. */
+function changedSince(uid, type, baseId) {
+  const list = listBackups(uid, type);
+  const at = baseId ? list.findIndex((r) => String(r.id) === String(baseId)) : -1;
+  if (at <= 0) return null;
+  const changed = new Set();
+  for (const rec of list.slice(0, at)) for (const k of validSyncKeys(rec.fresh)) changed.add(k);
+  return changed;
+}
+
 /** Everything a deleted account stored on disk. */
 function removeUserFiles(uid) {
   if (!UID_RE.test(String(uid))) return;
@@ -1083,7 +1154,7 @@ document.getElementById("ok").onclick = function(){
     if (!type) return sendJson(res, 200, errEnvelope(4000, "invalid backup type"), req.headers.origin);
     if (!keys.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
     if (tooManyFor(req, res, `sync-token:${uid}`, 120, 60 * 1000)) return;
-    const ts = Date.now();
+    const ts = nextSyncStamp(uid, type);
     const data = keys.map((k) => {
       const key = `sync/${uid}/${type}/${ts}/${k}.json`;
       // Signed token scoped to exactly this key; the upload host verifies
@@ -1103,18 +1174,21 @@ document.getElementById("ok").onclick = function(){
   }
   if (method === "POST" && p === "/v2/sync/done") {
     const type = syncType(body.type || "auto");
-    const keys = syncKeys(body.keys);
     // record_time is the timestamp /v2/sync/token handed out; it names the
     // directory the files were uploaded to, so it must be exactly that.
     const recordTime = Number(body.record_time);
     const base = type ? syncTypeDir(uid, type) : null;
     const dir = base && Number.isSafeInteger(recordTime) && recordTime > 0
       ? safeJoin(base, String(recordTime)) : null;
-    if (!keys.length || !dir || !fs.existsSync(dir)) {
+    // Only what really arrived counts: a key without its file would make
+    // every later download of this record fail.
+    const uploaded = dir ? syncKeys(body.keys).filter((k) => isFile(safeJoin(dir, `${k}.json`))) : [];
+    if (!uploaded.length) {
       return sendJson(res, 200, errEnvelope(4000, "backup upload not found"), req.headers.origin);
     }
     if (!findBackup(uid, type, String(recordTime))) {
-      addBackup(uid, type, String(recordTime), "pc", keys, recordTime);
+      const keys = type === "auto" ? carryForward(uid, type, dir, uploaded) : uploaded;
+      addBackup(uid, type, String(recordTime), "pc", keys, recordTime, uploaded);
     }
     for (const recordId of pruneBackups(uid, type, 3)) removeBackupFiles(uid, type, recordId);
     pruneOrphanSyncDirs(uid, type);
@@ -1124,13 +1198,35 @@ document.getElementById("ok").onclick = function(){
   if (method === "GET" && p === "/v2/sync/download_url") {
     const id = str(q.get("id"), 32) || "latest";
     const type = syncType(q.get("type") || "auto");
-    let rec = null;
-    if (type) rec = id === "latest" ? listBackups(uid, type)[0] : findBackup(uid, type, id);
-    if (!rec || !/^\d{1,16}$/.test(String(rec.ts))) {
+    // key -> id of the record directory that holds it
+    let files = new Map();
+    if (type && id === "latest") {
+      files = latestSnapshot(uid, type);
+      // A client that names the record it is already in step with (`base`)
+      // only needs what was uploaded after it. Handing it the unchanged
+      // stores too would overwrite edits it has not backed up yet. Without
+      // a usable base (new device, old client, pruned record) it gets all.
+      const changed = changedSince(uid, type, str(q.get("base"), 32));
+      if (changed) for (const k of [...files.keys()]) if (!changed.has(k)) files.delete(k);
+    } else if (type) {
+      const rec = findBackup(uid, type, id);
+      const base = syncTypeDir(uid, type);
+      if (rec && base && RECORD_ID_RE.test(String(rec.id))) {
+        for (const k of validSyncKeys(rec.keys)) {
+          if (isFile(safeJoin(base, `${rec.id}/${k}.json`))) files.set(k, String(rec.id));
+        }
+      }
+    }
+    const wanted = str(q.get("keys"), 900);
+    if (wanted && wanted !== "all") {
+      const only = new Set(syncKeys(wanted));
+      for (const k of [...files.keys()]) if (!only.has(k)) files.delete(k);
+    }
+    if (!type || (!files.size && !(id === "latest" && listBackups(uid, type).length))) {
       return sendJson(res, 200, errEnvelope(4004, "backup not found"), req.headers.origin);
     }
-    const data = syncKeys(rec.keys).map((k) => {
-      const key = `sync/${uid}/${type}/${rec.ts}/${k}.json`;
+    const data = [...files].map(([k, recordId]) => {
+      const key = `sync/${uid}/${type}/${recordId}/${k}.json`;
       return {
         url: `${B}/files/${key}?x=1&sig=${signFileToken(key, 3600)}`,
         fileKey: k,

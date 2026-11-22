@@ -40,9 +40,9 @@ function verifyJwt(token) {
 }
 function issueTokens(uid) {
   const token = signJwt(uid, cfg.jwtExpiresDays * 24 * 3600, getTokenEpoch(uid) || 0);
-  // Opaque, hashed-at-rest refresh token. Rotation happens in
-  // /v2/refresh_token; a used/revoked token can never be replayed.
-  const refreshToken = createRefreshToken(uid, cfg.jwtExpiresDays * 24 * 3600);
+  // Opaque, hashed-at-rest refresh token, exchanged for a new pair in
+  // /v2/refresh_token (see rotateRefreshToken in db.js for the rules).
+  const refreshToken = createRefreshToken(uid, cfg.refreshExpiresDays * 24 * 3600);
   return { token, refreshToken };
 }
 /** Returns the uid from Authorization/i-token Bearer, or null. */
