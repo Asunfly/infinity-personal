@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { cfg } = require("./config");
+const { TYPES, sniffExt, sniffType } = require("./image");
 
 const HOSTS = new Set([
   "infinityicon.infinitynewtab.com",
@@ -25,14 +26,6 @@ const HOSTS = new Set([
 ]);
 const CACHE_DIR = path.join(cfg.dataDir, "legacy-icon-cache");
 const MAX_BYTES = 2 * 1024 * 1024;
-const TYPES = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  ico: "image/x-icon",
-};
 
 function allowedUrl(raw) {
   try {
@@ -49,29 +42,6 @@ function cacheKey(raw) {
   return crypto.createHash("sha256").update(String(raw)).digest("hex");
 }
 
-function sniff(buf) {
-  if (!buf || !buf.length) return "";
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
-  if (buf[0] === 0xff && buf[1] === 0xd8) return "image/jpeg";
-  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return "image/gif";
-  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-      buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return "image/webp";
-  if (buf[0] === 0x00 && buf[1] === 0x00 && buf[2] === 0x01 && buf[3] === 0x00) return "image/x-icon";
-  const head = buf.subarray(0, 200).toString("utf8").trim().toLowerCase();
-  if (head.startsWith("<svg") || head.startsWith("<?xml")) return "image/svg+xml";
-  return "";
-}
-
-function typeExt(type) {
-  if (type === "image/png") return "png";
-  if (type === "image/jpeg") return "jpg";
-  if (type === "image/gif") return "gif";
-  if (type === "image/webp") return "webp";
-  if (type === "image/svg+xml") return "svg";
-  if (type === "image/x-icon") return "ico";
-  return "";
-}
-
 function readCache(key) {
   for (const ext of Object.keys(TYPES)) {
     const file = path.join(CACHE_DIR, `${key}.${ext}`);
@@ -80,6 +50,11 @@ function readCache(key) {
     }
   }
   return null;
+}
+
+/** Cache-only lookup: never touches the network. */
+function peek(raw) {
+  return allowedUrl(raw) ? readCache(cacheKey(raw)) : null;
 }
 
 async function get(raw) {
@@ -99,11 +74,10 @@ async function get(raw) {
     if (declared > MAX_BYTES) return null;
     const data = Buffer.from(await r.arrayBuffer());
     if (!data.length || data.length > MAX_BYTES) return null;
-    const headerType = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    let type = headerType.startsWith("image/") ? headerType : "";
-    if (!TYPES[typeExt(type)]) type = sniff(data);
-    const ext = typeExt(type);
-    if (!ext) return null;
+    // The stored type comes from the bytes, never from the upstream header.
+    const ext = sniffExt(data);
+    const type = TYPES[ext];
+    if (!type) return null;
     try {
       fs.mkdirSync(CACHE_DIR, { recursive: true });
       fs.writeFileSync(path.join(CACHE_DIR, `${key}.${ext}`), data);
@@ -114,4 +88,4 @@ async function get(raw) {
   }
 }
 
-module.exports = { allowedUrl, cacheKey, get, sniff, cacheDir: CACHE_DIR, maxBytes: MAX_BYTES };
+module.exports = { allowedUrl, cacheKey, get, peek, sniff: sniffType, cacheDir: CACHE_DIR, maxBytes: MAX_BYTES };

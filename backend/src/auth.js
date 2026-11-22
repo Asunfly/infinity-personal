@@ -3,30 +3,43 @@
 const crypto = require("crypto");
 const { b64url } = require("./http");
 const { cfg } = require("./config");
-const { getJwtSecret, createRefreshToken, rotateRefreshToken, revokeRefreshTokens } = require("./db");
+const { getJwtSecret, createRefreshToken, rotateRefreshToken, revokeRefreshTokens, getTokenEpoch } = require("./db");
 
-function signJwt(uid, ttlSec) {
+function hmac(data) {
+  return b64url(crypto.createHmac("sha256", getJwtSecret()).update(data).digest());
+}
+function sameString(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+/* `ep` is the user's token epoch at issue time. The epoch is bumped when the
+ * password changes, which invalidates every earlier access token without a
+ * server-side session table (see authUid). */
+function signJwt(uid, ttlSec, epoch) {
   const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const payload = b64url(JSON.stringify({
     uid, iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + ttlSec,
+    ep: Number(epoch) || 0,
   }));
-  const sig = b64url(crypto.createHmac("sha256", getJwtSecret()).update(`${header}.${payload}`).digest());
-  return `${header}.${payload}.${sig}`;
+  return `${header}.${payload}.${hmac(`${header}.${payload}`)}`;
 }
 function verifyJwt(token) {
   try {
-    const [h, p, s] = token.split(".");
+    const parts = String(token).split(".");
+    if (parts.length !== 3) return null;
+    const [h, p, s] = parts;
     if (!h || !p || !s) return null;
-    const expect = b64url(crypto.createHmac("sha256", getJwtSecret()).update(`${h}.${p}`).digest());
-    if (s !== expect) return null;
+    if (!sameString(s, hmac(`${h}.${p}`))) return null;
     const payload = JSON.parse(Buffer.from(p.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
-    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
+    if (!payload || typeof payload !== "object" || typeof payload.uid !== "string") return null;
+    // Every token this service issues carries exp; one without it is not ours.
+    if (typeof payload.exp !== "number" || payload.exp * 1000 < Date.now()) return null;
     return payload;
   } catch (e) { return null; }
 }
 function issueTokens(uid) {
-  const token = signJwt(uid, cfg.jwtExpiresDays * 24 * 3600);
+  const token = signJwt(uid, cfg.jwtExpiresDays * 24 * 3600, getTokenEpoch(uid) || 0);
   // Opaque, hashed-at-rest refresh token. Rotation happens in
   // /v2/refresh_token; a used/revoked token can never be replayed.
   const refreshToken = createRefreshToken(uid, cfg.jwtExpiresDays * 24 * 3600);
@@ -38,30 +51,45 @@ function authUid(req) {
   const m = /^Bearer\s+(.+)$/.exec(h);
   if (!m) return null;
   const payload = verifyJwt(m[1]);
-  return payload ? payload.uid : null;
+  if (!payload) return null;
+  // Tokens from before the last password change carry a stale epoch.
+  const epoch = getTokenEpoch(payload.uid);
+  if (epoch !== null && (Number(payload.ep) || 0) !== epoch) return null;
+  return payload.uid;
 }
 
-/* ---- upload tokens (HMAC-signed, scoped to a key prefix) ------------- */
-/* Token shape: base64url(JSON {p: prefix, e: expSeconds}).base64url(HMAC).
- * The OSS upload host verifies the signature, the expiry, and that the
- * uploaded key starts with the token's prefix — so a token minted for one
- * prefix cannot be used to write anywhere else. */
-function signUploadToken(prefix, ttlSec) {
-  const payload = b64url(JSON.stringify({ p: prefix, e: Math.floor(Date.now() / 1000) + ttlSec }));
-  const sig = b64url(crypto.createHmac("sha256", getJwtSecret()).update(payload).digest());
-  return `${payload}.${sig}`;
+/* ---- scoped tokens (HMAC-signed, bound to a key prefix and a purpose) -- */
+/* Token shape: base64url(JSON {p: prefix, e: expSeconds, k: kind}).base64url(HMAC).
+ * `kind` separates the three uses of this signer — "upload" (write a key
+ * under the prefix), "file" (read one private backup object) and "mock"
+ * (mock OAuth proof). Without it a read token for files/sync/... would also
+ * verify as an upload token, since all three share one signing key.
+ * The upload host verifies signature, expiry, kind, and that the uploaded
+ * key lies under the token's prefix. */
+function signUploadToken(prefix, ttlSec, kind) {
+  const payload = b64url(JSON.stringify({
+    p: prefix, e: Math.floor(Date.now() / 1000) + ttlSec, k: kind || "upload",
+  }));
+  return `${payload}.${hmac(payload)}`;
 }
-function verifyUploadToken(token) {
+function verifyUploadToken(token, kind) {
   try {
-    const [payload, sig] = String(token || "").split(".");
+    const parts = String(token || "").split(".");
+    if (parts.length !== 2) return null;
+    const [payload, sig] = parts;
     if (!payload || !sig) return null;
-    const expect = b64url(crypto.createHmac("sha256", getJwtSecret()).update(payload).digest());
-    const a = Buffer.from(sig), b = Buffer.from(expect);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    if (!sameString(sig, hmac(payload))) return null;
     const o = JSON.parse(Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
-    if (!o.p || !o.e || o.e * 1000 < Date.now()) return null;
+    if (!o || typeof o.p !== "string" || !o.p || typeof o.e !== "number" || o.e * 1000 < Date.now()) return null;
+    if (o.k !== (kind || "upload")) return null;
     return { prefix: o.p, exp: o.e };
   } catch (e) { return null; }
+}
+/** True when `key` is something a token for `prefix` may address: the exact
+ * object for a file-shaped prefix, anything below it for a directory. */
+function prefixAllows(prefix, key) {
+  if (typeof prefix !== "string" || typeof key !== "string" || !prefix || !key) return false;
+  return prefix.endsWith("/") ? key.startsWith(prefix) && key.length > prefix.length : key === prefix;
 }
 
 /* ---- password storage -------------------------------------------------
@@ -106,11 +134,21 @@ function verifyPassword(stored, provided) {
  * these URLs without an Authorization header (img/download paths), so the
  * URL itself must carry an HMAC bound to the exact object key. */
 function signFileToken(key, ttlSec) {
-  return signUploadToken(`files/${key}`, ttlSec);
+  return signUploadToken(`files/${key}`, ttlSec, "file");
 }
 function verifyFileToken(key, token) {
-  const v = verifyUploadToken(token);
+  const v = verifyUploadToken(token, "file");
   return !!v && v.prefix === `files/${key}`;
 }
 
-module.exports = { signJwt, verifyJwt, issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken, hashPassword, verifyPassword };
+/* One-time verification codes are stored as an HMAC bound to the target and
+ * purpose, so a database copy does not reveal a usable code. */
+function hashVerifyCode(target, purpose, code) {
+  return hmac(`verify-code\n${purpose}\n${target}\n${code}`);
+}
+
+module.exports = {
+  signJwt, verifyJwt, issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid,
+  signUploadToken, verifyUploadToken, prefixAllows, signFileToken, verifyFileToken,
+  hashPassword, verifyPassword, hashVerifyCode, sameString,
+};

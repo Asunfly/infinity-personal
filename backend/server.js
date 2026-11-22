@@ -14,6 +14,7 @@ const { URL } = require("url");
 const { cfg } = require("./src/config");
 const { sendJson, readBody, parseBody } = require("./src/http");
 const { handle } = require("./src/routes");
+const { pruneKvCache, purgeCaptchas, purgeVerifyCodes, pruneRefreshTokens } = require("./src/db");
 
 /* ---- deployment guard ------------------------------------------------
  * PUBLIC_BASE_URL is baked into the extension zip and into absolute
@@ -42,16 +43,52 @@ if (explicitBase && loopbackHost === false &&
   console.warn(`WARNING: PUBLIC_BASE_URL=${explicitBase} is loopback while HOST=${cfg.host}; remote clients cannot reach it.`);
 }
 
+/* ---- access log --------------------------------------------------------
+ * Query strings can carry bearer-like values (file signatures, captcha and
+ * upload tokens); they are masked before a line is written. The file is
+ * rotated once at 10 MB so it cannot fill the data volume.
+ */
+const ACCESS_LOG = path.join(cfg.dataDir, "access.log");
+const ACCESS_LOG_MAX = 10 * 1024 * 1024;
+const SECRET_PARAMS = new Set(["sig", "token", "secret", "password", "code", "refresh_token", "mocktoken"]);
+let logBytes = 0;
+try { logBytes = fs.statSync(ACCESS_LOG).size; } catch (e) { logBytes = 0; }
+
+function redactSearch(url) {
+  if (!url.search) return "";
+  const out = [];
+  for (const [k, v] of url.searchParams) {
+    out.push(`${encodeURIComponent(k)}=${SECRET_PARAMS.has(k.toLowerCase()) ? "***" : encodeURIComponent(v).slice(0, 200)}`);
+  }
+  return out.length ? `?${out.join("&")}` : "";
+}
 function log(line) {
   const s = `[${new Date().toISOString()}] ${line}\n`;
   process.stdout.write(s);
-  try { fs.appendFileSync(path.join(cfg.dataDir, "access.log"), s); } catch (e) {}
+  try {
+    if (logBytes > ACCESS_LOG_MAX) {
+      fs.renameSync(ACCESS_LOG, `${ACCESS_LOG}.1`);
+      logBytes = 0;
+    }
+    fs.appendFileSync(ACCESS_LOG, s);
+    logBytes += Buffer.byteLength(s);
+  } catch (e) { /* logging must never break a request */ }
 }
+
+/* Request bodies are buffered in memory, so they are capped: file uploads
+ * get the upload limit, every other endpoint a small JSON-sized one. */
+const UPLOAD_PATHS = new Set(["/oss-upload", "/upload", "/v2/upload/avatar", "/v2/upload_wallpaper"]);
 
 const server = http.createServer(async (req, res) => {
   const started = Date.now();
+  let url;
   try {
-    const url = new URL(req.url, cfg.base);
+    url = new URL(req.url, cfg.base);
+  } catch (e) {
+    res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", Connection: "close" });
+    return res.end(JSON.stringify({ code: 400, message: "bad request", data: null }));
+  }
+  try {
     if (req.method === "OPTIONS") {
       const origin = req.headers.origin || "*";
       const reqHeaders = req.headers["access-control-request-headers"] || "*";
@@ -63,18 +100,57 @@ const server = http.createServer(async (req, res) => {
       });
       return res.end();
     }
-    const raw = await readBody(req);
+    let raw;
+    try {
+      raw = await readBody(req, UPLOAD_PATHS.has(url.pathname) ? cfg.maxUploadBytes : cfg.maxBodyBytes);
+    } catch (e) {
+      // Over the limit: answer and close; the rest of the body is not read.
+      const message = `请求内容过大（上限 ${Math.round((UPLOAD_PATHS.has(url.pathname) ? cfg.maxUploadBytes : cfg.maxBodyBytes) / 1024 / 1024)} MB）`;
+      res.writeHead(413, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Access-Control-Allow-Origin": req.headers.origin || "*",
+        "Access-Control-Allow-Credentials": "true",
+        Connection: "close",
+      });
+      res.end(JSON.stringify({ code: 413, message, error: message, data: null }));
+      res.once("finish", () => { try { req.destroy(); } catch (err) { /* already closed */ } });
+      log(`${req.method} ${url.pathname} -> 413 ${Date.now() - started}ms`);
+      return;
+    }
     const body = parseBody(req, raw);
     await handle(req, res, url, body, raw);
-    log(`${req.method} ${url.pathname}${url.search} -> ${res.statusCode} ${Date.now() - started}ms`);
+    log(`${req.method} ${url.pathname}${redactSearch(url)} -> ${res.statusCode} ${Date.now() - started}ms`);
   } catch (e) {
+    // Details stay in the server log; the client gets a generic message.
     console.error("handler error:", e);
-    if (!res.headersSent) sendJson(res, 500, { code: 500, message: String((e && e.message) || e), data: null });
+    if (!res.headersSent) sendJson(res, 500, { code: 500, message: "internal server error", data: null }, req.headers.origin);
+    else { try { res.end(); } catch (err) { /* socket already gone */ } }
   }
 });
+
+/* ---- housekeeping ------------------------------------------------------
+ * Per-URL lookup caches live in the kv table; expired rows are removed at
+ * start and once a day so the database does not grow without bound.
+ */
+function housekeeping() {
+  try {
+    const week = 7 * 24 * 3600 * 1000;
+    pruneKvCache("site:", week);
+    pruneKvCache("weather:geo:", week);
+    pruneKvCache("weather:forecast:", 2 * 24 * 3600 * 1000);
+    pruneKvCache("wp:list:", cfg.wallpaper.staleTtlMs || week);
+    purgeCaptchas(24 * 3600 * 1000);
+    purgeVerifyCodes(24 * 3600 * 1000);
+    pruneRefreshTokens();
+  } catch (e) { console.error("housekeeping failed:", e.message); }
+}
+housekeeping();
+const housekeepingTimer = setInterval(housekeeping, 24 * 3600 * 1000);
+if (housekeepingTimer.unref) housekeepingTimer.unref();
 
 server.listen(cfg.port, cfg.host, () => {
   console.log(`infinity private backend listening on ${cfg.host}:${cfg.port}`);
   console.log(`public base URL: ${cfg.base}`);
   console.log(`data dir: ${cfg.dataDir}`);
+  console.log(`registration: ${cfg.allowRegister ? "open" : "closed"}; mock third-party login: ${cfg.mockOauth ? "ENABLED (development only)" : "off"}`);
 });

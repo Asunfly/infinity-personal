@@ -181,9 +181,34 @@ async function searchCities(query) {
   }
 }
 
-/* Bing daily wallpaper: download today's image to assets/bing/, serve it
- * from there. One fetch per day; on failure reuse the last cached image,
- * else fall back to the first local wallpaper. */
+/* Bing daily wallpaper: download today's image to <dataDir>/bing/ and serve
+ * it under /assets/bing/<file>. Downloads are runtime data, so they live in
+ * the data directory (the image tree is read-only in the container); files
+ * shipped in assets/bing/ remain as an offline fallback. One fetch per day;
+ * on failure reuse the last cached image, else fall back to the first local
+ * wallpaper. */
+function bingFile(name) {
+  const base = path.basename(String(name || ""));
+  if (!/^bing-[0-9A-Za-z_-]+\.jpg$/.test(base)) return null;
+  for (const dir of [cfg.bingDir, path.join(cfg.assetDir, "bing")]) {
+    const file = path.join(dir, base);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+/** Newest Bing image on disk (downloaded or bundled), or null. */
+function latestBingFile() {
+  let best = null;
+  for (const dir of [cfg.bingDir, path.join(cfg.assetDir, "bing")]) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (e) { continue; }
+    for (const name of names) {
+      if (!/^bing-[0-9A-Za-z_-]+\.jpg$/.test(name)) continue;
+      if (!best || name > best.name) best = { name, file: path.join(dir, name) };
+    }
+  }
+  return best ? best.file : null;
+}
 async function getBingWallpaper() {
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const cached = (() => {
@@ -194,8 +219,7 @@ async function getBingWallpaper() {
       if (o.date !== today || !o.localUrl) return null;
       // The cache row must not outlive the file: after a manual cleanup or
       // a disk wipe the URL would otherwise point at a missing image.
-      const file = path.join(cfg.assetDir, "bing", path.basename(new URL(o.localUrl).pathname));
-      return fs.existsSync(file) ? o : null;
+      return bingFile(new URL(o.localUrl).pathname) ? o : null;
     } catch (e) { return null; }
   })();
   if (cached) return { rawSrc: cached.localUrl };
@@ -203,17 +227,23 @@ async function getBingWallpaper() {
     const j = await fetchJson("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN");
     const img = j.images && j.images[0];
     if (!img || !img.url) throw new Error("bing: no image in response");
-    const startdate = img.startdate || today;
+    // startdate and url come from a remote JSON document: constrain both
+    // before they become a file name or a request target.
+    const startdate = /^\d{8}$/.test(String(img.startdate || "")) ? img.startdate : today;
+    if (typeof img.url !== "string" || !img.url.startsWith("/")) throw new Error("bing: unexpected image url");
     const file = `bing-${startdate}.jpg`;
-    const dir = path.join(cfg.assetDir, "bing");
-    fs.mkdirSync(dir, { recursive: true });
-    const dest = path.join(dir, file);
-    if (!fs.existsSync(dest)) {
+    if (!bingFile(file)) {
       const r = await fetch(`https://www.bing.com${img.url}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!r.ok) throw new Error(`bing image HTTP ${r.status}`);
       const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length < 1024 || buf.subarray(0, 3).toString("hex") !== "ffd8ff") throw new Error("bing image is not a JPEG");
-      fs.writeFileSync(dest, buf);
+      if (buf.length < 1024 || buf.length > 16 * 1024 * 1024 ||
+          buf.subarray(0, 3).toString("hex") !== "ffd8ff") throw new Error("bing image is not a JPEG");
+      fs.mkdirSync(cfg.bingDir, { recursive: true });
+      const dest = path.join(cfg.bingDir, file);
+      const tmp = `${dest}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, buf);
+      fs.renameSync(tmp, dest);
+      pruneBingFiles();
     }
     const localUrl = `${cfg.base}/assets/bing/${file}`;
     kvSet("bing:today", JSON.stringify({ date: today, localUrl }));
@@ -228,8 +258,18 @@ async function getBingWallpaper() {
   }
 }
 
+/* Keep the newest 30 downloaded images; older days are never referenced. */
+function pruneBingFiles() {
+  try {
+    const names = fs.readdirSync(cfg.bingDir).filter((n) => /^bing-.*\.jpg$/.test(n)).sort();
+    for (const name of names.slice(0, Math.max(0, names.length - 30))) {
+      try { fs.unlinkSync(path.join(cfg.bingDir, name)); } catch (e) { /* ignore */ }
+    }
+  } catch (e) { /* nothing to prune */ }
+}
+
 module.exports = {
   CITY_REGISTRY, resolveCity, defaultCity, wmoToCond, windDir, beaufort,
-  getForecast, searchCities, getBingWallpaper, cannedForecast,
+  getForecast, searchCities, getBingWallpaper, cannedForecast, bingFile, latestBingFile,
   FORECAST_TTL_MS, GEOCODE_TTL_MS,
 };

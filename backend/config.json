@@ -22,5 +22,9 @@
     "timeoutMs": 8000,
     "imageQuotaMb": 1024,
     "note": "Wallpaper source catalog proxy. The upstream base is defined in src/wallpaper-upstream.js (single audited location); set WALLPAPER_UPSTREAM=off to disable and use local assets/wallpapers only."
-  }
+  },
+  "security": {
+    "note": "Security switches are read from the environment (see .env.example and DEPLOY.md): ALLOW_REGISTER, TRUST_PROXY, MAX_UPLOAD_MB, UPLOAD_QUOTA_MB, MOCK_OAUTH. They may also be set here as top-level keys allowRegister / trustProxy / maxUploadMb / uploadQuotaMb / mockOauth."
+  },
+  "verifyCodeNote": "Fixed code for the legacy register/bind pages only. Password reset never accepts it: reset codes are random, single-use and written to the server log."
 }

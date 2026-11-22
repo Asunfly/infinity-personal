@@ -562,3 +562,230 @@ test("config: defaults", () => {
   assert.equal(cfg.port, 17841);
   assert.equal(cfg.jwtExpiresDays, 30);
 });
+
+/* ---------------- security hardening (2026-11-22 review) ---------------- */
+test("http: normalizeKey refuses traversal instead of rewriting it", () => {
+  const { normalizeKey } = require("../src/http");
+  assert.equal(normalizeKey("uploads/custom-icon/u1/icon-1.png"), "uploads/custom-icon/u1/icon-1.png");
+  assert.equal(normalizeKey("uploads/x/我的 图标.png"), "uploads/x/_____.png"); // sanitized, same as storage
+  for (const bad of [
+    "", null, undefined, 42, "../x", "a/../b", "a/./b", "a//b", "/etc/passwd", "a/", "/",
+    "a\\b", "a/..\\b", "a\0b", ".env", "a/.htaccess", "a/..", "x".repeat(600),
+    Array(14).fill("a").join("/"),
+  ]) {
+    assert.equal(normalizeKey(bad), null, `should refuse ${JSON.stringify(bad)}`);
+  }
+});
+test("http: safeJoin, safeSegment, safeDecode", () => {
+  const { safeJoin, safeSegment, safeDecode } = require("../src/http");
+  const base = path.join(TMP, "root");
+  assert.equal(safeJoin(base, "a/b.png"), path.join(base, "a/b.png"));
+  assert.equal(safeJoin(base, "/a/b.png"), path.join(base, "a/b.png"));
+  assert.equal(safeJoin(base, "../backend.db"), null);
+  assert.equal(safeJoin(base, "a/../../x"), null);
+  assert.equal(safeJoin(base, "a\0b"), null);
+  assert.equal(safeJoin(base, "../root-sibling/x"), null); // prefix-sharing sibling directory
+  assert.equal(safeSegment("../../etc/passwd"), "passwd");
+  assert.equal(safeSegment("..\\..\\boot.ini"), "boot.ini");
+  assert.equal(safeSegment(".hidden"), "hidden");
+  assert.equal(safeSegment("", "fallback"), "fallback");
+  assert.equal(safeDecode("%E4%BD%A0"), "你");
+  assert.equal(safeDecode("%E0%A4%A"), null);
+});
+test("http: parseBody never returns a non-object", () => {
+  const json = (s) => parseBody(mockReq({ "content-type": "application/json" }), Buffer.from(s));
+  assert.deepEqual(json("null"), {});
+  assert.deepEqual(json("42"), {});
+  assert.deepEqual(json('"str"'), {});
+  assert.deepEqual(json('{"a":1}'), { a: 1 });
+});
+test("http: readBody enforces the size limit", async () => {
+  const { readBody } = require("../src/http");
+  const { EventEmitter } = require("node:events");
+  const declared = new EventEmitter();
+  declared.headers = { "content-length": "5000" };
+  await assert.rejects(readBody(declared, 1000), (e) => e.statusCode === 413);
+  const streamed = new EventEmitter();
+  streamed.headers = {};
+  const p = readBody(streamed, 10);
+  streamed.emit("data", Buffer.alloc(8));
+  streamed.emit("data", Buffer.alloc(8));
+  await assert.rejects(p, (e) => e.statusCode === 413);
+  const ok = new EventEmitter();
+  ok.headers = {};
+  const q = readBody(ok, 100);
+  ok.emit("data", Buffer.from("hello"));
+  ok.emit("end");
+  assert.equal((await q).toString(), "hello");
+});
+test("image: type comes from the bytes", () => {
+  const { sniffExt, sniffType, UPLOAD_EXTS } = require("../src/image");
+  assert.equal(sniffExt(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])), "png");
+  assert.equal(sniffExt(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), "jpg");
+  assert.equal(sniffExt(Buffer.from("GIF89a....")), "gif");
+  assert.equal(sniffExt(Buffer.from("RIFF\0\0\0\0WEBPVP8 ")), "webp");
+  assert.equal(sniffExt(Buffer.from([0, 0, 1, 0, 1, 0])), "ico");
+  assert.equal(sniffExt(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), "svg");
+  assert.equal(sniffExt(Buffer.from('<?xml version="1.0"?>\n<svg/>')), "svg");
+  assert.equal(sniffExt(Buffer.from("<!DOCTYPE html><html><svg/></html>")), "");
+  assert.equal(sniffExt(Buffer.from("<html><body><svg/>")), "");
+  assert.equal(sniffExt(Buffer.from('{"json":true}')), "");
+  assert.equal(sniffExt(Buffer.alloc(0)), "");
+  assert.equal(sniffType(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0])), "image/png");
+  assert.equal(UPLOAD_EXTS.has("svg"), false); // active content is never an upload
+  assert.equal(UPLOAD_EXTS.has("png"), true);
+});
+test("safe-fetch: non-public addresses in every notation", () => {
+  const { isPrivateIp, checkUrl } = require("../src/safe-fetch");
+  for (const a of [
+    "0.0.0.0", "127.0.0.1", "127.255.255.254", "10.0.0.1", "100.64.0.1", "100.127.255.255",
+    "169.254.169.254", "172.16.0.1", "192.168.0.1", "192.0.0.1", "198.18.0.1", "224.0.0.1",
+    "255.255.255.255", "::", "::1", "fe80::1", "febf::1", "fc00::1", "fd12:3456::1", "ff02::1",
+    "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:10.0.0.1", "::ffff:c0a8:101", "64:ff9b::7f00:1",
+    "2002:7f00:1::1", "2001:db8::1", "fec0::1", "not-an-ip", "", null, "1.2.3", "999.1.1.1",
+  ]) {
+    assert.equal(isPrivateIp(a), true, `${a} must be treated as non-public`);
+  }
+  for (const a of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111",
+    "2001:4860:4860::8888", "::ffff:8.8.8.8", "64:ff9b::808:808"]) {
+    assert.equal(isPrivateIp(a), false, `${a} is public`);
+  }
+  for (const u of ["http://127.0.0.1/", "http://[::1]:8080/x", "http://[::ffff:7f00:1]/", "http://2130706433/",
+    "http://0x7f.1/", "http://169.254.169.254/latest/", "ftp://example.com/", "file:///etc/passwd",
+    "javascript:alert(1)", "http://user:pw@example.com/", "not a url", "http://"]) {
+    assert.throws(() => checkUrl(u), (e) => e.code === "EBLOCKED", `${u} must be refused before any network use`);
+  }
+  assert.equal(checkUrl("https://example.com/a?b=1").hostname, "example.com");
+  assert.equal(checkUrl("http://8.8.8.8/").hostname, "8.8.8.8");
+});
+test("safe-fetch: the connection-time lookup refuses names that resolve to loopback", async () => {
+  const { guardedLookup, safeFetch, hostIsPublic } = require("../src/safe-fetch");
+  const err = await new Promise((resolve) => guardedLookup("localhost", { all: true }, (e) => resolve(e)));
+  assert.equal(err && err.code, "EBLOCKED");
+  assert.equal(await hostIsPublic("localhost"), false);
+  assert.equal(await hostIsPublic("127.0.0.1"), false);
+  assert.equal(await hostIsPublic("[::1]"), false);
+  // A listener on loopback must never see a request, whatever the URL looks like.
+  const http = require("node:http");
+  let hits = 0;
+  const srv = http.createServer((req, res) => { hits += 1; res.end("secret"); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  for (const u of [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, `http://[::ffff:127.0.0.1]:${port}/`]) {
+    await assert.rejects(safeFetch(u, { timeoutMs: 2000 }), (e) => e.code === "EBLOCKED");
+  }
+  await new Promise((r) => srv.close(r));
+  assert.equal(hits, 0);
+});
+test("sitefetch: parseHostPort accepts only a bare host", () => {
+  const { parseHostPort } = require("../src/sitefetch");
+  assert.deepEqual(parseHostPort("GitHub.com"), { host: "github.com", hostname: "github.com" });
+  assert.deepEqual(parseHostPort("example.com:8443"), { host: "example.com:8443", hostname: "example.com" });
+  for (const bad of ["", null, "http://example.com", "example.com/path", "a b", "user@example.com",
+    "example.com/../../x", "..", "../x", "[::1]", "example.com?x=1", "example.com#f", "a%2fb", "-bad.com", "x".repeat(300)]) {
+    assert.equal(parseHostPort(bad), null, `should refuse ${JSON.stringify(bad)}`);
+  }
+});
+test("auth: scoped tokens carry a purpose and cannot be swapped", () => {
+  const { signUploadToken, verifyUploadToken, prefixAllows } = require("../src/auth");
+  const upload = signUploadToken("uploads/custom-icon/u1/", 60);
+  const file = signFileToken("sync/u1/auto/1/site.json", 60);
+  const mock = signUploadToken("mock-oauth/a@b.c", 60, "mock");
+  assert.ok(verifyUploadToken(upload));
+  assert.equal(verifyUploadToken(file), null); // a read signature is not an upload token
+  assert.equal(verifyUploadToken(mock), null);
+  assert.equal(verifyUploadToken(upload, "file"), null);
+  assert.equal(verifyUploadToken(upload, "mock"), null);
+  assert.ok(verifyUploadToken(mock, "mock"));
+  assert.equal(verifyFileToken("sync/u1/auto/1/site.json", upload), false);
+  // Tokens minted before the purpose field existed are not accepted.
+  const crypto = require("node:crypto");
+  const legacyPayload = b64url(JSON.stringify({ p: "uploads/x/", e: Math.floor(Date.now() / 1000) + 60 }));
+  const legacySig = b64url(crypto.createHmac("sha256", db.getJwtSecret()).update(legacyPayload).digest());
+  assert.equal(verifyUploadToken(`${legacyPayload}.${legacySig}`), null);
+  assert.equal(prefixAllows("uploads/t/u1/", "uploads/t/u1/a.png"), true);
+  assert.equal(prefixAllows("uploads/t/u1/", "uploads/t/u1/"), false);
+  assert.equal(prefixAllows("uploads/t/u1/", "uploads/t/u12/a.png"), false);
+  assert.equal(prefixAllows("uploads/t/u1/", "uploads/t/u2/a.png"), false);
+  assert.equal(prefixAllows("sync/u1/auto/1/site.json", "sync/u1/auto/1/site.json"), true);
+  assert.equal(prefixAllows("sync/u1/auto/1/site.json", "sync/u1/auto/1/site.json.bak"), false);
+  assert.equal(prefixAllows("", "a"), false);
+});
+test("auth: a password change invalidates earlier access tokens", () => {
+  const u = db.createUser({ email: "epoch@test.local", password: "x", name: "Epoch" });
+  const before = issueTokens(u.uid).token;
+  assert.equal(authUid(mockReq({ authorization: `Bearer ${before}` })), u.uid);
+  assert.equal(db.bumpTokenEpoch(u.uid), 1);
+  assert.equal(authUid(mockReq({ authorization: `Bearer ${before}` })), null);
+  const after = issueTokens(u.uid).token;
+  assert.equal(verifyJwt(after).ep, 1);
+  assert.equal(authUid(mockReq({ authorization: `Bearer ${after}` })), u.uid);
+});
+test("auth: a token without an expiry is not accepted", () => {
+  const crypto = require("node:crypto");
+  const h = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const p = b64url(JSON.stringify({ uid: "u1" }));
+  const s = b64url(crypto.createHmac("sha256", db.getJwtSecret()).update(`${h}.${p}`).digest());
+  assert.equal(verifyJwt(`${h}.${p}.${s}`), null);
+});
+test("db: e-mail lookup ignores case", () => {
+  db.createUser({ email: "Mixed.Case@Test.Local", password: "x", name: "MC" });
+  assert.ok(db.findUserByEmail("mixed.case@test.local"));
+  assert.ok(db.findUserByEmail("  MIXED.CASE@TEST.LOCAL "));
+  assert.equal(db.findUserByEmail(""), null);
+  assert.equal(db.findUserByEmail(null), null);
+});
+test("db: one-time verification codes", () => {
+  const { hashVerifyCode } = require("../src/auth");
+  const hash = hashVerifyCode("email:a@b.c", "reset", "123456");
+  db.putVerifyCode("email:a@b.c", "reset", hash);
+  const row = db.getVerifyCode("email:a@b.c", "reset");
+  assert.equal(row.codeHash, hash);
+  assert.equal(row.attempts, 0);
+  assert.equal(hash.includes("123456"), false);
+  assert.notEqual(hash, hashVerifyCode("email:x@y.z", "reset", "123456")); // bound to the target
+  db.bumpVerifyAttempts("email:a@b.c", "reset");
+  assert.equal(db.getVerifyCode("email:a@b.c", "reset").attempts, 1);
+  db.putVerifyCode("email:a@b.c", "reset", hash); // a new code resets the counter
+  assert.equal(db.getVerifyCode("email:a@b.c", "reset").attempts, 0);
+  db.deleteVerifyCode("email:a@b.c", "reset");
+  assert.equal(db.getVerifyCode("email:a@b.c", "reset"), null);
+});
+test("db: pruneKvCache drops only expired rows under the prefix", () => {
+  db.kvSet("site:title:old", JSON.stringify({ ts: Date.now() - 10 * 86400000, data: 1 }));
+  db.kvSet("site:title:new", JSON.stringify({ ts: Date.now(), data: 1 }));
+  db.kvSet("site:broken", "not json");
+  db.kvSet("other:old", JSON.stringify({ ts: 1, data: 1 }));
+  assert.equal(db.pruneKvCache("site:", 7 * 86400000), 2);
+  assert.equal(db.kvGet("site:title:old"), null);
+  assert.ok(db.kvGet("site:title:new"));
+  assert.ok(db.kvGet("other:old"));
+  assert.ok(db.kvGet("jwt_secret"));
+});
+test("weather: bing file names cannot leave the image directories", () => {
+  const { bingFile } = require("../src/weather");
+  for (const bad of ["../../package.json", "bing-../x.jpg", "bing-1.png", "x.jpg", "", null]) {
+    assert.equal(bingFile(bad), null);
+  }
+});
+test("config: security defaults", () => {
+  assert.equal(cfg.allowRegister, true);
+  assert.equal(cfg.mockOauth, false);
+  assert.equal(cfg.trustProxy, false);
+  assert.equal(cfg.maxBodyBytes, 2 * 1024 * 1024);
+  assert.equal(cfg.maxUploadBytes, 20 * 1024 * 1024);
+  assert.ok(cfg.bingDir.startsWith(cfg.dataDir));
+});
+test("scripts: reset-password.mjs sets a password and signs sessions out", () => {
+  const { execFileSync } = require("node:child_process");
+  const crypto = require("node:crypto");
+  const u = db.createUser({ email: "cli@test.local", password: hashPassword("old"), name: "CLI" });
+  const before = issueTokens(u.uid);
+  const out = execFileSync(process.execPath, [path.join(__dirname, "..", "scripts", "reset-password.mjs"), "CLI@test.local", "brand-new-pass"],
+    { env: Object.assign({}, process.env, { DATA_DIR: TMP }), encoding: "utf8" });
+  assert.match(out, /password updated for cli@test\.local/);
+  const row = db.findUserByEmail("cli@test.local");
+  assert.equal(verifyPassword(row.password, crypto.createHash("md5").update("brand-new-pass").digest("hex")).ok, true);
+  assert.equal(authUid(mockReq({ authorization: `Bearer ${before.token}` })), null);
+  assert.equal(rotateRefreshToken(before.refreshToken), null);
+});

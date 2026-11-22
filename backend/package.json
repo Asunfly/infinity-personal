@@ -1,1 +1,19 @@
-{"description":"Private, self-hosted backend for the private Infinity Pro Tab deployment. Zero dependencies, Node >= 24.","engines":{"node":">=24"},"license":"UNLICENSED","main":"server.js","name":"infinity-pro-tab-backend","private":true,"scripts":{"start":"node server.js","test":"node --test test/unit.test.js && node ../scripts/test-multiuser.mjs && bash ../scripts/test-backend.sh","test:multiuser":"node ../scripts/test-multiuser.mjs","test:web":"node ../scripts/test-web.mjs","test:extension":"node ../scripts/test-extension-download.mjs"},"version":"1.0.0"}
+{
+  "description": "Private, self-hosted backend for the private Infinity Pro Tab deployment. Zero dependencies, Node >= 24.",
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "UNLICENSED",
+  "main": "server.js",
+  "name": "infinity-pro-tab-backend",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/unit.test.js && node ../scripts/test-security.mjs && node ../scripts/test-multiuser.mjs && bash ../scripts/test-backend.sh",
+    "test:multiuser": "node ../scripts/test-multiuser.mjs",
+    "test:web": "node ../scripts/test-web.mjs",
+    "test:extension": "node ../scripts/test-extension-download.mjs",
+    "test:security": "node ../scripts/test-security.mjs"
+  },
+  "version": "1.0.0"
+}

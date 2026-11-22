@@ -28,8 +28,10 @@ echo; echo "== sync token (auto, note+setting) =="
 STOK=$(curl -s "$B/v2/sync/token?type=auto&keys=note,setting" -H "Authorization: Bearer $TOKEN")
 echo "$STOK" | head -c 600; echo
 HOST=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['host'])")
-KEY1=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['key'])")
-KEY2=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][1]['key'])")
+# The upload key is the token's `url` (the storage key); `key` is only the
+# short name the client uses to pick the payload.
+KEY1=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['url'])")
+KEY2=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][1]['url'])")
 TS=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0].get('timestamp',''))")
 TOK1=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['token'])")
 TOK2=$(echo "$STOK" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][1]['token'])")
@@ -55,7 +57,7 @@ DL=$(curl -s "$B/v2/sync/download_url?id=latest&type=auto&keys=all" -H "Authoriz
 echo "$DL"
 URL1=$(echo "$DL" | python3 -c "import json,sys; print(json.load(sys.stdin)['data'][0]['url'])")
 echo "== file GET (note backup) =="
-curl -s "${URL1}&timestampid=$TS"
+curl -s "${URL1}&timestampid=$TS" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['list'][0]['title'] == 'hello', d; print('backup round-trip OK:', d)"
 echo; echo "== wallpaper list =="
 curl -s "$B/v2/get_wallpaper_list?client=pc&page=1" | head -c 300
 echo; echo "== wallpaper list shape (items carry a rawUrl; source-aware) =="

@@ -10,18 +10,28 @@
  */
 const fs = require("fs");
 const path = require("path");
+const crypto = require("node:crypto");
 const { cfg } = require("./config");
-const { sendJson, envelope, errEnvelope, parseMultipart, safeKey, serveFile, safeJoin } = require("./http");
+const {
+  sendJson, envelope, errEnvelope, parseMultipart, normalizeKey, serveFile,
+  safeJoin, safeDecode, UNTRUSTED_CONTENT_HEADERS,
+} = require("./http");
 const {
   publicUser, createUser, findUserByEmail, findUserByPhone, findUserByUid,
-  saveUser, deleteUser, addBackup, listBackups, findBackup, pruneBackups,
+  saveUser, deleteUser, bumpTokenEpoch,
+  addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
-  listNotifications, addNotification,
+  putVerifyCode, getVerifyCode, bumpVerifyAttempts, deleteVerifyCode,
+  listNotifications,
 } = require("./db");
-const { issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid, signUploadToken, verifyUploadToken, signFileToken, verifyFileToken, hashPassword, verifyPassword } = require("./auth");
+const {
+  issueTokens, rotateRefreshToken, revokeRefreshTokens, authUid,
+  signUploadToken, verifyUploadToken, prefixAllows, signFileToken, verifyFileToken,
+  hashPassword, verifyPassword, hashVerifyCode, sameString,
+} = require("./auth");
 const { rateLimit } = require("./ratelimit");
 const { ensurePackage, extensionInfo } = require("./extension-package");
 const { wallpaperList, wallpaperListForSource, ENGINES } = require("./content");
@@ -30,8 +40,10 @@ const legacyIconUpstream = require("./legacy-icon-upstream");
 const iconCache = require("./icon-cache");
 const { iconCatalog, findSiteByHost } = require("./site-catalog");
 const { generateCode, newToken, renderCaptcha, CAPTCHA_TTL_MS } = require("./captcha");
-const { getForecast, searchCities, getBingWallpaper, defaultCity } = require("./weather");
-const { fetchTitle, fetchIconUrls, fetchLogoList, hostIsPublic } = require("./sitefetch");
+const { getForecast, searchCities, getBingWallpaper, defaultCity, bingFile, latestBingFile } = require("./weather");
+const { fetchTitle, fetchIconUrls, fetchLogoList, parseHostPort } = require("./sitefetch");
+const { safeFetch } = require("./safe-fetch");
+const { sniffExt, sniffType, UPLOAD_EXTS } = require("./image");
 
 /* Graphic captcha, cookie-backed: the extension loads the image through an
  * <img> tag and sends the code with withCredentials, so the token travels
@@ -71,8 +83,29 @@ function verifyGraphicCaptcha(req, body) {
 
 /* ---- request shaping / abuse guards -------------------------------- */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^\+?[0-9][0-9 -]{4,19}$/;
+const SYNC_TYPES = new Set(["auto", "manual"]);
+const SYNC_KEY_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const UPLOAD_TYPE_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const UID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const THIRD_PARTIES = new Set(["google", "facebook", "qq", "weibo", "wechat"]);
+
+/** The address rate limits are keyed on. X-Forwarded-For is honoured only
+ * when the operator says a trusted reverse proxy sets it (TRUST_PROXY). */
+function clientIp(req) {
+  if (cfg.trustProxy) {
+    const xff = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    if (xff) return xff.slice(0, 64);
+  }
+  return req.socket.remoteAddress || "unknown";
+}
 function clientKey(req, scope) {
-  return `${scope}:${req.socket.remoteAddress || "unknown"}`;
+  return `${scope}:${clientIp(req)}`;
+}
+/** A request value as a bounded string ("" for anything that is not one). */
+function str(v, max) {
+  if (typeof v !== "string" && typeof v !== "number") return "";
+  return String(v).slice(0, max || 512);
 }
 /* Resolve wallpaper ids from the upstream cache/proxy first, then local. */
 async function resolveWallpaperIds(ids) {
@@ -91,14 +124,69 @@ async function resolveWallpaperIds(ids) {
 }
 /** Returns true when the response was already sent (rate limited). */
 function tooMany(req, res, scope, limit, windowMs) {
-  const r = rateLimit(clientKey(req, scope), limit, windowMs);
+  return tooManyFor(req, res, clientKey(req, scope), limit, windowMs);
+}
+/** Same, for a caller-chosen key (per-account limits). */
+function tooManyFor(req, res, key, limit, windowMs) {
+  const r = rateLimit(key, limit, windowMs);
   if (r.ok) return false;
   sendJson(res, 200, errEnvelope(4029, `请求过于频繁，请 ${r.retryAfter} 秒后再试`), req.headers.origin);
   return true;
 }
-function pwLength(pw) {
-  return typeof pw === "string" ? pw.length : 0;
+/** True when `key` is over budget; sends nothing (caller answers generically). */
+function tooManyQuiet(key, limit, windowMs) {
+  return !rateLimit(key, limit, windowMs).ok;
 }
+/* Outbound fetches on behalf of a caller (titles, icons, favicons) share one
+ * budget per client, so this service cannot be used to hammer other sites. */
+function fetchBudgetSpent(req) {
+  return !rateLimit(clientKey(req, "sitefetch"), 120, 60 * 1000).ok;
+}
+/* The clients send MD5(password) (32 hex chars). Bound the length so a huge
+ * value cannot be fed to scrypt. */
+function validPassword(pw) {
+  return typeof pw === "string" && pw.length >= 6 && pw.length <= 256;
+}
+
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(16).toString("hex"));
+
+/* ---- one-time codes for password reset --------------------------------
+ * This deployment has no mail/SMS channel, so the code is written to the
+ * server log (stdout: `docker compose logs`), where only the operator can
+ * read it. It is random per request, bound to the account, single use,
+ * short lived and attempt-limited. A fixed, documented code here would let
+ * anyone who knows an e-mail address take the account over. */
+const RESET_CODE_TTL_MS = 10 * 60 * 1000;
+const RESET_CODE_MAX_ATTEMPTS = 5;
+function resetTarget(body) {
+  const email = str(body.email, 254).trim().toLowerCase();
+  if (email) return { target: `email:${email}`, user: findUserByEmail(email) };
+  const phone = str(body.phone_number, 32).trim();
+  if (phone) return { target: `phone:${phone}`, user: findUserByPhone(phone) };
+  return { target: "", user: null };
+}
+function issueResetCode(target) {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  putVerifyCode(target, "reset", hashVerifyCode(target, "reset", code));
+  console.log(`[reset-code] password reset code for ${target}: ${code} (valid 10 minutes, single use)`);
+}
+function checkResetCode(target, code, consume) {
+  if (!target) return false;
+  const row = getVerifyCode(target, "reset");
+  if (!row) return false;
+  if (Date.now() - row.createdAt > RESET_CODE_TTL_MS || row.attempts >= RESET_CODE_MAX_ATTEMPTS) {
+    deleteVerifyCode(target, "reset");
+    return false;
+  }
+  const given = str(code, 32).trim();
+  if (!given || !sameString(row.codeHash, hashVerifyCode(target, "reset", given))) {
+    bumpVerifyAttempts(target, "reset");
+    return false;
+  }
+  if (consume) deleteVerifyCode(target, "reset");
+  return true;
+}
+const RESET_CODE_ERROR = "验证码错误或已过期，请重新获取（验证码输出在服务器日志中，请联系管理员）";
 
 /* [A] endpoints that require a valid Bearer token. */
 const AUTH_PATHS = new Set([
@@ -121,30 +209,134 @@ const AUTH_PATHS = new Set([
   "/v2/get_custom_color", "/v2/add_custom_color",
   "/v2/set_custom_color_items", "/v2/remove_custom_color",
   "/v2/upload/token", "/v2/upload/public_private_token",
+  "/v2/upload_wallpaper",
   "/v2/check_token",
 ]);
 
+/* ---- upload storage ----------------------------------------------------
+ * Every path below cfg.uploadDir is derived from a key that went through
+ * normalizeKey() (no "..", no absolute paths, storage alphabet only) and is
+ * then resolved with safeJoin(), which refuses anything outside the root. */
+const FILE_ROOTS = new Set(["sync", "uploads", "avatars", "wallpapers"]);
+
+function uploadPath(key) {
+  const rel = normalizeKey(key);
+  return rel ? safeJoin(cfg.uploadDir, rel) : null;
+}
+/** Write `buf` at `key` (atomically); returns the stored key or null. */
 function storeUpload(key, buf) {
-  const rel = safeKey(key).replace(/^\/+/, "");
-  const dest = path.join(cfg.uploadDir, rel);
+  const rel = normalizeKey(key);
+  const dest = rel ? safeJoin(cfg.uploadDir, rel) : null;
+  if (!dest) return null;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, buf);
+  const tmp = `${dest}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, dest);
   return rel;
 }
-function readUpload(rel) {
-  const p = path.join(cfg.uploadDir, safeKey(rel).replace(/^\/+/, ""));
-  return fs.existsSync(p) ? fs.readFileSync(p) : null;
-}
-function removeBackupFiles(uid, type, recordId) {
-  const dir = path.join(cfg.uploadDir, "sync", safeKey(uid), safeKey(type), safeKey(String(recordId)));
+function removeDir(dir) {
+  if (!dir) return;
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
+}
+function syncTypeDir(uid, type) {
+  if (!UID_RE.test(String(uid)) || !SYNC_TYPES.has(type)) return null;
+  return safeJoin(cfg.uploadDir, `sync/${uid}/${type}`);
+}
+/* recordId reaches here from a database row the client once supplied;
+ * only a plain timestamp may name a directory to delete. */
+function removeBackupFiles(uid, type, recordId) {
+  const base = syncTypeDir(uid, type);
+  if (!base || !/^\d{1,16}$/.test(String(recordId))) return;
+  removeDir(safeJoin(base, String(recordId)));
+}
+/* Upload tokens are minted before /v2/sync/done records the backup, so an
+ * interrupted (or abusive) client leaves timestamp directories no record
+ * points at. Drop those once they are older than the token lifetime. */
+function pruneOrphanSyncDirs(uid, type) {
+  const base = syncTypeDir(uid, type);
+  if (!base) return;
+  let names;
+  try { names = fs.readdirSync(base); } catch (e) { return; }
+  const known = new Set(listBackupRecordIds(uid, type));
+  const cutoff = Date.now() - 2 * 3600 * 1000;
+  for (const name of names) {
+    if (known.has(name)) continue;
+    if (/^\d{1,16}$/.test(name) && Number(name) > cutoff) continue;
+    removeDir(safeJoin(base, name));
+  }
+}
+/** Everything a deleted account stored on disk. */
+function removeUserFiles(uid) {
+  if (!UID_RE.test(String(uid))) return;
+  removeDir(safeJoin(cfg.uploadDir, `sync/${uid}`));
+  removeDir(safeJoin(cfg.uploadDir, `avatars/${uid}`));
+  removeDir(safeJoin(cfg.uploadDir, `wallpapers/${uid}`));
+  let types = [];
+  try { types = fs.readdirSync(path.join(cfg.uploadDir, "uploads")); } catch (e) { /* none */ }
+  for (const t of types) {
+    if (UPLOAD_TYPE_RE.test(t)) removeDir(safeJoin(cfg.uploadDir, `uploads/${t}/${uid}`));
+  }
+  usageCache.delete(uid);
+}
+
+/* Per-account disk usage for images (icons, note images, wallpaper library,
+ * avatar). Walked at most once a minute per account and adjusted on write. */
+const usageCache = new Map();
+function dirSize(dir) {
+  let total = 0;
+  let ents;
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return 0; }
+  for (const ent of ents) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) total += dirSize(full);
+    else if (ent.isFile()) { try { total += fs.statSync(full).size; } catch (e) { /* raced */ } }
+  }
+  return total;
+}
+function userUploadBytes(uid) {
+  const now = Date.now();
+  const hit = usageCache.get(uid);
+  if (hit && now - hit.ts < 60 * 1000) return hit.bytes;
+  let bytes = dirSize(path.join(cfg.uploadDir, "avatars", uid)) + dirSize(path.join(cfg.uploadDir, "wallpapers", uid));
+  let types = [];
+  try { types = fs.readdirSync(path.join(cfg.uploadDir, "uploads")); } catch (e) { /* none */ }
+  for (const t of types) bytes += dirSize(path.join(cfg.uploadDir, "uploads", t, uid));
+  if (usageCache.size > 5000) usageCache.clear();
+  usageCache.set(uid, { bytes, ts: now });
+  return bytes;
+}
+function overQuota(uid, incoming) {
+  return userUploadBytes(uid) + incoming > cfg.uploadQuotaMb * 1024 * 1024;
+}
+function addUsage(uid, bytes) {
+  const hit = usageCache.get(uid);
+  if (hit) hit.bytes += bytes;
+}
+/** An uploaded image must be a raster format we recognise from its bytes;
+ * the client-declared type and file name decide nothing. */
+function uploadImageExt(data) {
+  const ext = sniffExt(data);
+  return UPLOAD_EXTS.has(ext) ? ext : "";
+}
+const IMAGE_ONLY_MESSAGE = "只能上传图片文件（png / jpg / gif / webp / ico）";
+const QUOTA_MESSAGE = "上传空间已用完，请删除不用的图片或联系管理员";
+
+/** Send bytes this service did not author (uploads, fetched icons). */
+function sendBytes(res, data, type, cacheControl, head) {
+  res.writeHead(200, Object.assign({
+    "Content-Type": type,
+    "Content-Length": data.length,
+    "Cache-Control": cacheControl,
+    "Access-Control-Allow-Origin": "*",
+  }, UNTRUSTED_CONTENT_HEADERS));
+  res.end(head ? undefined : data);
 }
 // Log the first request for each missing static asset. Missing /cdn/ files
 // are served the gray placeholder, which is otherwise indistinguishable from
 // a real asset in the browser; this makes gaps auditable from server.log.
 const missingAssets = new Set();
 function logMissingAsset(p) {
-  if (missingAssets.has(p)) return;
+  if (missingAssets.has(p) || missingAssets.size >= 2000) return;
   missingAssets.add(p);
   console.log(`[missing-asset] ${p}`);
 }
@@ -155,7 +347,9 @@ const WEB_PREFIXES = [
   "/user-register/", "/user-setting/", "/find-password/",
   "/reset-password/", "/modify-password/",
 ];
-const WEB_ROOT_FILES = new Set(["/serviceworker.js", "/BUILD-INFO.json", "/manifest.json", "/private-web.js"]);
+const WEB_ROOT_FILES = new Set([
+  "/serviceworker.js", "/BUILD-INFO.json", "/manifest.json", "/private-web.js", "/private-sites.js",
+]);
 const WEB_CHUNK_RE = /^\/(?:\d+\.[0-9a-f]{12,}|level\.[0-9a-f]{12,})\.js$/;
 function isWebRequest(p) {
   if (p === "/" || p === "/index.html") return true;
@@ -179,7 +373,12 @@ function serveWeb(req, res, p) {
     if (!fp || !fs.existsSync(fp)) continue;
     if (fs.statSync(fp).isDirectory()) fp = safeJoin(base, rel.replace(/\/?$/, "/index.html"));
     if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-      return serveFile(res, fp, null, { cacheControl, head: req.method === "HEAD" });
+      // Pages must not be framed by another site (clickjacking) and should
+      // not leak full URLs to the sites the user opens from them.
+      const headers = /\.html?$/i.test(fp)
+        ? { "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "strict-origin-when-cross-origin" }
+        : undefined;
+      return serveFile(res, fp, null, { cacheControl, head: req.method === "HEAD", headers });
     }
   }
   return false;
@@ -233,159 +432,190 @@ async function handle(req, res, url, body, raw) {
     if (serveWeb(req, res, p)) return;
     return sendJson(res, 404, { code: 404, message: `web file not found: ${p}`, data: null }, req.headers.origin);
   }
+  const placeholder = (jpg) => serveFile(res, path.join(cfg.assetDir, jpg ? "placeholder.jpg" : "placeholder.png"),
+    null, { cacheControl: "public, max-age=60" });
   if (method === "GET" && p === "/assets/bing/latest.jpg") {
     // Stable local URL for the legacy V1 migration path (the old client
     // built an Infinity-hosted URL here). Ensures today's Bing file
     // exists, then serves it from disk; never redirects to Bing.
     const bing = await getBingWallpaper();
     if (bing && bing.rawSrc) {
-      try {
-        const file = path.join(cfg.assetDir, "bing", path.basename(new URL(bing.rawSrc).pathname));
-        if (serveFile(res, file)) return;
-      } catch (e) { /* fall through to the newest local file */ }
+      let file = null;
+      try { file = bingFile(new URL(bing.rawSrc).pathname); } catch (e) { /* newest local file below */ }
+      if (file && serveFile(res, file)) return;
     }
-    const dir = path.join(cfg.assetDir, "bing");
-    if (fs.existsSync(dir)) {
-      const files = fs.readdirSync(dir).filter((f) => /^bing-.*\.jpg$/i.test(f)).sort();
-      if (files.length && serveFile(res, path.join(dir, files[files.length - 1]))) return;
-    }
+    const latest = latestBingFile();
+    if (latest && serveFile(res, latest)) return;
     return sendJson(res, 404, { code: 404, message: "bing image not available" }, req.headers.origin);
   }
   if (method === "GET" && p.startsWith("/icon-cache/")) {
     const m = /^\/icon-cache\/([a-f0-9]{64})\.[a-z]+$/.exec(p);
-    const hit = m ? iconCache.getCached(m[1]) : null;
-    if (hit) {
-      res.writeHead(200, {
-        "Content-Type": hit.type,
-        "Content-Length": hit.data.length,
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "Access-Control-Allow-Origin": "*",
-      });
-      return res.end(hit.data);
+    let hit = null;
+    if (m) {
+      hit = iconCache.getCached(m[1]);
+      // An entry evicted by the cache quota is downloaded again from its
+      // recorded source; that costs an outbound request, so it is budgeted.
+      if (!hit && !fetchBudgetSpent(req)) {
+        try { hit = await iconCache.getCachedOrRefetch(m[1]); } catch (e) { hit = null; }
+      }
     }
-    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
+    if (hit) return sendBytes(res, hit.data, hit.type, "public, max-age=31536000, immutable");
+    if (placeholder()) return;
     return sendJson(res, 404, { code: 404, message: "icon cache miss" }, req.headers.origin);
   }
   if (method === "GET" && p === "/legacy-icon") {
     // Old backups reference official icon CDNs. Fetch/cache those bytes here
     // so the client still talks only to this backend. Allow-list lives in
     // legacy-icon-upstream.js; failures fall back to the local placeholder.
-    const raw = q.get("u") || "";
-    let hit = null;
-    try { hit = await legacyIconUpstream.get(raw); } catch (e) { /* fall through */ }
-    if (hit) {
-      res.writeHead(200, {
-        "Content-Type": hit.type,
-        "Content-Length": hit.data.length,
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "Access-Control-Allow-Origin": "*",
-      });
-      return res.end(hit.data);
+    const raw = str(q.get("u"), 2048);
+    let hit = legacyIconUpstream.peek(raw);
+    // Only cache misses reach the upstream; an imported backup can ask for
+    // several hundred icons at once, hence the generous separate budget.
+    if (!hit && rateLimit(clientKey(req, "legacy-icon"), 600, 60 * 1000).ok) {
+      try { hit = await legacyIconUpstream.get(raw); } catch (e) { /* fall through */ }
     }
-    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
+    if (hit) return sendBytes(res, hit.data, hit.type, "public, max-age=31536000, immutable");
+    if (placeholder()) return;
     return sendJson(res, 404, { code: 404, message: "legacy icon not available" }, req.headers.origin);
   }
   if (method === "GET" && p.startsWith("/favicon/") && p.endsWith(".png")) {
     // Local replacement for the former official favicon service. The client
     // builds /favicon/<host>.png; we fetch that site's own icon (no
-    // third-party favicon service) with the same SSRF guard as sitefetch,
-    // cache it on disk and fall back to the local placeholder. Third-party
-    // dependency: the target site itself (documented in THIRD-PARTY.md).
-    const raw = decodeURIComponent(p.slice("/favicon/".length, -".png".length));
-    let hostname = "";
-    try { hostname = new URL(`http://${raw}`).hostname; } catch (e) { /* invalid */ }
-    if (!hostname || !(await hostIsPublic(hostname))) {
-      if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
-      return sendJson(res, 404, { code: 404, message: "invalid favicon host" }, req.headers.origin);
-    }
+    // third-party favicon service) through safe-fetch, keep it on disk and
+    // fall back to the local placeholder. Third-party dependency: the
+    // target site itself (documented in THIRD-PARTY.md).
+    const decoded = safeDecode(p.slice("/favicon/".length, -".png".length));
+    const parsed = decoded === null ? null : parseHostPort(decoded);
+    const notFound = () => placeholder() ||
+      sendJson(res, 404, { code: 404, message: "favicon not available" }, req.headers.origin);
+    if (!parsed) return notFound();
     const cacheDir = path.join(cfg.dataDir, "favicon-cache");
-    const cacheFile = path.join(cacheDir, `${safeKey(raw)}.png`);
-    const sendIcon = (buf) => {
-      let type = "image/png";
-      if (buf[0] === 0xff && buf[1] === 0xd8) type = "image/jpeg";
-      else if (buf[0] === 0x47 && buf[1] === 0x49) type = "image/gif";
-      else if (buf[0] === 0x00 && buf[1] === 0x00) type = "image/x-icon";
-      else {
-        const head = buf.subarray(0, 200).toString("utf8").trim().toLowerCase();
-        if (head.startsWith("<svg") || head.startsWith("<?xml")) type = "image/svg+xml";
-      }
-      res.writeHead(200, {
-        "Content-Type": type,
-        "Cache-Control": "public, max-age=86400",
-        "Access-Control-Allow-Origin": "*",
-      });
-      res.end(buf);
-    };
-    if (fs.existsSync(cacheFile)) return sendIcon(fs.readFileSync(cacheFile));
+    // parseHostPort admits only [a-z0-9.-] plus an optional :port.
+    const cacheFile = safeJoin(cacheDir, `${parsed.host.replace(/:/g, "_")}.png`);
+    if (!cacheFile) return notFound();
+    if (fs.existsSync(cacheFile)) {
+      let buf = null;
+      try { buf = fs.readFileSync(cacheFile); } catch (e) { buf = null; }
+      const type = buf ? sniffType(buf) : "";
+      if (type) return sendBytes(res, buf, type, "public, max-age=86400");
+      try { fs.unlinkSync(cacheFile); } catch (e) { /* stale non-image entry */ }
+    }
+    if (fetchBudgetSpent(req)) return notFound();
     let icon = null;
     try {
-      const icons = await fetchIconUrls(raw);
+      const icons = await fetchIconUrls(parsed.host);
       for (const ic of icons.slice(0, 3)) {
         try {
-          const u = new URL(ic.url);
-          if (!(await hostIsPublic(u.hostname))) continue;
-          const r = await fetch(u, { signal: AbortSignal.timeout(3000), redirect: "follow" });
-          if (!r.ok) continue;
-          if (!(await hostIsPublic(new URL(r.url).hostname))) continue;
-          const buf = Buffer.from(await r.arrayBuffer());
-          if (buf.length > 0 && buf.length <= 1024 * 1024) { icon = buf; break; }
+          const r = await safeFetch(ic.url, {
+            timeoutMs: 3000, maxBytes: 1024 * 1024, headers: { accept: "image/*,*/*;q=0.5" },
+          });
+          if (r.ok && r.body.length && sniffType(r.body)) { icon = r.body; break; }
         } catch (e) { /* try next icon */ }
       }
     } catch (e) { /* fall back below */ }
     if (icon) {
       try { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(cacheFile, icon); } catch (e) { /* best effort */ }
-      return sendIcon(icon);
+      return sendBytes(res, icon, sniffType(icon), "public, max-age=86400");
     }
-    if (serveFile(res, path.join(cfg.assetDir, "placeholder.png"))) return;
-    return sendJson(res, 404, { code: 404, message: "favicon not available" }, req.headers.origin);
+    return notFound();
   }
   if (method === "GET" && p.startsWith("/assets/")) {
-    const fp = path.join(cfg.assetDir, decodeURIComponent(p.slice("/assets/".length)));
-    if (serveFile(res, fp)) return;
+    const rel = safeDecode(p.slice("/assets/".length));
+    if (rel !== null) {
+      // Downloaded Bing images live in the data directory (see weather.js).
+      const bing = /^bing\/([^/]+)$/.exec(rel);
+      const fp = (bing && bingFile(bing[1])) || safeJoin(cfg.assetDir, rel);
+      if (fp && serveFile(res, fp)) return;
+    }
     logMissingAsset(p);
     return sendJson(res, 404, { code: 404, message: "asset not found" }, req.headers.origin);
   }
   if (method === "GET" && p.startsWith("/cdn/")) {
-    const fp = path.join(cfg.assetDir, decodeURIComponent(p.slice(1)));
-    const placeholder = path.join(cfg.assetDir, "placeholder.png");
-    const placeholderJpg = path.join(cfg.assetDir, "placeholder.jpg");
-    if (serveFile(res, fp)) return;
+    const rel = safeDecode(p.slice("/cdn/".length));
+    const fp = rel === null ? null : safeJoin(path.join(cfg.assetDir, "cdn"), rel);
+    if (fp && serveFile(res, fp)) return;
     logMissingAsset(p);
-    if (serveFile(res, /\.jpe?g$/i.test(p) ? placeholderJpg : placeholder)) return;
+    if (placeholder(/\.jpe?g$/i.test(p))) return;
     return sendJson(res, 404, { code: 404, message: "cdn asset not found" }, req.headers.origin);
   }
-  if (method === "GET" && p.startsWith("/files/")) {
-    const rel = decodeURIComponent(p.slice("/files/".length));
+  if ((method === "GET" || method === "HEAD") && p.startsWith("/files/")) {
+    const decoded = safeDecode(p.slice("/files/".length));
+    const rel = decoded === null ? null : normalizeKey(decoded);
+    const root = rel ? rel.split("/")[0] : "";
+    if (!rel || !FILE_ROOTS.has(root)) {
+      return sendJson(res, 404, { code: 404, message: "file not found" }, req.headers.origin);
+    }
     // Sync backups are private personal data: require the HMAC `sig` query
     // minted by /v2/sync/download_url for this exact key. Uploaded images
-    // (avatars / note images) remain public for now.
-    if (rel.startsWith("sync/") && !verifyFileToken(rel, q.get("sig") || "")) {
+    // (icons, note images, avatars) are addressed by unguessable URLs
+    // because CSS backgrounds and <img> cannot send an Authorization header.
+    if (root === "sync" && !verifyFileToken(rel, q.get("sig") || "")) {
       return sendJson(res, 403, { code: 403, message: "file signature required" }, req.headers.origin);
     }
-    const buf = readUpload(rel);
-    if (buf) {
-      res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
-      return res.end(buf);
+    const fp = safeJoin(cfg.uploadDir, rel);
+    let buf = null;
+    try { if (fp && fs.statSync(fp).isFile()) buf = fs.readFileSync(fp); } catch (e) { buf = null; }
+    if (!buf) return sendJson(res, 404, { code: 404, message: "file not found" }, req.headers.origin);
+    if (root === "sync") {
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Content-Length": buf.length,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Access-Control-Allow-Origin": "*",
+      });
+      return res.end(method === "HEAD" ? undefined : buf);
     }
-    return sendJson(res, 404, { code: 404, message: "file not found" }, req.headers.origin);
+    const type = sniffType(buf);
+    if (type) return sendBytes(res, buf, type, "public, max-age=31536000, immutable", method === "HEAD");
+    // Not an image we recognise: hand it over as a download, never inline.
+    res.writeHead(200, Object.assign({
+      "Content-Type": "application/octet-stream",
+      "Content-Length": buf.length,
+      "Content-Disposition": "attachment",
+      "Cache-Control": "private, max-age=0",
+      "Access-Control-Allow-Origin": "*",
+    }, UNTRUSTED_CONTENT_HEADERS));
+    return res.end(method === "HEAD" ? undefined : buf);
   }
   /* OSS-style direct upload target (sync + generic upload token host).
    * The multipart form must carry a valid HMAC-signed upload token whose
-   * prefix matches the key being written; anything else is rejected with
-   * HTTP 403 so the client's HTTP layer treats the upload as failed. */
+   * prefix covers the (normalized) key being written; anything else is
+   * rejected with a non-2xx status so the client's HTTP layer treats the
+   * upload as failed. The key then decides the content policy: sync keys
+   * hold JSON backups, everything under uploads/ must be an image. */
   if (method === "POST" && (p === "/oss-upload" || p === "/upload")) {
+    if (tooMany(req, res, "upload", 240, 60 * 1000)) return;
     const mp = parseMultipart(req, raw);
-    const key = mp.fields.key || `uploads/${Date.now()}.bin`;
+    const key = normalizeKey(mp.fields.key);
     const vt = verifyUploadToken(mp.fields.token);
-    if (!vt || !key.startsWith(vt.prefix)) {
-      return sendJson(res, 403, { code: 4001, message: "invalid or expired upload token", data: null }, req.headers.origin);
-    }
+    const deny = (status, code, message) =>
+      sendJson(res, status, { code, message, error: message, data: null }, req.headers.origin);
+    if (!vt || !key || !prefixAllows(vt.prefix, key)) return deny(403, 4001, "invalid or expired upload token");
     const file = mp.files[0];
-    const rel = storeUpload(key, file ? file.data : Buffer.alloc(0));
+    if (!file) return deny(400, 4000, "no file");
+    let quotaUid = "";
+    if (/^sync\/[A-Za-z0-9_-]{1,64}\/(?:auto|manual)\/\d{1,16}\/[A-Za-z0-9_-]{1,40}\.json$/.test(key)) {
+      // backup payloads are opaque JSON documents
+    } else if (/^uploads\/[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,64}\//.test(key)) {
+      quotaUid = key.split("/")[2];
+      if (!findUserByUid(quotaUid)) return deny(403, 4001, "invalid or expired upload token");
+      if (!uploadImageExt(file.data)) return deny(415, 4015, IMAGE_ONLY_MESSAGE);
+      if (overQuota(quotaUid, file.data.length)) return deny(413, 4013, QUOTA_MESSAGE);
+    } else {
+      return deny(403, 4001, "invalid upload key");
+    }
+    const rel = storeUpload(key, file.data);
+    if (!rel) return deny(403, 4001, "invalid upload key");
+    if (quotaUid) addUsage(quotaUid, file.data.length);
     return sendJson(res, 200, { key: rel, url: `${B}/files/${rel}` }, req.headers.origin);
   }
   /* mock OAuth provider page (opened as popup by the extension) */
   const oauthM = /^\/v2\/login\/(google|facebook|qq|weibo|wechat)$/.exec(p);
+  if (method === "GET" && oauthM && !cfg.mockOauth) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" });
+    return res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;padding:40px"><h2>第三方登录未启用</h2><p>本私有服务未启用第三方登录，请关闭此页，使用账号和密码登录。</p></body></html>`);
+  }
   if (method === "GET" && oauthM) {
     const channel = oauthM[1];
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -407,7 +637,12 @@ function sendBack(){
 </script></body></html>`);
   }
   if (method === "GET" && p === "/v2/mock-oauth-token") {
+    // Development aid only: it signs anyone in to a shared account.
     const channel = q.get("channel") || "google";
+    if (!cfg.mockOauth || !THIRD_PARTIES.has(channel)) {
+      return sendJson(res, 200, errEnvelope(4004, "third-party login is not enabled on this private service"), req.headers.origin);
+    }
+    if (tooMany(req, res, "login", 60, 60 * 1000)) return;
     const email = `mock-${channel}@mock.local`;
     let u = findUserByEmail(email);
     if (!u) {
@@ -418,7 +653,7 @@ function sendBack(){
     const { token, refreshToken } = issueTokens(u.uid);
     // Short-lived proof that this login came from our own mock provider page.
     // /v2/user/login_uid (legacy QQ/WeChat path) requires this token.
-    const mockToken = signUploadToken(`mock-oauth/${email}`, 300);
+    const mockToken = signUploadToken(`mock-oauth/${email}`, 300, "mock");
     return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken, mockToken }), req.headers.origin);
   }
   if (method === "GET" && p === "/oauth/qr") {
@@ -468,69 +703,68 @@ document.getElementById("ok").onclick = function(){
   const me = uid ? findUserByUid(uid) : null;
 
   /* ---- V2 auth & account ---------------------------------------- */
+  /** Session payload every sign-in style response carries. */
+  const session = (u) => {
+    const { token, refreshToken } = issueTokens(u.uid);
+    return { user: publicUser(u), token, refreshToken };
+  };
   if (method === "POST" && p === "/v2/user/register") {
     if (tooMany(req, res, "register", 30, 60 * 1000)) return;
-    const { email, password, code } = body;
+    if (!cfg.allowRegister) {
+      return sendJson(res, 200, errEnvelope(4010, "本服务已关闭注册，请联系管理员"), req.headers.origin);
+    }
+    const email = str(body.email, 254).trim();
+    const { password, code } = body;
     if (!email || !password) return sendJson(res, 200, errEnvelope(4000, "email and password required"), req.headers.origin);
     // The extension registration page still sends the fixed e-mail code;
     // the web registration page (account+password only) sends none.
     if (code !== undefined && code !== null && String(code) !== "" && String(code) !== cfg.verifyCode) {
       return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
     }
-    if (!EMAIL_RE.test(String(email))) {
+    if (!EMAIL_RE.test(email)) {
       return sendJson(res, 200, errEnvelope(4005, "邮箱格式不正确"), req.headers.origin);
     }
-    if (pwLength(password) < 6) {
+    if (!validPassword(password)) {
       return sendJson(res, 200, errEnvelope(4006, "密码至少 6 位"), req.headers.origin);
     }
     if (findUserByEmail(email)) return sendJson(res, 200, errEnvelope(4002, "该邮箱已注册"), req.headers.origin);
-    const displayName = (body.name && String(body.name).trim().slice(0, 50)) || email.split("@")[0];
+    const displayName = str(body.name, 50).trim() || email.split("@")[0].slice(0, 50);
     const u = createUser({ email, password: hashPassword(password), name: displayName });
-    const { token, refreshToken } = issueTokens(u.uid);
-    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+    return sendJson(res, 200, envelope(session(u)), req.headers.origin);
   }
-  if (method === "POST" && p === "/v2/user/login") {
+  if (method === "POST" && (p === "/v2/user/login" || p === "/v2/user/v1_basic_login")) {
+    // /v1_basic_login is the old login path with the same contract.
     if (tooMany(req, res, "login", 60, 60 * 1000)) return;
-    const { email, phone_number, password } = body;
-    if (!password) return sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
-    const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
-    const v = u ? verifyPassword(u.password, password) : { ok: false };
-    if (!u || !v.ok) {
-      return sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
-    }
+    const email = str(body.email, 254).trim();
+    const phone = str(body.phone_number, 32).trim();
+    const { password } = body;
+    const bad = () => sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
+    if (!validPassword(password) || (!email && !phone)) return bad();
+    // Per-account budget on top of the per-address one: guessing one
+    // account's password from many addresses is throttled as well.
+    if (tooManyFor(req, res, `login-account:${(email || phone).toLowerCase()}`, 20, 10 * 60 * 1000)) return;
+    const u = (email && findUserByEmail(email)) || (phone && findUserByPhone(phone));
+    // Unknown accounts cost one scrypt too, so response time does not tell
+    // an existing account from a missing one.
+    const v = verifyPassword(u ? u.password : DUMMY_PASSWORD_HASH, password);
+    if (!u || !v.ok) return bad();
     if (v.rehash) { u.password = v.rehash; saveUser(u); }
-    const { token, refreshToken } = issueTokens(u.uid);
-    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+    return sendJson(res, 200, envelope(session(u)), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/login_uid") {
     // Legacy QQ/WeChat login path. It must present the short-lived mock
     // token minted by /v2/mock-oauth-token for the same email; never trust a
-    // raw uid from the request.
-    const email = body.email || "";
-    const vt = verifyUploadToken(body.mockToken);
+    // raw uid from the request. Off unless the mock provider is enabled.
+    const email = str(body.email, 254);
+    const vt = cfg.mockOauth ? verifyUploadToken(body.mockToken, "mock") : null;
     if (!email || !vt || vt.prefix !== `mock-oauth/${email}`) {
       return sendJson(res, 200, errEnvelope(4004, "third-party login requires a valid provider token"), req.headers.origin);
     }
     let u = findUserByEmail(email);
     if (!u) {
-      u = createUser({ email, name: body.name || body.nickname || email.split("@")[0] });
+      u = createUser({ email, name: str(body.name || body.nickname, 50) || email.split("@")[0] });
     }
-    const { token, refreshToken } = issueTokens(u.uid);
-    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
-  }
-  if (method === "POST" && p === "/v2/user/v1_basic_login") {
-    // old login path, same contract as /v2/user/login
-    if (tooMany(req, res, "login", 60, 60 * 1000)) return;
-    const { email, phone_number, password } = body;
-    if (!password) return sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
-    const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
-    const v = u ? verifyPassword(u.password, password) : { ok: false };
-    if (!u || !v.ok) {
-      return sendJson(res, 200, errEnvelope(4000, "邮箱/手机号或密码错误"), req.headers.origin);
-    }
-    if (v.rehash) { u.password = v.rehash; saveUser(u); }
-    const { token, refreshToken } = issueTokens(u.uid);
-    return sendJson(res, 200, envelope({ user: publicUser(u), token, refreshToken }), req.headers.origin);
+    return sendJson(res, 200, envelope(session(u)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/check_token") {
     // reached only with a valid token (AUTH_PATHS guard above); the client
@@ -538,15 +772,16 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope({ valid: true }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/user/user_hash") {
-    // called after register/login with the returned uid+secret; the exact
-    // data shape was not observable (client tolerates failure), so return a
-    // deterministic hash of the pair
-    const { createHash } = require("node:crypto");
-    const hash = createHash("md5").update(`${q.get("uid") || ""}:${q.get("secret") || ""}`).digest("hex");
-    return sendJson(res, 200, envelope({ hash }), req.headers.origin);
+    // called after register/login with the returned uid+secret; the client
+    // reads data.mobileuid and tolerates failure, so return a deterministic
+    // hash of the pair
+    const hash = crypto.createHash("md5")
+      .update(`${str(q.get("uid"), 128)}:${str(q.get("secret"), 128)}`).digest("hex");
+    return sendJson(res, 200, envelope({ hash, mobileuid: hash }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/refresh_token") {
-    const rtUid = rotateRefreshToken(body.refresh_token);
+    if (tooMany(req, res, "refresh", 120, 60 * 1000)) return;
+    const rtUid = rotateRefreshToken(str(body.refresh_token, 256));
     if (!rtUid || !findUserByUid(rtUid)) {
       return sendJson(res, 200, errEnvelope(3010, "refresh token invalid"), req.headers.origin);
     }
@@ -565,43 +800,68 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, errEnvelope(4004, "QR code login is not supported by this private service; please sign in with your account and password （本私有服务不支持扫码登录，请使用账号密码登录）"), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/verify_password") {
-    if (!me.password || !verifyPassword(me.password, body.password).ok) {
+    if (tooManyFor(req, res, `password-check:${me.uid}`, 20, 10 * 60 * 1000)) return;
+    if (!me.password || !verifyPassword(me.password, str(body.password, 256)).ok) {
       return sendJson(res, 200, errEnvelope(4000, "原密码错误"), req.headers.origin);
     }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
+  /** Store a new password and end every other session of the account. */
+  const changePassword = (u, password) => {
+    u.password = hashPassword(password);
+    saveUser(u);
+    revokeRefreshTokens(u.uid);
+    bumpTokenEpoch(u.uid);
+  };
   const modPw = /^\/v2\/user\/modify_password\/([^/]+)$/.exec(p);
   if (method === "POST" && modPw) {
-    const v = verifyPassword(me.password, body.originPassword);
+    if (tooManyFor(req, res, `password-check:${me.uid}`, 20, 10 * 60 * 1000)) return;
+    const v = verifyPassword(me.password, str(body.originPassword, 256));
     if (!v.ok) return sendJson(res, 200, errEnvelope(4000, "原密码错误"), req.headers.origin);
-    if (pwLength(body.newPassword) < 6) {
+    if (!validPassword(body.newPassword)) {
       return sendJson(res, 200, errEnvelope(4006, "密码至少 6 位"), req.headers.origin);
     }
-    me.password = hashPassword(body.newPassword); saveUser(me);
-    revokeRefreshTokens(me.uid);
-    return sendJson(res, 200, envelope({}), req.headers.origin);
+    changePassword(me, body.newPassword);
+    // The page stores data.user/token/refreshToken as the new session, so
+    // the device that changed the password stays signed in.
+    return sendJson(res, 200, envelope(session(me)), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/forget_password") {
-    const { email, code } = body;
-    if (code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
-    if (email && !findUserByEmail(email)) return sendJson(res, 200, errEnvelope(4003, "该邮箱未注册"), req.headers.origin);
+    // Step two of the find-password page: confirm the code before moving on.
+    // The code is consumed only by reset_password below.
+    if (tooMany(req, res, "reset", 30, 60 * 1000)) return;
+    const { target, user } = resetTarget(body);
+    if (!user || !checkResetCode(target, body.code, false)) {
+      return sendJson(res, 200, errEnvelope(4001, RESET_CODE_ERROR), req.headers.origin);
+    }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/user/reset_password") {
-    const { email, phone_number, code, password } = body;
-    if (code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
-    if (pwLength(password) < 6) return sendJson(res, 200, errEnvelope(4006, "密码至少 6 位"), req.headers.origin);
-    const u = (email && findUserByEmail(email)) || (phone_number && findUserByPhone(phone_number));
-    if (!u) return sendJson(res, 200, errEnvelope(4003, "账号不存在"), req.headers.origin);
-    u.password = hashPassword(password); saveUser(u);
-    revokeRefreshTokens(u.uid);
-    return sendJson(res, 200, envelope({}), req.headers.origin);
+    if (tooMany(req, res, "reset", 30, 60 * 1000)) return;
+    const { target, user } = resetTarget(body);
+    if (!validPassword(body.password)) return sendJson(res, 200, errEnvelope(4006, "密码至少 6 位"), req.headers.origin);
+    if (!user || !checkResetCode(target, body.code, true)) {
+      return sendJson(res, 200, errEnvelope(4001, RESET_CODE_ERROR), req.headers.origin);
+    }
+    changePassword(user, body.password);
+    // The reset page signs the user in with the returned session.
+    return sendJson(res, 200, envelope(session(user)), req.headers.origin);
   }
-  if (method === "POST" && (p === "/v2/get_code2" || p === "/v2/get_register_code2")) {
+  if (method === "POST" && p === "/v2/get_code2") {
+    // "Send e-mail code" on the find-password page. The graphic captcha
+    // guarding the send is real (wrong/expired/used -> 3021, which makes
+    // the client refresh it). The answer is the same whether or not the
+    // account exists; a code is only issued (to the server log) when it does.
     if (tooMany(req, res, "code", 30, 60 * 1000)) return;
-    // The email code itself stays the fixed code (deferred by the user), but
-    // the graphic captcha guarding the send is real: a wrong/expired/used
-    // graphic code is 3021, which makes the client refresh the captcha.
+    const v = verifyGraphicCaptcha(req, body);
+    if (!v.ok) return sendJson(res, 200, errEnvelope(3021, `图形验证码错误（${v.reason}），请重新输入`), req.headers.origin);
+    const { target, user } = resetTarget({ email: body.email });
+    if (user && !tooManyQuiet(`reset-send:${target}`, 5, 60 * 60 * 1000)) issueResetCode(target);
+    return sendJson(res, 200, envelope({ sent: true, hint: "验证码已输出到服务器日志，请联系管理员获取" }), req.headers.origin);
+  }
+  if (method === "POST" && p === "/v2/get_register_code2") {
+    // Legacy registration page only; registration itself needs no code.
+    if (tooMany(req, res, "code", 30, 60 * 1000)) return;
     const v = verifyGraphicCaptcha(req, body);
     if (!v.ok) return sendJson(res, 200, errEnvelope(3021, `图形验证码错误（${v.reason}），请重新输入`), req.headers.origin);
     return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode, hint: `私有服务验证码固定为 ${cfg.verifyCode}` }), req.headers.origin);
@@ -610,14 +870,26 @@ document.getElementById("ok").onclick = function(){
     if (tooMany(req, res, "code", 30, 60 * 1000)) return;
     const v = verifyGraphicCaptcha(req, body);
     if (!v.ok) return sendJson(res, 200, errEnvelope(3021, `图形验证码错误（${v.reason}），请重新输入`), req.headers.origin);
+    if (body.type === "reset_password") {
+      const { target, user } = resetTarget({ phone_number: body.phone_number });
+      if (user && !tooManyQuiet(`reset-send:${target}`, 5, 60 * 60 * 1000)) issueResetCode(target);
+      return sendJson(res, 200, envelope({ sent: true }), req.headers.origin);
+    }
+    // Binding a phone number to one's own account: the fixed code remains.
     return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/phone/verify_code") {
-    if (body.code !== cfg.verifyCode) return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
+    // Only the find-password page calls this (phone variant of
+    // forget_password), so it checks the one-time reset code.
+    if (tooMany(req, res, "reset", 30, 60 * 1000)) return;
+    const { target, user } = resetTarget({ phone_number: body.phone_number });
+    if (!user || !checkResetCode(target, body.code, false)) {
+      return sendJson(res, 200, errEnvelope(4001, RESET_CODE_ERROR), req.headers.origin);
+    }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/inspce_code") {
-    // verify a code the user typed (register/login flows); only reject when
+    // verify a code the user typed (legacy register flow); only reject when
     // the caller actually sent a code that is wrong
     if (body.code && body.code !== cfg.verifyCode) {
       return sendJson(res, 200, errEnvelope(4001, `验证码错误（私有服务固定为 ${cfg.verifyCode}）`), req.headers.origin);
@@ -632,7 +904,11 @@ document.getElementById("ok").onclick = function(){
     // Every load mints a fresh code for the token: clicking the image to
     // refresh, and the client's refresh after a successful send, both get a
     // new code. Never cached, never the same static file.
-    let token = q.get("token") || parseCookies(req).captcha_token || null;
+    if (!rateLimit(clientKey(req, "captcha"), 120, 60 * 1000).ok) {
+      res.writeHead(429, { "Cache-Control": "no-store" });
+      return res.end();
+    }
+    let token = str(q.get("token"), 64) || parseCookies(req).captcha_token || null;
     let code;
     if (token && getCaptcha(token)) {
       code = generateCode();
@@ -654,6 +930,7 @@ document.getElementById("ok").onclick = function(){
     // No-cookie clients: mint a fresh token+code and hand back the image
     // URL plus the token (the client sends the token back with the code).
     // The code itself is never returned — it is only readable off the image.
+    if (tooMany(req, res, "captcha", 120, 60 * 1000)) return;
     const token = newToken();
     createCaptcha(token, generateCode());
     const img = `${B}/v2/verify/get_img?token=${token}`;
@@ -681,35 +958,58 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope({ sent: true, code: cfg.verifyCode }), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/bind/email") {
-    if (body.email) { me.email = body.email; saveUser(me); }
+    // The e-mail is a sign-in identifier: it must be well formed and must
+    // not already belong to another account.
+    const email = str(body.email, 254).trim();
+    if (email) {
+      if (!EMAIL_RE.test(email)) return sendJson(res, 200, errEnvelope(4005, "邮箱格式不正确"), req.headers.origin);
+      const owner = findUserByEmail(email);
+      if (owner && owner.uid !== me.uid) return sendJson(res, 200, errEnvelope(4002, "该邮箱已被其他账号使用"), req.headers.origin);
+      me.email = email; saveUser(me);
+    }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/bind/phone") {
-    if (body.phone_number) { me.phone_number = body.phone_number; saveUser(me); }
+    const phone = str(body.phone_number, 32).trim();
+    if (phone) {
+      if (!PHONE_RE.test(phone)) return sendJson(res, 200, errEnvelope(4005, "手机号格式不正确"), req.headers.origin);
+      const owner = findUserByPhone(phone);
+      if (owner && owner.uid !== me.uid) return sendJson(res, 200, errEnvelope(4002, "该手机号已被其他账号使用"), req.headers.origin);
+      me.phone_number = phone; saveUser(me);
+    }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && (p === "/v2/unbind/email" || p === "/v2/unbind/phone")) {
-    if (p.endsWith("/email")) me.email = "";
-    else me.phone_number = "";
+    const dropEmail = p.endsWith("/email");
+    // E-mail is the primary sign-in name (and unique in the database):
+    // removing it would lock the account out, so only a phone can go.
+    if (dropEmail) {
+      return sendJson(res, 200, errEnvelope(4000, "邮箱是登录账号，不能解绑；可以改绑为其他邮箱"), req.headers.origin);
+    }
+    me.phone_number = "";
     saveUser(me);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   const bindType = /^\/v2\/bind\/([^/]+)$/.exec(p);
   if (method === "POST" && bindType) {
+    if (!THIRD_PARTIES.has(bindType[1])) {
+      return sendJson(res, 200, errEnvelope(4004, "unsupported provider"), req.headers.origin);
+    }
     me.third_account = me.third_account || {};
-    me.third_account[bindType[1]] = body.access_code || "mock-bound";
+    me.third_account[bindType[1]] = str(body.access_code, 128) || "mock-bound";
     saveUser(me);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   const unbindType = /^\/v2\/unbind\/([^/]+)$/.exec(p);
   if (method === "POST" && unbindType) {
-    if (me.third_account) delete me.third_account[unbindType[1]];
+    if (me.third_account && THIRD_PARTIES.has(unbindType[1])) delete me.third_account[unbindType[1]];
     saveUser(me);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   const delUser = /^\/v2\/user\/delete\/([^/]+)$/.exec(p);
   if (method === "POST" && delUser) {
     deleteUser(me.uid);
+    removeUserFiles(me.uid);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
 
@@ -719,7 +1019,15 @@ document.getElementById("ok").onclick = function(){
   }
   const updProf = /^\/v2\/user\/update_profile\/([^/]+)$/.exec(p);
   if (method === "POST" && updProf) {
-    for (const k of ["name", "gender", "avatar"]) if (body[k] !== undefined) me[k] = body[k];
+    if (body.name !== undefined) me.name = str(body.name, 50);
+    if (body.gender !== undefined) me.gender = str(body.gender, 16);
+    if (body.avatar !== undefined) {
+      const avatar = str(body.avatar, 512);
+      if (avatar && !/^https?:\/\//i.test(avatar)) {
+        return sendJson(res, 200, errEnvelope(4000, "invalid avatar url"), req.headers.origin);
+      }
+      me.avatar = avatar;
+    }
     saveUser(me);
     return sendJson(res, 200, envelope(publicUser(me)), req.headers.origin);
   }
@@ -727,7 +1035,14 @@ document.getElementById("ok").onclick = function(){
     const mp = parseMultipart(req, raw);
     const file = mp.files[0];
     if (!file) return sendJson(res, 200, errEnvelope(4000, "no file"), req.headers.origin);
-    const rel = storeUpload(`avatars/${uid}/${Date.now()}_${file.filename || "avatar.png"}`, file.data);
+    const ext = uploadImageExt(file.data);
+    if (!ext) return sendJson(res, 200, errEnvelope(4015, IMAGE_ONLY_MESSAGE), req.headers.origin);
+    if (file.data.length > 5 * 1024 * 1024) return sendJson(res, 200, errEnvelope(4013, "头像不能超过 5 MB"), req.headers.origin);
+    // One avatar per account: the name is ours, the old files go away.
+    removeDir(safeJoin(cfg.uploadDir, `avatars/${uid}`));
+    usageCache.delete(uid);
+    const rel = storeUpload(`avatars/${uid}/${Date.now()}.${ext}`, file.data);
+    if (!rel) return sendJson(res, 200, errEnvelope(4000, "upload failed"), req.headers.origin);
     const url = `${B}/files/${rel}`;
     me.avatar = url; saveUser(me);
     return sendJson(res, 200, envelope({ url }), req.headers.origin);
@@ -740,12 +1055,21 @@ document.getElementById("ok").onclick = function(){
   }
 
   /* ---- sync ------------------------------------------------------- */
+  /* type, keys and the record timestamp all end up in storage paths
+   * (sync/<uid>/<type>/<ts>/<key>.json), so each is validated against a
+   * closed form instead of being sanitized after the fact. */
+  const syncType = (v) => (SYNC_TYPES.has(v) ? v : null);
+  const syncKeys = (v) => {
+    const list = Array.isArray(v) ? v : (v ? String(v).split(",") : []);
+    return [...new Set(list.map((k) => String(k).trim()).filter((k) => SYNC_KEY_RE.test(k)))].slice(0, 20);
+  };
   if (method === "GET" && p === "/v2/sync/list") {
     // The client and its settings UI keep at most 3 auto + 3 manual
     // backup nodes. Prune legacy extra rows (and their files) on read so an
     // existing database converges without a separate migration.
     for (const t of ["auto", "manual"]) {
       for (const recordId of pruneBackups(uid, t, 3)) removeBackupFiles(uid, t, recordId);
+      pruneOrphanSyncDirs(uid, t);
     }
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     return sendJson(res, 200, envelope({}, {
@@ -754,8 +1078,11 @@ document.getElementById("ok").onclick = function(){
     }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/token") {
-    const type = q.get("type") || "auto";
-    const keys = (q.get("keys") || "").split(",").filter(Boolean);
+    const type = syncType(q.get("type") || "auto");
+    const keys = syncKeys(q.get("keys"));
+    if (!type) return sendJson(res, 200, errEnvelope(4000, "invalid backup type"), req.headers.origin);
+    if (!keys.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
+    if (tooManyFor(req, res, `sync-token:${uid}`, 120, 60 * 1000)) return;
     const ts = Date.now();
     const data = keys.map((k) => {
       const key = `sync/${uid}/${type}/${ts}/${k}.json`;
@@ -763,40 +1090,46 @@ document.getElementById("ok").onclick = function(){
       // it before writing (see /oss-upload above).
       // NOTE (2026-11-16): `url` MUST be the storage key itself, not a
       // download URL. The client posts FormData{token, key: <url>, file}
-      // to `host`, so the url it sends as `key` has to start with the
-      // signed prefix (the key). A full `${B}/files/...` URL does not,
-      // and /oss-upload rejected every backup upload with 403.
-      // `url` is the upload destination (and must start with the signed
-      // prefix); `key` is the short file key the client uses to look up the
-      // payload (`t[key]` is keyed by note/setting/...). Returning the full
-      // storage path as `key` made the lookup undefined and uploaded empty
-      // 0-byte backup files.
+      // to `host`, so the url it sends as `key` has to equal the signed
+      // key. A full `${B}/files/...` URL does not, and /oss-upload
+      // rejected every backup upload with 403.
+      // `url` is the upload destination; `key` is the short file key the
+      // client uses to look up the payload (`t[key]` is keyed by
+      // note/setting/...). Returning the full storage path as `key` made
+      // the lookup undefined and uploaded empty 0-byte backup files.
       return { url: key, key: k, token: signUploadToken(key, 3600), host: `${B}/oss-upload`, timestamp: ts };
     });
-    if (!data.length) return sendJson(res, 200, errEnvelope(4000, "no keys"), req.headers.origin);
     return sendJson(res, 200, envelope(data), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/sync/done") {
-    const type = body.type || "auto";
-    const recordTime = body.record_time || Date.now();
-    const keys = Array.isArray(body.keys) ? body.keys : (body.keys ? String(body.keys).split(",") : []);
-    addBackup(uid, type, String(recordTime), "pc", keys, recordTime);
+    const type = syncType(body.type || "auto");
+    const keys = syncKeys(body.keys);
+    // record_time is the timestamp /v2/sync/token handed out; it names the
+    // directory the files were uploaded to, so it must be exactly that.
+    const recordTime = Number(body.record_time);
+    const base = type ? syncTypeDir(uid, type) : null;
+    const dir = base && Number.isSafeInteger(recordTime) && recordTime > 0
+      ? safeJoin(base, String(recordTime)) : null;
+    if (!keys.length || !dir || !fs.existsSync(dir)) {
+      return sendJson(res, 200, errEnvelope(4000, "backup upload not found"), req.headers.origin);
+    }
+    if (!findBackup(uid, type, String(recordTime))) {
+      addBackup(uid, type, String(recordTime), "pc", keys, recordTime);
+    }
     for (const recordId of pruneBackups(uid, type, 3)) removeBackupFiles(uid, type, recordId);
+    pruneOrphanSyncDirs(uid, type);
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
-    const list = (type === "manual" ? listBackups(uid, "manual") : listBackups(uid, "auto")).map(fmt);
-    return sendJson(res, 200, envelope({}, list), req.headers.origin);
+    return sendJson(res, 200, envelope({}, listBackups(uid, type).map(fmt)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/download_url") {
-    const id = q.get("id") || "latest";
-    const type = q.get("type") || "auto";
-    let rec;
-    if (id === "latest") {
-      rec = listBackups(uid, type)[0];
-    } else {
-      rec = findBackup(uid, type, id);
+    const id = str(q.get("id"), 32) || "latest";
+    const type = syncType(q.get("type") || "auto");
+    let rec = null;
+    if (type) rec = id === "latest" ? listBackups(uid, type)[0] : findBackup(uid, type, id);
+    if (!rec || !/^\d{1,16}$/.test(String(rec.ts))) {
+      return sendJson(res, 200, errEnvelope(4004, "backup not found"), req.headers.origin);
     }
-    if (!rec) return sendJson(res, 200, errEnvelope(4004, "backup not found"), req.headers.origin);
-    const data = (rec.keys || []).map((k) => {
+    const data = syncKeys(rec.keys).map((k) => {
       const key = `sync/${uid}/${type}/${rec.ts}/${k}.json`;
       return {
         url: `${B}/files/${key}?x=1&sig=${signFileToken(key, 3600)}`,
@@ -832,18 +1165,29 @@ document.getElementById("ok").onclick = function(){
     })) return;
     res.writeHead(404); res.end(); return;
   }
+  /* The catalog endpoints below are relayed to the wallpaper upstream on a
+   * cache miss; a per-client budget keeps this server from being used to
+   * flood it. */
+  const WALLPAPER_PROXY = new Set(["/v2/get_wallpaper_list", "/v2/get_wallpapers_by_id", "/v2/get_next_wallpaper", "/get-wallpaper"]);
+  if (method === "GET" && WALLPAPER_PROXY.has(p) && tooMany(req, res, "wallpaper", 240, 60 * 1000)) return;
   if (method === "GET" && p === "/v2/get_wallpaper_list") {
     // Client paging is 0-based: first load sends page=0, then page=nextPage.
     // The source is part of the request; the upstream proxy keeps each source
     // distinct (the old local-only handler returned the same eight images for
     // every source because it never read `source`).
-    const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
-    const source = q.get("source") || "";
+    const page = Math.min(5000, Math.max(0, parseInt(q.get("page") || "0", 10) || 0));
+    const source = str(q.get("source"), 64);
     if (wallpaperUpstream.enabled()) {
       try {
+        // Each distinct filter combination becomes a cache row; keep the
+        // values short and plain so the cache cannot be inflated at will.
+        const filter = (name) => {
+          const v = str(q.get(name), 40);
+          return /^[\w\u4e00-\u9fa5 #,.-]*$/.test(v) ? v : "";
+        };
         const data = await wallpaperUpstream.getWallpapers({
           source, page,
-          order: q.get("order") || "", tag: q.get("tag") || "", color: q.get("color") || "",
+          order: filter("order"), tag: filter("tag"), color: filter("color"),
         });
         if (data) {
           return sendJson(res, 200, envelope({
@@ -863,16 +1207,16 @@ document.getElementById("ok").onclick = function(){
     }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_wallpapers_by_id") {
-    const ids = String(q.get("id") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    const ids = str(q.get("id"), 2048).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 60);
     return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_next_wallpaper") {
-    const source = q.get("source") || "";
-    const id = q.get("_id") || "";
+    const source = str(q.get("source"), 64);
+    const id = str(q.get("_id"), 64);
     if (wallpaperUpstream.enabled()) {
       try {
         const item = await wallpaperUpstream.getNextWallpaper({
-          source, type: q.get("type") || "library", id,
+          source, type: str(q.get("type"), 32) || "library", id,
         });
         if (item) return sendJson(res, 200, envelope(item), req.headers.origin);
       } catch (e) { /* local fallback */ }
@@ -899,8 +1243,8 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, { success: true, data: one ? [{ src: { rawSrc: one.src.rawSrc }, _id: one._id, source: "local" }] : [] }, req.headers.origin);
   }
   if (method === "GET" && p === "/get-wallpaper") {
-    const source = q.get("source") || "";
-    const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
+    const source = str(q.get("source"), 64);
+    const page = Math.min(5000, Math.max(0, parseInt(q.get("page") || "0", 10) || 0));
     if (wallpaperUpstream.enabled()) {
       try {
         const data = await wallpaperUpstream.getWallpapers({ source, page });
@@ -919,10 +1263,10 @@ document.getElementById("ok").onclick = function(){
     // todos/notes/settings remain searchable after their home icons are
     // deleted. `type` and keyword filters mirror the official API enough
     // for the 17 client tabs.
-    const source = q.get("source") || "";
-    const type = (q.get("type") || "").trim();
-    const kw = (q.get("keyword") || "").trim().toLowerCase();
-    const page = Math.max(0, parseInt(q.get("page") || "0", 10) || 0);
+    const source = str(q.get("source"), 64);
+    const type = str(q.get("type"), 40).trim();
+    const kw = str(q.get("keyword"), 100).trim().toLowerCase();
+    const page = Math.min(5000, Math.max(0, parseInt(q.get("page") || "0", 10) || 0));
     const pageSize = 18;
     let icons = iconCatalog(cfg.base);
     if (source === "shareByUser") {
@@ -972,12 +1316,24 @@ document.getElementById("ok").onclick = function(){
       iconCategory: type || (source === "shareByUser" ? "shareByUser" : "popular"),
     }, req.headers.origin);
   }
+  /* Per-account wallpaper state. Everything here is stored verbatim, so the
+   * shapes and sizes are bounded before they reach the database. */
+  const wpId = (v) => {
+    const id = str(v, 64);
+    return /^[\w.:-]{1,64}$/.test(id) ? id : "";
+  };
+  const libraryItems = (v) => (Array.isArray(v) ? v : [])
+    .filter((w) => w && typeof w === "object" && JSON.stringify(w).length <= 2048)
+    .slice(0, 500);
+  const findLibrary = (id) => listLibraries(uid).find((l) => l.libraryId === id);
   if (method === "POST" && p === "/v2/like_wallpaper") {
-    setLiked(uid, body.id, !!body.state);
+    const id = wpId(body.id);
+    if (id && (!body.state || listLiked(uid).length < 5000)) setLiked(uid, id, !!body.state);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/collection_wallpaper") {
-    setCollected(uid, body.id, !!body.state);
+    const id = wpId(body.id);
+    if (id && (!body.state || listCollected(uid).length < 5000)) setCollected(uid, id, !!body.state);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_liked_wallpaper") {
@@ -989,7 +1345,14 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/create_wallpaper_library") {
-    const lib = { libraryId: body.libraryId || `lib-${Date.now()}`, libraryName: body.libraryName || "我的壁纸库", wallpapers: body.wallpapers || [] };
+    if (listLibraries(uid).length >= 50) {
+      return sendJson(res, 200, errEnvelope(4013, "壁纸库数量已达上限"), req.headers.origin);
+    }
+    const lib = {
+      libraryId: wpId(body.libraryId) || `lib-${Date.now()}`,
+      libraryName: str(body.libraryName, 60) || "我的壁纸库",
+      wallpapers: libraryItems(body.wallpapers),
+    };
     upsertLibrary(uid, lib);
     return sendJson(res, 200, envelope(lib), req.headers.origin);
   }
@@ -997,26 +1360,25 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope(listLibraries(uid)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/has_wallpaper_library") {
-    const libs = listLibraries(uid);
-    return sendJson(res, 200, envelope({ has: libs.some((l) => l.libraryId === q.get("libraryId")) }), req.headers.origin);
+    return sendJson(res, 200, envelope({ has: !!findLibrary(q.get("libraryId")) }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_user_wallpaper_library_items") {
     // client does data.map(...) then wraps {items, count} itself,
     // so data must be the raw array of items (each with a url field)
-    const lib = listLibraries(uid).find((l) => l.libraryId === q.get("libraryId"));
+    const lib = findLibrary(q.get("libraryId"));
     const items = (lib ? lib.wallpapers : []).map((w, i) => ({ url: w.url || w.rawUrl || "", id: w._id || `item-${i}` }));
     return sendJson(res, 200, envelope(items), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_user_wallpaper_library_items_by_id") {
-    const items = await resolveWallpaperIds([q.get("libraryItemsId")]);
+    const items = await resolveWallpaperIds([str(q.get("libraryItemsId"), 64)]);
     return sendJson(res, 200, envelope(items.map((w) => ({ url: w.url, id: w._id }))), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library") {
-    deleteLibrary(uid, body.libraryId);
+    deleteLibrary(uid, str(body.libraryId, 64));
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library_item") {
-    const lib = listLibraries(uid).find((l) => l.libraryId === body.libraryId);
+    const lib = findLibrary(body.libraryId);
     if (lib) {
       lib.wallpapers = lib.wallpapers.filter((w) => (w._id || w.id) !== body.libraryItemId);
       upsertLibrary(uid, lib);
@@ -1024,50 +1386,69 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/add_images_to_library") {
-    const lib = listLibraries(uid).find((l) => l.libraryId === body.libraryId);
+    const lib = findLibrary(body.libraryId);
     if (lib) {
-      lib.wallpapers.push(...(body.wallpapers || []));
+      lib.wallpapers = lib.wallpapers.concat(libraryItems(body.wallpapers)).slice(0, 500);
       upsertLibrary(uid, lib);
     }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/rename_wallpaper_library") {
-    const lib = listLibraries(uid).find((l) => l.libraryId === body.libraryId);
-    if (lib) { lib.libraryName = body.libraryName; upsertLibrary(uid, lib); }
+    const lib = findLibrary(body.libraryId);
+    if (lib) { lib.libraryName = str(body.libraryName, 60) || lib.libraryName; upsertLibrary(uid, lib); }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
+  const colorItem = (v) => (v && typeof v === "object" && !Array.isArray(v) && JSON.stringify(v).length <= 2048 ? v : null);
   if (method === "GET" && p === "/v2/get_custom_color") {
     return sendJson(res, 200, envelope(listColors(uid)), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/add_custom_color") {
-    const item = { id: `color-${Date.now()}`, ...body };
+    const fields = colorItem(body);
+    if (!fields || listColors(uid).length >= 200) {
+      return sendJson(res, 200, errEnvelope(4000, "invalid color"), req.headers.origin);
+    }
+    const item = Object.assign({}, fields, { id: wpId(fields.id) || `color-${Date.now()}` });
     addColor(uid, item);
     return sendJson(res, 200, envelope(item), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/set_custom_color_items") {
-    setColors(uid, Array.isArray(body) ? body : (body.items || []));
+    const items = (Array.isArray(body) ? body : (Array.isArray(body.items) ? body.items : []))
+      .map(colorItem).filter((it) => it && wpId(it.id)).slice(0, 200);
+    setColors(uid, items);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_custom_color") {
-    deleteColor(uid, body.id);
+    deleteColor(uid, str(body.id, 64));
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/upload_wallpaper") {
     const mp = parseMultipart(req, raw);
     const file = mp.files[0];
     if (!file) return sendJson(res, 200, errEnvelope(4000, "no file"), req.headers.origin);
-    const rel = storeUpload(`wallpapers/${uid}/${Date.now()}_${file.filename || "wallpaper.jpg"}`, file.data);
+    const ext = uploadImageExt(file.data);
+    if (!ext) return sendJson(res, 200, errEnvelope(4015, IMAGE_ONLY_MESSAGE), req.headers.origin);
+    if (overQuota(uid, file.data.length)) return sendJson(res, 200, errEnvelope(4013, QUOTA_MESSAGE), req.headers.origin);
+    const rel = storeUpload(`wallpapers/${uid}/${Date.now()}_${crypto.randomBytes(6).toString("hex")}.${ext}`, file.data);
+    if (!rel) return sendJson(res, 200, errEnvelope(4000, "upload failed"), req.headers.origin);
+    addUsage(uid, file.data.length);
     return sendJson(res, 200, envelope({ url: `${B}/files/${rel}` }), req.headers.origin);
   }
 
   /* ---- upload tokens ---------------------------------------------- */
   if (method === "GET" && (p === "/v2/upload/token" || p === "/v2/upload/public_private_token")) {
-    const type = q.get("type") || "default";
-    // Signed token scoped to the uploads/<type>/ prefix; the client posts
-    // key = prefix + filename, and the upload host verifies the prefix.
+    const type = str(q.get("type"), 40) || "default";
+    if (!UPLOAD_TYPE_RE.test(type)) {
+      return sendJson(res, 200, errEnvelope(4000, "invalid upload type"), req.headers.origin);
+    }
+    if (tooManyFor(req, res, `upload-token:${uid}`, 120, 60 * 1000)) return;
+    // Signed token scoped to this account's own directory for the type; the
+    // client posts key = prefix + filename, and the upload host verifies the
+    // prefix. One account can therefore never write (or overwrite) a file
+    // under another account's prefix.
+    const prefix = `uploads/${type}/${uid}/`;
     return sendJson(res, 200, envelope({
-      token: signUploadToken(`uploads/${type}/`, 3600),
-      prefix: `uploads/${type}/`,
+      token: signUploadToken(prefix, 3600),
+      prefix,
       host: `${B}/oss-upload`, expires: 3600,
     }), req.headers.origin);
   }
@@ -1076,24 +1457,31 @@ document.getElementById("ok").onclick = function(){
   if (method === "GET" && p === "/v2/search/list-tn") {
     return sendJson(res, 200, envelope(ENGINES, { version: "1" }), req.headers.origin);
   }
+  /* The three endpoints below make this server fetch a caller-named site.
+   * They stay usable without an account (adding a link works signed out),
+   * so they are budgeted per client and go through safe-fetch. */
   if (method === "GET" && p === "/v2/icon/title") {
-    const u = q.get("url") || "";
+    const u = str(q.get("url"), 2048);
     let title = "";
-    try { title = new URL(u).hostname; } catch (e) { title = u; }
-    try {
-      const real = await fetchTitle(u);
-      if (real && real.title) title = real.title;
-    } catch (e) { /* fetch failed (offline, private host, bad page) — hostname fallback */ }
+    try { title = new URL(u).hostname; } catch (e) { title = u.slice(0, 200); }
+    if (!fetchBudgetSpent(req)) {
+      try {
+        const real = await fetchTitle(u);
+        if (real && real.title) title = real.title;
+      } catch (e) { /* fetch failed (offline, private host, bad page) — hostname fallback */ }
+    }
     return sendJson(res, 200, envelope({ title }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/icon/get_icon_urls") {
-    const host = q.get("host") || "example.com";
-    let urls = [];
-    try { urls = await fetchIconUrls(host); } catch (e) { /* catalog fallback below */ }
+    const host = str(q.get("host"), 260) || "example.com";
     const cached = [];
-    for (const ic of urls) {
-      const url = await iconCache.cacheRemoteIcon(ic.url);
-      if (url) cached.push({ url, host: ic.host || host });
+    if (!fetchBudgetSpent(req)) {
+      let urls = [];
+      try { urls = await fetchIconUrls(host); } catch (e) { /* catalog fallback below */ }
+      for (const ic of urls) {
+        const url = await iconCache.cacheRemoteIcon(ic.url);
+        if (url) cached.push({ url, host: ic.host || host });
+      }
     }
     if (!cached.length) {
       const site = findSiteByHost(host);
@@ -1102,14 +1490,16 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope(cached), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/icon/get_logo_list") {
-    const host = q.get("host") || "example.com";
-    const limit = parseInt(q.get("limit") || "2", 10) || 2;
-    let logos = [];
-    try { logos = await fetchLogoList(host, limit); } catch (e) { /* catalog fallback below */ }
+    const host = str(q.get("host"), 260) || "example.com";
+    const limit = Math.max(1, Math.min(4, parseInt(q.get("limit") || "2", 10) || 2));
     const cached = [];
-    for (const logo of logos) {
-      const url = await iconCache.cacheRemoteIcon(logo.src);
-      if (url) cached.push({ src: url });
+    if (!fetchBudgetSpent(req)) {
+      let logos = [];
+      try { logos = await fetchLogoList(host, limit); } catch (e) { /* catalog fallback below */ }
+      for (const logo of logos) {
+        const url = await iconCache.cacheRemoteIcon(logo.src);
+        if (url) cached.push({ src: url });
+      }
     }
     if (!cached.length) {
       const site = findSiteByHost(host);
@@ -1135,11 +1525,13 @@ document.getElementById("ok").onclick = function(){
   }
   if (method === "GET" && p === "/weather/forecast") {
     // No envelope: the client reads .forecast directly.
-    const out = await getForecast(q.get("cid"));
+    if (tooMany(req, res, "weather", 120, 60 * 1000)) return;
+    const out = await getForecast(str(q.get("cid"), 64));
     return sendJson(res, 200, out, req.headers.origin);
   }
   if (method === "GET" && p === "/weather/city/list") {
-    const cities = await searchCities(q.get("searchkey") || "");
+    if (tooMany(req, res, "weather", 120, 60 * 1000)) return;
+    const cities = await searchCities(str(q.get("searchkey"), 64));
     // The extension reads data.status === 200, data.cities, and each item's
     // `city` (display name) / cid / country; keep `name` for compatibility.
     return sendJson(res, 200, {
@@ -1149,7 +1541,7 @@ document.getElementById("ok").onclick = function(){
   }
 
   /* ---- not implemented --------------------------------------------- */
-  return sendJson(res, 200, { code: 404, message: `backend: not implemented: ${method} ${p}`, data: null }, req.headers.origin);
+  return sendJson(res, 200, { code: 404, message: `backend: not implemented: ${method} ${p.slice(0, 200)}`, data: null }, req.headers.origin);
 }
 
 module.exports = { handle };

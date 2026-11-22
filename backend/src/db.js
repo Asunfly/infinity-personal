@@ -44,10 +44,18 @@ CREATE TABLE IF NOT EXISTS captchas(token TEXT PRIMARY KEY, code TEXT, created_a
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, content TEXT, url TEXT, time INTEGER, expand INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS error_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, user_json TEXT, stack TEXT, info_json TEXT, env_json TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS wallpaper_images(hash TEXT PRIMARY KEY, url TEXT, ext TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS icon_sources(hash TEXT PRIMARY KEY, url TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS verify_codes(
+  target TEXT, purpose TEXT, code_hash TEXT, created_at INTEGER,
+  attempts INTEGER DEFAULT 0, PRIMARY KEY(target, purpose)
+);
 `);
 // Lightweight migration for DBs created before the notifications.expand
 // column existed (M1 created the table without it).
 try { db.exec("ALTER TABLE notifications ADD COLUMN expand INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
+// users.token_epoch: bumped whenever the password changes, so every access
+// token issued before that moment stops verifying (see auth.js).
+try { db.exec("ALTER TABLE users ADD COLUMN token_epoch INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
 
 function kvGet(key) {
   const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
@@ -55,6 +63,31 @@ function kvGet(key) {
 }
 function kvSet(key, value) {
   db.prepare("INSERT INTO kv(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+}
+/** Drop cache rows under `prefix` whose stored {ts} is older than maxAgeMs.
+ * The kv table doubles as a cache for per-URL lookups; without this an
+ * endless stream of distinct hosts/URLs grows the database forever. */
+function pruneKvCache(prefix, maxAgeMs) {
+  const cutoff = Date.now() - maxAgeMs;
+  let removed = 0;
+  const del = db.prepare("DELETE FROM kv WHERE key = ?");
+  const rows = db.prepare("SELECT key, value FROM kv WHERE key >= ? AND key < ?")
+    .all(prefix, prefix + "\uffff");
+  for (const r of rows) {
+    let ts = 0;
+    try { ts = Number(JSON.parse(r.value).ts) || 0; } catch (e) { ts = 0; }
+    if (ts < cutoff) { del.run(r.key); removed += 1; }
+  }
+  return removed;
+}
+function putIconSource(hash, url) {
+  db.prepare(`INSERT INTO icon_sources(hash, url, ts) VALUES(?, ?, ?)
+    ON CONFLICT(hash) DO UPDATE SET url = excluded.url, ts = excluded.ts`)
+    .run(String(hash), String(url), Date.now());
+}
+function getIconSource(hash) {
+  const row = db.prepare("SELECT url FROM icon_sources WHERE hash = ?").get(String(hash || ""));
+  return row ? row.url : null;
 }
 function putWallpaperImage(hash, url, ext) {
   db.prepare(`INSERT INTO wallpaper_images(hash, url, ext, ts) VALUES(?, ?, ?, ?)
@@ -83,6 +116,7 @@ function rowToUser(r) {
     password: r.password || "", name: r.name || "", gender: r.gender || "",
     avatar: r.avatar || "", third_account: JSON.parse(r.third_account || "{}"),
     renderAI: !!r.renderAI, secret: r.secret,
+    token_epoch: Number(r.token_epoch) || 0,
   };
 }
 function publicUser(u) {
@@ -101,7 +135,7 @@ function createUser({ email, phone_number, password, name }) {
     uid: newUid(), secret: crypto.randomBytes(16).toString("hex"),
     email: email || "", phone_number: phone_number || "",
     password: password || "", name: name || "",
-    gender: "", avatar: "", third_account: {}, renderAI: false,
+    gender: "", avatar: "", third_account: {}, renderAI: false, token_epoch: 0,
   };
   db.prepare(`INSERT INTO users(uid, email, phone_number, password, name, gender,
     avatar, third_account, renderAI, secret, created_at)
@@ -110,8 +144,12 @@ function createUser({ email, phone_number, password, name }) {
       JSON.stringify(u.third_account), 0, u.secret, Date.now());
   return u;
 }
+/* E-mail addresses are compared without regard to case, so "A@x.com" and
+ * "a@x.com" are one account for sign-in, registration and binding. */
 function findUserByEmail(email) {
-  return rowToUser(db.prepare("SELECT * FROM users WHERE email = ?").get(email || ""));
+  const e = String(email || "").trim();
+  if (!e) return null;
+  return rowToUser(db.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE ORDER BY created_at LIMIT 1").get(e));
 }
 function findUserByPhone(phone) {
   return rowToUser(db.prepare("SELECT * FROM users WHERE phone_number = ? AND phone_number != ''").get(phone || ""));
@@ -124,6 +162,19 @@ function saveUser(u) {
     gender = ?, avatar = ?, third_account = ?, renderAI = ? WHERE uid = ?`)
     .run(u.email, u.phone_number, u.password, u.name, u.gender, u.avatar,
       JSON.stringify(u.third_account || {}), u.renderAI ? 1 : 0, u.uid);
+}
+/** Invalidate every access token issued so far for this user. */
+function bumpTokenEpoch(uid) {
+  db.prepare("UPDATE users SET token_epoch = COALESCE(token_epoch, 0) + 1 WHERE uid = ?").run(uid);
+  const row = db.prepare("SELECT token_epoch FROM users WHERE uid = ?").get(uid);
+  return row ? Number(row.token_epoch) || 0 : 0;
+}
+function getTokenEpoch(uid) {
+  const row = db.prepare("SELECT token_epoch FROM users WHERE uid = ?").get(uid || "");
+  return row ? Number(row.token_epoch) || 0 : null;
+}
+function countUsers() {
+  return db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 }
 function deleteUser(uid) {
   db.prepare("DELETE FROM users WHERE uid = ?").run(uid);
@@ -178,6 +229,10 @@ function pruneBackups(uid, type, keep = 3) {
   const del = db.prepare("DELETE FROM backups WHERE id = ?");
   for (const r of stale) del.run(r.id);
   return stale.map((r) => r.record_id);
+}
+function listBackupRecordIds(uid, type) {
+  return db.prepare("SELECT record_id FROM backups WHERE uid = ? AND type = ?").all(uid, type)
+    .map((r) => String(r.record_id));
 }
 function findBackup(uid, type, recordId) {
   const r = db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? AND record_id = ?").get(uid, type, String(recordId));
@@ -245,6 +300,33 @@ function consumeCaptcha(token) {
 function purgeCaptchas(olderThanMs) {
   db.prepare("DELETE FROM captchas WHERE created_at < ? OR used = 1")
     .run(Date.now() - (olderThanMs || 0));
+}
+
+/* ---------------- one-time verification codes ----------------
+ * Used where the server makes a security decision on a code (password
+ * reset). Only an HMAC of the code is stored; the code itself reaches the
+ * operator through the server log because this deployment has no mail/SMS
+ * channel. One row per (target, purpose): a new code replaces the old one. */
+function putVerifyCode(target, purpose, codeHash) {
+  db.prepare(`INSERT INTO verify_codes(target, purpose, code_hash, created_at, attempts) VALUES(?, ?, ?, ?, 0)
+    ON CONFLICT(target, purpose) DO UPDATE SET code_hash = excluded.code_hash,
+      created_at = excluded.created_at, attempts = 0`)
+    .run(String(target), String(purpose), String(codeHash), Date.now());
+}
+function getVerifyCode(target, purpose) {
+  const r = db.prepare("SELECT code_hash, created_at, attempts FROM verify_codes WHERE target = ? AND purpose = ?")
+    .get(String(target || ""), String(purpose || ""));
+  return r ? { codeHash: r.code_hash, createdAt: r.created_at, attempts: r.attempts || 0 } : null;
+}
+function bumpVerifyAttempts(target, purpose) {
+  db.prepare("UPDATE verify_codes SET attempts = attempts + 1 WHERE target = ? AND purpose = ?")
+    .run(String(target), String(purpose));
+}
+function deleteVerifyCode(target, purpose) {
+  db.prepare("DELETE FROM verify_codes WHERE target = ? AND purpose = ?").run(String(target), String(purpose));
+}
+function purgeVerifyCodes(olderThanMs) {
+  db.prepare("DELETE FROM verify_codes WHERE created_at < ?").run(Date.now() - olderThanMs);
 }
 
 /* ---------------- notifications (admin-published announcements) ---------------- */
@@ -315,17 +397,19 @@ function migrateLegacy() {
 }
 migrateLegacy();
 try { pruneRefreshTokens(); } catch (e) { /* table may be brand new; best effort */ }
+try { purgeCaptchas(24 * 3600 * 1000); purgeVerifyCodes(24 * 3600 * 1000); } catch (e) { /* best effort */ }
 
 module.exports = {
-  db, kvGet, kvSet, getJwtSecret,
-  putWallpaperImage, getWallpaperImage,
+  db, kvGet, kvSet, getJwtSecret, pruneKvCache,
+  putWallpaperImage, getWallpaperImage, putIconSource, getIconSource,
   publicUser, newUid, createUser, findUserByEmail, findUserByPhone, findUserByUid,
-  saveUser, deleteUser,
+  saveUser, deleteUser, bumpTokenEpoch, getTokenEpoch, countUsers,
   createRefreshToken, rotateRefreshToken, revokeRefreshTokens, pruneRefreshTokens,
-  addBackup, listBackups, findBackup, pruneBackups,
+  addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
   listLibraries, upsertLibrary, deleteLibrary,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha, purgeCaptchas,
+  putVerifyCode, getVerifyCode, bumpVerifyAttempts, deleteVerifyCode, purgeVerifyCodes,
   listNotifications, addNotification, addErrorReport,
 };
