@@ -324,22 +324,61 @@
   function act(fn) {
     return deps && deps.mobx && deps.mobx.i ? deps.mobx.i(fn) : fn();
   }
-  /** Called by the bundle once the sync store exists. */
-  function attachSync(syncStore, getUserStore) {
+  /** Called by the bundle once the sync store exists. `stores` are the
+   * stores it backs up (site, setting, note, ...). */
+  function attachSync(syncStore, getUserStore, stores) {
     if (syncStore) syncDeps = {
       sync: syncStore,
-      user: getUserStore
+      user: getUserStore,
+      stores: stores || []
     };
+  }
+  function signedInAndSyncing() {
+    var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
+    return !!(user && user.isLogin && syncDeps.sync.isOpenSync);
   }
   /** True while this client and the cloud have not been merged yet. */
   function firstSync() {
     try {
-      if (!syncDeps) return false;
-      var user = typeof syncDeps.user === "function" ? syncDeps.user() : null;
-      return !!(user && user.isLogin && syncDeps.sync.isOpenSync && !syncDeps.sync.isRecovered);
+      return !!syncDeps && signedInAndSyncing() && !syncDeps.sync.isRecovered;
     } catch (e) {
       return false;
     }
+  }
+  /**
+   * The server names the stores the cloud has no copy of. That happens to
+   * accounts used before backup records were complete snapshots: the
+   * unchanged stores were pruned away with the old records. Once this
+   * client is in step with the cloud, queue its own copy of each such
+   * store for the next backup, the same way "keep my local data" does.
+   */
+  var requeued = {};
+  var requeueRetries = 0;
+  function cloudMissing(keys) {
+    try {
+      if (!Array.isArray(keys) || !keys.length || !syncDeps) return;
+      if (!signedInAndSyncing() || !syncDeps.sync.isRecovered) return;
+      var notLoaded = false;
+      (syncDeps.stores || []).forEach(function (store) {
+        var key = store && store.backupFileKey;
+        if (!key || keys.indexOf(key) === -1 || requeued[key]) return;
+        if (typeof store.restartAutoBackupReaction !== "function") return;
+        // Not before the store has loaded its data: an empty default would
+        // become the cloud's copy.
+        if (!store.firstSync) {
+          notLoaded = true;
+          return;
+        }
+        requeued[key] = true;
+        store.restartAutoBackupReaction(true);
+      });
+      if (notLoaded && requeueRetries < 5 && typeof root.setTimeout === "function") {
+        requeueRetries += 1;
+        root.setTimeout(function () {
+          cloudMissing(keys);
+        }, 1500);
+      }
+    } catch (e) {/* regular backups are unaffected */}
   }
   function gardenOn() {
     var st = deps && deps.settingStore;
@@ -751,6 +790,7 @@
     isGarden: isGarden,
     attach: attach,
     attachSync: attachSync,
+    cloudMissing: cloudMissing,
     adoptGarden: adoptGarden,
     normalize: normalize,
     beforeMerge: beforeMerge,

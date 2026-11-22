@@ -2331,7 +2331,7 @@
           error: t
         };
         const e = {};
-        return e.auto = t.meta.auto.map(xt), e.manual = Et(t.meta.manual.map(xt)), {
+        return e.auto = t.meta.auto.map(xt), e.manual = Et(t.meta.manual.map(xt)), e.missing = t.meta.missing, {
           data: e
         };
       } catch (t) {

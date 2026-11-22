@@ -42,6 +42,7 @@ infinity-pro-tab/
 │   ├── test-backend.sh     后端到端测试
 │   ├── test-security.mjs   安全回归（路径穿越、上传鉴权、找回密码、SSRF 等，自起临时实例）
 │   ├── test-sync.mjs       备份快照回归（每条备份记录都是完整快照，自起临时实例）
+│   ├── test-sync-web.mjs   云端缺失数据由客户端自动补回（真实 Web 客户端 + 临时实例）
 │   ├── test-multiuser.mjs  多用户隔离 / refresh token 测试
 │   ├── test-web.mjs        Web 端端到端测试（注册→自动登录→首次备份）
 │   ├── test-sites*.mjs     文件夹选项 + 秘密花园：Web、扩展、Web↔扩展跨端同步、单元测试
@@ -223,6 +224,9 @@ node --test ../scripts/test-sites-unit.mjs
 - `/v2/sync/download_url?id=latest` 可带 `base=<本机已同步到的记录>`：只返回这之后上传过的 key，
   本机尚未备份的其它改动不会被云端旧数据盖掉；不带 `base`（新设备、旧客户端）或记录已被清理时返回全部；
 - 修正前写入的旧记录照常可读：`latest` 会在现存记录里逐 key 取最新的一份，下一次备份自动补齐成完整快照。
+- 修正前已经被清出云端的 key 会自动补回：`/v2/sync/list` 在 `meta.missing` 里列出云端没有副本的 key，
+  客户端完成同步后把本机的那几份数据重新上传一次（`scripts/test-sync-web.mjs` 用真实 Web 客户端验证）。
+  这种“补回”不算改动：其它已同步的设备不会被它覆盖，各自保留本机数据；只有新登录的设备会拿到它。
 
 同步时机没有变（官方设计）：改动约 4 秒后上传；其它设备在**打开新页面时**拉取。
 同一个 key 被两台设备各自修改时后提交者覆盖先提交者，不做合并。

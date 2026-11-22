@@ -125,13 +125,25 @@ def patch_sync_store(text, label):
     The sync store lives in the same two chunks as the site store.
     """
     w = lambda what: "%s: sync store %s" % (label, what)
+    # The array of stores the sync store backs up (site, setting, note, ...).
+    found = re.findall(r'getAllBackupData=async\(\)=>\{const \w+=\{\};return await \w+\.a\.all\((\w+)\.map\(', text)
+    if len(found) != 1:
+        raise SystemExit("ERROR: %s: expected 1 match, found %d" % (w("store list"), len(found)))
     text = _sub(
         text,
         r'(\w+)\.initSyncStore\(\w+\.\w,\["autoBackupPipe","syncId","lastSyncTime","isOpenSync","isRecovered",'
         r'"recoverErrorTimes","prerender","waitMergeData","waitMergeId","manualSyncList","autosSyncList"\],'
         r'void 0,50\);(?=.{0,400}?\b(\w+)\.userStore\b)',
-        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore);',
+        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore,%s);' % found[0],
         w("attach"))
+    # /v2/sync/list also names the stores the cloud has no copy of.
+    text = _sub(
+        text,
+        r'Object\((\w+)\.i\)\(\(\)=>\{this\.autosSyncList=(\w+)\.auto,this\.manualSyncList=\2\.manual\}\)\}'
+        r'async getDetail\(',
+        r'Object(\1.i)(()=>{this.autosSyncList=\2.auto,this.manualSyncList=\2.manual}),'
+        r'window.__IPS&&window.__IPS.cloudMissing(\2.missing)}async getDetail(',
+        w("list"))
     text = _sub(
         text,
         r'if\((\w+)&&\1\[(\w+)\.backupFileKey\]\)if\(1===(\w+)\)\2\.restartAutoBackupReaction\(!0\);'
@@ -280,6 +292,14 @@ def patch_sync_base(text):
     text, calls = re.subn(
         r'\.getSyncDetail\((\w+)\?"latest":(\w+),(\w+),(\w+)\)',
         r'.getSyncDetail(\1?"latest":\2,\3,\4,\1&&this.isRecovered?this.syncId:"")', text)
+    # The list of backups: pass the server's `missing` hint through.
+    text, lists = re.subn(
+        r'return (\w+)\.auto=(\w+)\.meta\.auto\.map\((\w+)\),\1\.manual=(\w+)\(\2\.meta\.manual\.map\(\3\)\),'
+        r'\{data:\1\}',
+        r'return \1.auto=\2.meta.auto.map(\3),\1.manual=\4(\2.meta.manual.map(\3)),'
+        r'\1.missing=\2.meta.missing,{data:\1}', text)
+    if lists != defs:
+        raise SystemExit("ERROR: sync list API: expected %d match(es), found %d" % (defs, lists))
     return text, defs, calls
 
 

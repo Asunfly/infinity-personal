@@ -205,6 +205,9 @@ _.jsonp(url, params, opts)
   传自己的 `syncId`）：`base` 是现存记录且不是最新一条时，只返回其后各条记录 `fresh_json` 的并集；
   否则返回完整快照。`keys` 参数不是 `all` 时按它再过滤。
 - `id=<记录 id>` 返回该条记录的全部 key（“恢复到此节点”）。
+- `/sync/list` 的 `meta` 多一个 `missing`：云端没有任何副本的 key（7 个 store 里被旧版本清掉的那些）。
+  客户端补丁 `patch_sync_store` 在完成首次同步后对这些 store 调 `restartAutoBackupReaction(true)` 重新入队上传；
+  服务端在 `/sync/done` 里把“此前云端没有的 key”记为非 fresh，所以带 `base` 的设备不会被这次补传覆盖。
 
 ### 3.4 壁纸与收藏（核心）
 

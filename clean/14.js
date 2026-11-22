@@ -6507,7 +6507,7 @@ i-input {
       if (e) throw e;
       Object(r.i)(() => {
         this.autosSyncList = t.auto, this.manualSyncList = t.manual;
-      });
+      }), window.__IPS && window.__IPS.cloudMissing(t.missing);
     }
     async getDetail(t, e, o = "all", n = !1, r = !1) {
       let s, l;
@@ -6684,7 +6684,7 @@ i-input {
   I([r.g], SyncStore.prototype, "downloading", void 0), I([r.g], SyncStore.prototype, "backuping", void 0), I([r.g], SyncStore.prototype, "isBackup", void 0), I([r.g], SyncStore.prototype, "isOpenSync", void 0), I([r.g], SyncStore.prototype, "syncId", void 0), I([r.g], SyncStore.prototype, "lastSyncTime", void 0), I([r.g], SyncStore.prototype, "syncSucsess", void 0), I([r.g], SyncStore.prototype, "syncFail", void 0), I([r.g], SyncStore.prototype, "syncFailMsg", void 0), I([r.g], SyncStore.prototype, "autosSyncList", void 0), I([r.g], SyncStore.prototype, "waitMergeData", void 0), I([r.g], SyncStore.prototype, "waitMergeId", void 0), I([r.g], SyncStore.prototype, "manualSyncList", void 0), I([r.g], SyncStore.prototype, "isRecovered", void 0), I([r.g], SyncStore.prototype, "recoverErrorTimes", void 0), I([r.g], SyncStore.prototype, "master", void 0), I([r.g], SyncStore.prototype, "prerender", void 0), I([r.g], SyncStore.prototype, "autoBackupPipe", void 0), I([r.e], SyncStore.prototype, "autoSyncing", null), I([r.b], SyncStore.prototype, "changeSyncSwitch", null), I([r.b], SyncStore.prototype, "autoBackup", null), I([r.b], SyncStore.prototype, "manualBackup", null), I([r.b], SyncStore.prototype, "toSync", null), I([r.b], SyncStore.prototype, "backupEnd", null), I([r.b], SyncStore.prototype, "downloadEnd", null), I([r.b], SyncStore.prototype, "syncEnd", null), I([r.b], SyncStore.prototype, "getSyncList", null), I([r.b], SyncStore.prototype, "getDetail", null), I([r.b], SyncStore.prototype, "tiggerBackup", null), I([r.b], SyncStore.prototype, "getV1RemoteData", null), I([r.b], SyncStore.prototype, "changeRecoveredStatus", null), I([r.b], SyncStore.prototype, "getAutoLatest", void 0), I([r.b], SyncStore.prototype, "pushAutoBackupPipe", null), I([r.b], SyncStore.prototype, "cleanupPipe", null), I([r.b], SyncStore.prototype, "clearList", null), I([r.b], SyncStore.prototype, "changeSyncStatus", void 0);
   const syncStore = new SyncStore();
   syncStore.initSyncStore(A.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
-  window.__IPS && window.__IPS.attachSync(syncStore, () => g.userStore);
+  window.__IPS && window.__IPS.attachSync(syncStore, () => g.userStore, j);
   Object(r.c)(() => {
     var t;
     if (syncStore.firstSync) {

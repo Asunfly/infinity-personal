@@ -1883,7 +1883,7 @@
           error: t
         };
         const e = {};
-        return e.auto = t.meta.auto.map(formatBackupRecord), e.manual = groupBackupsByPlatform(t.meta.manual.map(formatBackupRecord)), {
+        return e.auto = t.meta.auto.map(formatBackupRecord), e.manual = groupBackupsByPlatform(t.meta.manual.map(formatBackupRecord)), e.missing = t.meta.missing, {
           data: e
         };
       } catch (t) {

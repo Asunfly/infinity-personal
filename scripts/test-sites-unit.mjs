@@ -306,6 +306,38 @@ test("first sync: 'keep my local data' adopts the cloud's garden", () => {
   assert.equal(idle.siteStore.secretGarden, null);
 });
 
+/* Accounts used before backup records were complete snapshots can have a
+ * cloud that lacks stores; the server names them and the client queues its
+ * own copy for the next backup. */
+test("cloudMissing: queues this device's copy of the stores the cloud lost", () => {
+  const { ips, sync, user } = withStores({ sites: [[link("a")]] });
+  const queued = [];
+  const store = (key, ready = true) => ({ backupFileKey: key, firstSync: ready, restartAutoBackupReaction(now) { queued.push([key, now]); } });
+  const stores = [store("site"), store("setting"), store("note"), store("todo", false), { backupFileKey: "weather", firstSync: true }];
+  ips.attachSync(sync, () => user, stores);
+
+  // not before this client and the cloud have been merged
+  ips.cloudMissing(["note", "todo"]);
+  assert.deepEqual(queued, []);
+  sync.isRecovered = true;
+  ips.cloudMissing(["note", "todo", "weather", "unknown"]);
+  // note is queued; todo has not loaded its data yet; weather cannot be queued
+  assert.deepEqual(queued, [["note", true]]);
+  ips.cloudMissing(["note", "site"]); // each store once per page
+  assert.deepEqual(queued, [["note", true], ["site", true]]);
+  stores[3].firstSync = true; // loaded now: picked up by the next list
+  ips.cloudMissing(["todo"]);
+  assert.deepEqual(queued.map((q) => q[0]), ["note", "site", "todo"]);
+
+  // nothing missing, bad input, signed out, sync off: nothing happens
+  const before = queued.length;
+  ips.cloudMissing([]); ips.cloudMissing(undefined); ips.cloudMissing("setting");
+  user.isLogin = false; ips.cloudMissing(["setting"]);
+  user.isLogin = true; sync.isOpenSync = false; ips.cloudMissing(["setting"]);
+  assert.equal(queued.length, before);
+  assert.doesNotThrow(() => load().cloudMissing(["site"])); // no sync store attached
+});
+
 test("stashOf: only a real garden stash counts", () => {
   assert.equal(IPS._.stashOf(null), null);
   assert.equal(IPS._.stashOf({ folder: folder("f1", "x", []) }), null);

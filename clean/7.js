@@ -1332,7 +1332,7 @@
         if (t) throw t;
         Object(mobx.i)(() => {
           this.autosSyncList = e.auto, this.manualSyncList = e.manual;
-        });
+        }), window.__IPS && window.__IPS.cloudMissing(e.missing);
       }
       async getDetail(e, t, n = "all", s = !1, a = !1) {
         let c, r;
@@ -1509,7 +1509,7 @@
     decorateSyncStore([mobx.g], SyncStore.prototype, "downloading", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "backuping", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "isBackup", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "isOpenSync", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncId", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "lastSyncTime", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncSucsess", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncFail", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "syncFailMsg", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "autosSyncList", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "waitMergeData", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "waitMergeId", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "manualSyncList", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "isRecovered", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "recoverErrorTimes", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "master", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "prerender", void 0), decorateSyncStore([mobx.g], SyncStore.prototype, "autoBackupPipe", void 0), decorateSyncStore([mobx.e], SyncStore.prototype, "autoSyncing", null), decorateSyncStore([mobx.b], SyncStore.prototype, "changeSyncSwitch", null), decorateSyncStore([mobx.b], SyncStore.prototype, "autoBackup", null), decorateSyncStore([mobx.b], SyncStore.prototype, "manualBackup", null), decorateSyncStore([mobx.b], SyncStore.prototype, "toSync", null), decorateSyncStore([mobx.b], SyncStore.prototype, "backupEnd", null), decorateSyncStore([mobx.b], SyncStore.prototype, "downloadEnd", null), decorateSyncStore([mobx.b], SyncStore.prototype, "syncEnd", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getSyncList", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getDetail", null), decorateSyncStore([mobx.b], SyncStore.prototype, "tiggerBackup", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getV1RemoteData", null), decorateSyncStore([mobx.b], SyncStore.prototype, "changeRecoveredStatus", null), decorateSyncStore([mobx.b], SyncStore.prototype, "getAutoLatest", void 0), decorateSyncStore([mobx.b], SyncStore.prototype, "pushAutoBackupPipe", null), decorateSyncStore([mobx.b], SyncStore.prototype, "cleanupPipe", null), decorateSyncStore([mobx.b], SyncStore.prototype, "clearList", null), decorateSyncStore([mobx.b], SyncStore.prototype, "changeSyncStatus", void 0);
     const syncStore = new SyncStore();
     syncStore.initSyncStore(storage.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
-    window.__IPS && window.__IPS.attachSync(syncStore, () => userStoreModule.userStore);
+    window.__IPS && window.__IPS.attachSync(syncStore, () => userStoreModule.userStore, backupStores);
     Object(mobx.c)(() => {
       var e;
       if (syncStore.firstSync) {

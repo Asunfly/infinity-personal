@@ -273,6 +273,10 @@ function pruneOrphanSyncDirs(uid, type) {
  * and a newly signed-in device would restore a fraction of the data. */
 const RECORD_ID_RE = /^\d{1,16}$/;
 const SNAPSHOT_MAX_KEYS = 20;
+/* The stores this client backs up. Accounts that were used before records
+ * became snapshots can have a cloud that lacks some of them; /v2/sync/list
+ * names those so that a client can upload its own copy again. */
+const BACKUP_STORES = ["site", "setting", "wallpaper", "searcher", "todo", "note", "weather"];
 function validSyncKeys(list) {
   return [...new Set((Array.isArray(list) ? list : []).map((k) => String(k)).filter((k) => SYNC_KEY_RE.test(k)))];
 }
@@ -1143,9 +1147,13 @@ document.getElementById("ok").onclick = function(){
       pruneOrphanSyncDirs(uid, t);
     }
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
+    const auto = listBackups(uid, "auto");
+    const have = auto.length ? latestSnapshot(uid, "auto") : null;
     return sendJson(res, 200, envelope({}, {
-      auto: listBackups(uid, "auto").map(fmt),
+      auto: auto.map(fmt),
       manual: listBackups(uid, "manual").map(fmt),
+      // With no backup at all the client uploads everything by itself.
+      missing: have ? BACKUP_STORES.filter((k) => !have.has(k)) : [],
     }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/token") {
@@ -1187,8 +1195,13 @@ document.getElementById("ok").onclick = function(){
       return sendJson(res, 200, errEnvelope(4000, "backup upload not found"), req.headers.origin);
     }
     if (!findBackup(uid, type, String(recordTime))) {
+      const known = type === "auto" ? latestSnapshot(uid, type) : null;
       const keys = type === "auto" ? carryForward(uid, type, dir, uploaded) : uploaded;
-      addBackup(uid, type, String(recordTime), "pc", keys, recordTime, uploaded);
+      // A store the cloud held no copy of is being restored, not changed
+      // (see BACKUP_STORES): it must not replace what the other devices of
+      // the account have, so it does not count as uploaded-after-`base`.
+      const fresh = known ? uploaded.filter((k) => known.has(k)) : uploaded;
+      addBackup(uid, type, String(recordTime), "pc", keys, recordTime, fresh);
     }
     for (const recordId of pruneBackups(uid, type, 3)) removeBackupFiles(uid, type, recordId);
     pruneOrphanSyncDirs(uid, type);

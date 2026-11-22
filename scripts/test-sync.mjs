@@ -15,6 +15,8 @@
  *   - records are ordered by when they were committed
  *   - records written before snapshots existed are still served and are
  *     completed by the next backup
+ *   - stores such an account lost from the cloud are reported, and uploading
+ *     them again restores the cloud without overwriting other devices
  *
  *   node scripts/test-sync.mjs
  */
@@ -115,7 +117,7 @@ async function main() {
     try { if ((await fetch(`${B}/health`)).ok) break; } catch (e) { /* not up yet */ }
     await sleep(100);
   }
-  const STORES = ["site", "setting", "wallpaper", "todo", "note", "search", "weather"];
+  const STORES = ["site", "setting", "wallpaper", "searcher", "todo", "note", "weather"]; // the client's seven stores
   const full = (v) => Object.fromEntries(STORES.map((k) => [k, { store: k, v }]));
 
   console.log("== every record is a complete snapshot ==");
@@ -123,8 +125,11 @@ async function main() {
   const a = device(alice.token);
   const syncDir = path.join(DATA, "uploads", "sync", alice.user.uid, "auto");
   check("no backup yet: latest is 'not found'", (await a.read("id=latest&type=auto&keys=all")).code === 4004);
+  check("no backup yet: nothing is reported missing (the client uploads everything by itself)",
+    same((await a.list()).meta.missing, []));
   const r1 = await a.backup(full(1));
   check("first backup holds all seven stores", same(await a.read("id=latest&type=auto&keys=all"), full(1)));
+  check("a complete cloud reports nothing missing", same((await a.list()).meta.missing, []));
   const r2 = await a.backup({ site: { store: "site", v: 2 } });
   const r3 = await a.backup({ setting: { store: "setting", v: 3 } });
   const expect3 = Object.assign(full(1), { site: { store: "site", v: 2 }, setting: { store: "setting", v: 3 } });
@@ -137,8 +142,8 @@ async function main() {
     !fs.existsSync(path.join(syncDir, r1.record)) && !fs.existsSync(path.join(syncDir, r2.record)) &&
     fs.readdirSync(syncDir).sort().join() === [r3.record, r4.record, r5.record].sort().join(), fs.readdirSync(syncDir));
   check("after the full record is pruned, latest is still complete", same(await a.read("id=latest&type=auto&keys=all"), expect5));
-  check("stores that never changed again survive (todo, wallpaper, search, weather)",
-    ["todo", "wallpaper", "search", "weather"].every((k) => fs.existsSync(path.join(syncDir, r5.record, `${k}.json`))));
+  check("stores that never changed again survive (todo, wallpaper, searcher, weather)",
+    ["todo", "wallpaper", "searcher", "weather"].every((k) => fs.existsSync(path.join(syncDir, r5.record, `${k}.json`))));
   check("an older record restores the state of its own moment",
     same(await a.read(`id=${r3.record}&type=auto&keys=all`), expect3) &&
     same(await a.read(`id=${r4.record}&type=auto&keys=all`), Object.assign({}, expect3, { site: { store: "site", v: 4 } })));
@@ -201,7 +206,7 @@ async function main() {
 
   console.log("== another account sees none of it ==");
   const mallory = device((await register(`sync-m-${Date.now()}@example.com`)).token);
-  check("no records", same((await mallory.list()).meta, { auto: [], manual: [] }));
+  check("no records", same((await mallory.list()).meta, { auto: [], manual: [], missing: [] }));
   check("latest is 'not found'", (await mallory.read("id=latest&type=auto&keys=all")).code === 4004);
   check("a foreign record id is 'not found', with or without base",
     (await mallory.read(`id=${slow.record}&type=auto&keys=all`)).code === 4004 &&
@@ -233,6 +238,23 @@ async function main() {
   check("the next backup completes itself from the old records", same(await o.read(`id=${n1.record}&type=auto&keys=all`), healed));
   check("...so pruning the old record that held setting/todo loses nothing",
     !fs.existsSync(path.join(oldDir, "1000001")) && same(await o.read("id=latest&type=auto&keys=all"), healed));
+
+  console.log("== stores the cloud lost before records were snapshots ==");
+  // That account's cloud never had wallpaper/searcher/weather, and `note`
+  // had been pruned away until the backup above brought it back.
+  check("the list names the stores the cloud has no copy of",
+    same((await o.list()).meta.missing.slice().sort(), ["searcher", "wallpaper", "weather"]), (await o.list()).meta.missing);
+  check("a restored store does not count as changed for devices that are in step",
+    same(await o.read("id=latest&type=auto&keys=all&base=1000003"), {}));
+  const n2 = await o.backup({ wallpaper: { store: "wallpaper", v: "mine" }, searcher: { store: "searcher", v: "mine" }, weather: { store: "weather", v: "mine" }, site: { store: "site", v: "new-2" } });
+  check("uploading them completes the cloud", same((await o.list()).meta.missing, []) &&
+    same(await o.read("id=latest&type=auto&keys=all"), Object.assign({}, healed, { site: { store: "site", v: "new-2" },
+      wallpaper: { store: "wallpaper", v: "mine" }, searcher: { store: "searcher", v: "mine" }, weather: { store: "weather", v: "mine" } })));
+  check("...a device in step is told about the real change only, and keeps its own copy of the restored stores",
+    same(await o.read(`id=latest&type=auto&keys=all&base=${n1.record}`), { site: { store: "site", v: "new-2" } }));
+  const n3 = await o.backup({ wallpaper: { store: "wallpaper", v: "changed" } });
+  check("once the cloud has a store, a new upload of it is a change again",
+    same(await o.read(`id=latest&type=auto&keys=all&base=${n2.record}`), { wallpaper: { store: "wallpaper", v: "changed" } }) && !!n3.record);
 
   console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);
 }
