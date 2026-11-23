@@ -40,7 +40,10 @@ infinity-pro-tab/
 │   ├── patch_sites.py      两端共用的补丁：添加/编辑链接的“文件夹”选项、秘密花园、同步 base
 │   ├── web-src/private-sites.js  上述功能的实现（新标签页、弹窗、service worker 共用一份）
 │   ├── test-backend.sh     后端到端测试
+│   ├── audit-auth.mjs      官方登录边界（原始包里的 _auth）对比后端守卫和我们的补丁
 │   ├── test-security.mjs   安全回归（路径穿越、上传鉴权、找回密码、SSRF 等，自起临时实例）
+│   ├── test-upload*.mjs    未登录上传图标图片：模式与限额（接口）、真实扩展里的上传
+│   ├── test-wallpaper.mjs  壁纸收藏/点赞/自建壁纸库，跨刷新和退出登录（真实扩展 + 临时实例）
 │   ├── test-sync.mjs       备份快照回归（每条备份记录都是完整快照，自起临时实例）
 │   ├── test-sync-web.mjs   云端缺失数据由客户端自动补回（真实 Web 客户端 + 临时实例）
 │   ├── test-multiuser.mjs  多用户隔离 / refresh token 测试
@@ -67,9 +70,10 @@ cd backend && ./start.sh        # 监听 http://127.0.0.1:17841
 cd backend && ./stop.sh
 ```
 
-换地址：扩展要连部署在服务器上的后端时，在本机跑
-`python3 scripts/patch.py --base-url https://你的域名` 重新指向，
-再在 `chrome://extensions` 里点扩展的"重新加载"。部署步骤见 `backend/DEPLOY.md`。
+换地址：扩展要连部署在服务器上的后端时，**从那台服务器下载扩展**（Web 端“我的 → 关于”，或
+`/extension/download`）。也可以在本机跑 `python3 scripts/patch.py --base-url https://你的域名`
+重新指向，再在 `chrome://extensions` 里点扩展的"重新加载"；但这样改出来的扩展不带服务器的标识，
+未登录时不能把本地图片用作图标（登录后可以）。部署步骤见 `backend/DEPLOY.md`。
 
 登录说明（扩展）：扩展端与 Web 端使用**同一套账号+密码注册页**（`/user-register/index.html`），
 不再需要邮箱/图形验证码；注册成功自动登录并写入扩展的本地会话。
@@ -210,6 +214,44 @@ npm run test:sites:sync         # Web ↔ 扩展，经真实备份跨端同步
 node --test ../scripts/test-sites-unit.mjs
 ```
 
+## 不登录也能用；登录用于同步（2026-11-23，0.0.4）
+
+目标和官方扩展一致：**不登录时大部分功能可用，登录只用于云同步和少数必须绑定账号的功能。**
+“不登录”只是没有账号会话，页面照样请求后端（图标库、天气、壁纸、搜索引擎列表等）。
+
+| | 扩展 | Web 端 |
+|---|---|---|
+| 添加/编辑图标、文件夹、秘密花园、设置、待办、笔记、天气、壁纸、搜索引擎、本地备份导入导出 | 不登录可用 | 需要登录（官方网页版的做法：页面上的操作基本都要先登录，数据随账号同步） |
+| 用本地图片当图标 | 不登录可用 | 登录后可用 |
+| 云同步、笔记插图、壁纸收藏/点赞、自建壁纸库、账号资料 | 需要登录 | 需要登录 |
+
+**本地图片当图标是怎么存的。** 图片要上传到后端换成链接（官方也是如此，不做本地 base64 兜底）：
+
+- 已登录：存进该账号自己的目录，计入账号配额；
+- 未登录（仅扩展）：存进一块共用空间。部署在服务器上时，后端只接受**它自己分发的扩展**
+  （`/extension/download` 打包时写入一个标识，上传时核对），并限制单张大小、每个客户端地址的频率和总量。
+
+官方对未登录上传的策略是“只收图片、单张 1 MB 以内、不能覆盖、凭证一小时有效”，谁来要凭证都给；
+图片存在自己的服务器上就不能这么宽，所以多了“只认本服务器的扩展”和总量上限。
+开关、限额、换标识的办法见 [`backend/DEPLOY.md`](backend/DEPLOY.md) 的“未登录上传图标图片”。
+
+**怎么判断一个接口该不该要登录。** 官方客户端只在调用上显式标了 `_auth` 时才带登录态，其余调用无论
+是否登录都不带；所以官方不带 `_auth` 调用的接口，后端必须允许无会话访问，否则对所有人都不通
+（0.0.3 及之前的本地图标上传、自建壁纸库读取就是这样坏的）。`scripts/audit-auth.mjs` 解析原始包，
+把这条边界和后端的登录守卫、以及我们补丁改动过的标记逐条对比；完整梳理见
+[`analysis/login-audit.md`](analysis/login-audit.md)。
+
+同一版里按官方的数据形状对齐了壁纸的账号功能（0.0.3 及之前刷新页面后会丢）：收藏/点赞列表、
+自建壁纸库的图片列表与封面、按库轮换壁纸、“最近使用 / 我的收藏”里的壁纸库图片。
+
+```bash
+cd backend
+npm run audit:auth              # 官方登录边界 vs 后端守卫 vs 我们的补丁
+npm run test:upload             # 未登录上传的各种模式和限额（自起临时实例）
+npm run test:upload:extension   # 真实扩展：未登录/登录/换账号时的图标上传
+npm run test:wallpaper          # 真实扩展：收藏、点赞、自建壁纸库，跨刷新和退出登录
+```
+
 ## 云同步的备份记录是完整快照（2026-11-22 修正）
 
 客户端在第一次备份之后只上传**发生变化的** key（比如只传 `site`），而服务端每种类型只保留最近
@@ -244,12 +286,13 @@ GET /extension/info       查看版本、将连接的后端地址、缓存大小
 
 生成逻辑在 `backend/src/extension-package.js`：
 
-- 以仓库里的 `rebuild/` 为基础（已去官方依赖），只把后端地址替换成
-  `PUBLIC_BASE_URL`，并附一份 `README.txt` 安装说明；
+- 以仓库里的 `rebuild/` 为基础（已去官方依赖），把后端地址替换成
+  `PUBLIC_BASE_URL`，写入本服务器的扩展标识（未登录时上传图标图片用，见上文），
+  并附一份 `README.txt` 安装说明；
 - 生成结果缓存在 `data/extension-cache/`，缓存键 =
-  `PUBLIC_BASE_URL + rebuild 内容哈希 + 扩展版本`；
-- URL、扩展源码或版本没变时直接返回缓存，**不是每次下载都重建**；
-  换域名/换版本/`git pull` 后第一次下载会自动重建；
+  `PUBLIC_BASE_URL + rebuild 内容哈希 + 扩展版本 + 扩展标识`；
+- 这些都没变时直接返回缓存，**不是每次下载都重建**；
+  换域名/换版本/换标识/`git pull` 后第一次下载会自动重建；
 - 同一个后端进程同时提供 Web、API、备份文件和扩展下载，不需要额外容器或构建服务。
 
 安装步骤（zip 里的 README 也有）：
@@ -342,7 +385,8 @@ bash scripts/build-release.sh
 
 ## 后端多用户与安全（2026-11-17 起，2026-11-22 加固）
 
-- 账号、备份、壁纸库/点赞/收藏/配色均按 `uid` 隔离；`scripts/test-multiuser.mjs` 覆盖双用户互相看不到/下不到备份、跨用户删除被拒、壁纸库隔离、refresh token 伪造被拒。
+- 账号、备份、壁纸库/点赞/收藏/配色均按 `uid` 隔离；`scripts/test-multiuser.mjs` 覆盖双用户互相看不到/下不到备份、跨用户删除被拒、
+  壁纸库只有主人能改、refresh token 伪造被拒。读取一个壁纸库里的图片凭的是随机的库 ID，不带登录态（官方客户端就是这样调用的）。
 - 密码落库为 **scrypt 加盐哈希**（客户端仍按扩展原行为先传 MD5，服务端收到后再哈希）。
 - access token 是 JWT（默认 30 天），refresh token 是不透明随机串、落库只存 SHA-256、用一次换一次，
   默认 180 天有效（必须比 access token 长，否则两者同时过期，每 30 天被登出一次）。
@@ -350,7 +394,7 @@ bash scripts/build-release.sh
   改密码会立即作废该账号的全部 token（无宽限）。
 - `/files/sync/...` 备份文件必须带 `/v2/sync/download_url` 签发的 `sig`（HMAC，绑定完整 key，1 小时有效）。
 
-2026-11-22 的安全复查修掉的问题（`scripts/test-security.mjs` 逐项回归，120 项）：
+2026-11-22 的安全复查修掉的问题（`scripts/test-security.mjs` 逐项回归）：
 
 | 问题 | 修正 |
 |---|---|
@@ -359,6 +403,7 @@ bash scripts/build-release.sh
 | **自定义图标上传**：上传凭证的前缀是所有账号共用的 `uploads/<类型>/`，任何登录用户都能覆盖别人的图片，`type` 还能带 `..`；`/v2/upload_wallpaper` 完全不需要登录 | 凭证只允许写 `uploads/<类型>/<本人 uid>/`，`type` 走白名单；壁纸/头像上传必须登录且文件名由服务端生成；不同用途的 token（上传/下载/mock）互不通用 |
 | 上传内容不校验，可传 HTML/SVG 再从同源打开执行脚本 | 只接受按文件头识别出的位图（png/jpg/gif/webp/ico/bmp/avif），响应带 `nosniff` + 沙箱 CSP，无法识别的一律按附件下载 |
 | 上传没有大小和总量限制 | 单次 20 MB（`MAX_UPLOAD_MB`），每账号图片 500 MB（`UPLOAD_QUOTA_MB`），普通 JSON 请求 2 MB |
+| （0.0.4）未登录不能上传图标图片，而官方可以 | 未登录的扩展可以上传，但只限本服务器分发的扩展，存进有总量上限的共用空间；每张凭证只能往自己的随机目录新增文件（`scripts/test-upload.mjs`）。`ANON_UPLOAD=off` 可恢复为必须登录 |
 | 找回密码用固定验证码 `123456`，知道邮箱就能改别人密码 | 改为随机一次性验证码（10 分钟、5 次尝试），写入服务端日志由管理员转告；另有 `backend/scripts/reset-password.mjs` |
 | mock 第三方登录对任何人开放，可登录共享账号 | 默认关闭（`MOCK_OAUTH=true` 才开，仅供开发） |
 | 改密码后旧 token 仍然有效 | 改密/重置即作废全部 access / refresh token |

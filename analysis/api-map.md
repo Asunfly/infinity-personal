@@ -83,7 +83,7 @@ _.jsonp(url, params, opts)
 | 码 | 含义 / 处理 |
 |---|---|
 | `0` | 成功 |
-| `3010` | token 失效：自动调刷新接口拿新 token，然后**原请求重发一次**（`_Authorization` 置新值防死循环） |
+| `3010` | token 失效：自动调刷新接口拿新 token，然后**原请求重发一次**（`_Authorization` 置新值防死循环）。注意新 token 只在 `_auth` 分支里才会附上：不带 `_auth` 的调用重发时仍然没有会话，所以后端不能对官方匿名调用的接口回 3010（见 [`login-audit.md`](login-audit.md) 第 1 节） |
 | `3012` | token 相关：刷新接口里与 3010 并列处理，失败时不抛错、改走 `setOutdated()`（标记过期） |
 | `3006` | `login_uid` 换 token 失败（第三方登录 qq/wechat 分支弹"获取token失败"） |
 | `3021` | 图片验证码错误（取邮箱/手机验证码后触发刷新图形验证码） |
@@ -217,20 +217,20 @@ _.jsonp(url, params, opts)
 |---|---|---|---|---|
 | GET | V2 `/get_wallpaper_list` | 壁纸列表（分类浏览） | query `{client: "pc", ...params}`（`params` 由调用点透传，含 `source/type/page/order`；`order` 在客户端被改写：`"1"→"like"`、`"2"→"_id"`；**`page` 是 0-based**，首屏发 `page=0`，之后发 `data.nextPage`）；`_single: "getWallpaperListByType"` | `code===0` 时 `data.list[]`，每项取 `src.rawSrc`；客户端随后把 `data.list` 赋给 `data.data` 并置 `success=1`；响应还应含 `nextPage`/`totalPages`（客户端用 `nextPage` 续翻、`totalPages` 记总页数） |
 | GET | V2 `/get_wallpapers_by_id` | 按 id 取壁纸 | query `{id}` | `code===0` 时 `data[]`，每项取 `src.rawSrc` |
-| GET | V2 `/get_next_wallpaper` | 下一张壁纸（轮播/自动换） | query `{source, type: "library", _id?}`；`_single: "getNextWallpaper"` | `code===0` 时 `data.{rawUrl}` |
+| GET | V2 `/get_next_wallpaper` | 下一张壁纸（轮播/自动换） | query `{source, type: "library" 或 "userLibrary", _id?}`；`_single: "getNextWallpaper"`。`type=userLibrary` 时 `source` 是自建壁纸库的 id、`_id` 是当前条目 id（2026-11-23 补充；此前只记了 `library`，后端也不认 `userLibrary`） | `code===0` 时 `data.{_id, rawUrl}`：客户端由 `rawUrl` 派生缩略图和展示地址，`_id` 成为壁纸 id（壁纸库图片的 `_id` 就是条目 id）；拿到的 `_id` 与当前相同则认为库里只有一张，停止轮换 |
 | GET | V2 `/get_bing_wallpaper` | 必应每日壁纸 | 无；`_single: "getBingWallpaper"` | `data.{src: {rawSrc}}`（注意：这里不判 `code`，直接取 `data`；出错时看 `t.error`）。**2026-11-14（Phase 2 M2）：真实必应每日图**——后端调 `HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN`，把当日图下载到 `assets/bing/bing-<startdate>.jpg`，返回本地 URL；按天缓存（kv `bing:today`），失败时回退到上一次缓存的必应图，再失败回退到本地壁纸 [0] |
 | GET | BARE `/random-wallpaper` | 随机壁纸（点风车/换壁纸时触发） | query `{_: Date.now()}` | **`{success, data}` 信封**；`data[0].{src: {rawSrc}, _id, source}`（`source` 为 `"local"`，`_id` 为 `wp-` + md5，见上） |
 | GET | BARE `/get-wallpaper` | 壁纸列表（另一入口） | query = 调用点透传对象；`_single: "getWallpapers"` | `data` 数组（无 `code` 信封，直接取 `data`），每项取 `src.rawSrc` |
 | GET | BARE `/get-icons` | 图标搜索 | query `{lang, page, type, source, keyword, version}`（`version` 仅当本地 `l` 为真时传 `extVersion`）；`_single`、`_delay: 200` | **`{success, icons[]}` 信封**；`icons[]` 每项按 `source==="infinity"` 时特殊处理 `infinity://wallpaper` 等 URL |
 | POST | V2 `/like_wallpaper` [A] | 点赞壁纸 | body `{id, state}` | `code===0` |
 | POST | V2 `/collection_wallpaper` [A] | 收藏壁纸 | body `{id, state}` | `code===0` |
-| GET | V2 `/get_liked_wallpaper` [A] | 已点赞列表 | 无 | 整包返回（调用点直接用 `data`） |
-| GET | V2 `/get_collection_wallpaper` [A] | 已收藏列表 | 无 | 同上 |
+| GET | V2 `/get_liked_wallpaper` [A] | 已点赞列表 | 无 | `data` 是**壁纸 id 的数组**（直接成为 `wallpaperStore.liked`，之后用 `includes(id)` 判断；2026-11-23 更正，此前只写了"整包返回"，后端回的是壁纸对象） |
+| GET | V2 `/get_collection_wallpaper` [A] | 已收藏列表 | 无 | 同上，成为 `wallpaperStore.cloudCollection`；"我的收藏"再按 id 分别查云端壁纸（`/get_wallpapers_by_id`）和壁纸库图片（`/get_user_wallpaper_library_items_by_id`）。id 可以是壁纸库条目 id（67 个字符） |
 | POST | V2 `/create_wallpaper_library` [A] | 新建壁纸库 | body `{libraryName, libraryId, wallpapers}` | 整包返回 |
 | GET | V2 `/get_user_wallpaper_library` [A] | 我的壁纸库 | 无 | 整包返回（另见 3.6：同一路径挂在 BARE 下带 `/v2` 前缀的版本只出现在 serviceworker 缓存路由里） |
-| GET | V2 `/has_wallpaper_library` [A][P] | 是否已有该壁纸库 | query `{libraryId}` | 整包返回 |
-| GET | V2 `/get_user_wallpaper_library_items` [A] | 库内壁纸 | query `{libraryId}` | `data[]` 每项取 `url` 派生 `content/url/rawUrl`；客户端重组为 `{items, count}` |
-| GET | V2 `/get_user_wallpaper_library_items_by_id` [A] | 按条目 id 取库内壁纸 | query `{libraryItemsId}` | `data[]` → `{items, count}` |
+| GET | V2 `/has_wallpaper_library` [A][P] | 是否已有该壁纸库 | query `{libraryId}` | `data === 1` 表示还在；其它任何值都会让客户端把"按该库轮换"的壁纸重置为默认（2026-11-23 更正，此前只写了"整包返回"） |
+| GET | V2 `/get_user_wallpaper_library_items` | 库内壁纸 | query `{libraryId}`；**无 `_auth` 标记**（2026-11-23 更正，此前误标 `[A]`；官方服务器按库 id 匿名可读） | `data[]` 每项取 `url` 派生 `content/url/rawUrl`，其余字段原样保留并被用到：删图时读 `libraryId`、`id`、`key`（取扩展名）、`_id`；所以要返回建库/加图时提交的条目原样。客户端重组为 `{items, count}` |
+| GET | V2 `/get_user_wallpaper_library_items_by_id` | 按条目 id 取库内壁纸 | query `{libraryItemsId}`（逗号分隔的条目 id）；**无 `_auth` 标记**（2026-11-23 更正，同上） | `data[]` → `{items, count}` |
 | POST | V2 `/remove_wallpaper_library` [A] | 删除壁纸库 | body `{libraryId}` | 整包返回 |
 | POST | V2 `/remove_wallpaper_library_item` [A] | 删除库内一项 | body `{libraryId, libraryItemId, ext}` | 整包返回 |
 | POST | V2 `/add_images_to_library` [A] | 向库加图 | body `{libraryId, wallpapers}` | 整包返回 |
@@ -241,11 +241,19 @@ _.jsonp(url, params, opts)
 | POST | V2 `/remove_custom_color` [A] | 删除配色 | body `{id, newVer: true}` | `code===0` |
 | POST | V2 `/upload_wallpaper` | 上传壁纸（投稿） | `FormData`（multipart）；**无 `_auth` 标记** | `code===0` 时 `data` |
 
-### 3.5 文件上传（OSS 中转，笔记图片 / 自定义壁纸库共用）
+### 3.5 文件上传（OSS 中转：图标走通用桶，笔记图片 / 自定义壁纸库走公开/私有桶）
+
+> 2026-11-23 更正：`/upload/token` 在官方包里**没有** `_auth` 标记，此前这里误标成了 `[A]`，私有后端也因此要求登录。
+> 官方服务器匿名即可取到三种图标类型（`custom-icon`、`search-engine-custom`、`search-engnie-add`）的凭证。
+> 标记的含义、后果和完整的对照见 [`login-audit.md`](login-audit.md)；机器核对用 `node scripts/audit-auth.mjs`。
+>
+> 私有后端 0.0.4 起：带会话的请求拿到写入本账号目录的凭证；不带会话的请求只对 `custom-icon` 等三种图标类型、
+> 且（部署时）只对带本服务器扩展标识（请求头 `x-extension-key`）的请求发凭证，写入共用空间的随机目录。
+> 本项目的客户端补丁让已登录时带会话、未登录的扩展带标识（见 login-audit.md 2.1）。
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
-| GET | V2 `/upload/token` [A] | 取 OSS 上传凭证（通用桶） | query `{type: <桶名>}` | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 `uploads/<type>/`；上传端验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
+| GET | V2 `/upload/token` | 取 OSS 上传凭证（通用桶，图标用） | query `{type: <桶名>}`；**无 `_auth` 标记** | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 `uploads/<type>/`；上传端验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
 | GET | V2 `/upload/public_private_token` [A] | 取 OSS 上传凭证（公开/私有桶） | query `{type}`；仅当 `type` 为 `infinity-notes-img` 或 `custom-wallpaper-library` 时走这个接口 | 同上（真实签名 token，前缀 `uploads/<type>/`） |
 | POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}`；**token 无效/过期/前缀不匹配时返回 HTTP 403 `{code: 4001, message: "invalid or expired upload token"}`**（客户端 HTTP 层会把非 2xx 当作上传失败） |
 
