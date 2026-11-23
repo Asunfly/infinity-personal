@@ -16,11 +16,13 @@
  *
  *   node scripts/test-upload-extension.mjs
  *
- * Env: CHROME, CDP_PORT.
+ * Env: CHROME, CDP_PORT. BASE_URL runs it against a server that is already
+ * up (a deployment whose mode is "extension") instead of starting one; it
+ * registers two test accounts there and stores a handful of small images.
  */
 import { launch, PAGE_HELPERS, sleep } from "./lib/cdp.mjs";
 import { DRIVER } from "./lib/sites-driver.mjs";
-import { startBackend, fetchExtension, IMAGE_HELPERS } from "./lib/throwaway.mjs";
+import { startBackend, existingBackend, fetchExtension, IMAGE_HELPERS } from "./lib/throwaway.mjs";
 
 const PORT = parseInt(process.env.CDP_PORT || "9366", 10);
 const PROFILE = "/tmp/infinity-upload-ext-test-profile";
@@ -98,7 +100,7 @@ window.__u = {
 true`;
 
 async function main() {
-  const backend = await startBackend({ ANON_UPLOAD: "extension" });
+  const backend = process.env.BASE_URL ? existingBackend(process.env.BASE_URL) : await startBackend({ ANON_UPLOAD: "extension" });
   let browser = null;
   let page = null;
   try {
@@ -181,7 +183,7 @@ async function main() {
       shared("custom-icon").test(engine.logo || "") && engine.messages.length === 0 && await isImage(engine.logo), engine);
 
     report("signed out: nothing made the client think a session had expired",
-      (await ev("__u.user().isExpired")) === false && !backend.requests().some((r) => r.includes("/v2/refresh_token")));
+      (await ev("__u.user().isExpired")) === false && !(backend.requests() || page.requests).some((r) => r.includes("/v2/refresh_token")));
     const bare = await fetch(`${backend.base}/v2/upload/token?type=custom-icon`).then((r) => r.json());
     report("a request that is not this server's extension is refused", bare.code === 4012, bare);
 

@@ -65,6 +65,26 @@ export async function startBackend(env = {}) {
   };
 }
 
+/** The same handle for a backend that is already running, e.g. a deployment
+ * under test. Its log is out of reach, so requests() answers null. */
+export function existingBackend(base) {
+  const url = String(base).replace(/\/+$/, "");
+  return {
+    base: url, data: null,
+    log: () => "",
+    requests: () => null,
+    async register(email, password = "Test1234") {
+      const r = await fetch(`${url}/v2/user/register`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password: md5(password) }),
+      }).then((x) => x.json());
+      if (!r || r.code !== 0) throw new Error(`register ${email} failed: ${JSON.stringify(r)}`);
+      return r.data;
+    },
+    async stop() { /* not ours to stop */ },
+  };
+}
+
 /** Download the extension `base` hands out and unpack it into `dir`. */
 export async function fetchExtension(base, dir) {
   fs.rmSync(dir, { recursive: true, force: true });
