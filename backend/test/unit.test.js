@@ -839,3 +839,36 @@ test("scripts: reset-password.mjs sets a password and signs sessions out", () =>
   assert.equal(authUid(mockReq({ authorization: `Bearer ${before.token}` })), null);
   assert.equal(rotateRefreshToken(before.refreshToken), null);
 });
+
+/* ---------------- wallpaper library reads ---------------- */
+test("db: a library is found by its id alone, its images by theirs", () => {
+  const a = db.createUser({ email: "lib-a@test.local", password: "x", name: "A" });
+  const b = db.createUser({ email: "lib-b@test.local", password: "x", name: "B" });
+  const item = (n) => ({ id: `__wp_library_item__${n}`, key: `k/${n}.png`, url: `http://h/${n}.png`, libraryId: "__wp_library__A", similarColor: "aabbcc" });
+  db.upsertLibrary(a.uid, { libraryId: "__wp_library__A", libraryName: "A's", wallpapers: [item(1), item(2)] });
+  db.upsertLibrary(b.uid, { libraryId: "__wp_library__B", libraryName: "B's", wallpapers: [{ _id: "legacy-1", url: "http://h/l.png" }, item(3)] });
+  const lib = db.findLibrary("__wp_library__A");
+  assert.equal(lib.uid, a.uid);
+  assert.deepEqual(lib.wallpapers, [item(1), item(2)], "images come back as they were stored");
+  assert.equal(db.findLibrary("__wp_library__missing"), null);
+  assert.equal(db.findLibrary(""), null);
+  assert.deepEqual(db.findLibraryItems(["__wp_library_item__3", "nope", "__wp_library_item__1", "legacy-1"]),
+    [item(3), item(1), { _id: "legacy-1", url: "http://h/l.png" }], "in the order asked for, across accounts, unknown ids skipped");
+  assert.deepEqual(db.findLibraryItems([]), []);
+  // Two accounts holding one id can only come from before ids had to be unique.
+  db.upsertLibrary(b.uid, { libraryId: "__wp_library__A", libraryName: "clash", wallpapers: [] });
+  assert.equal(db.findLibrary("__wp_library__A").uid, a.uid, "the first holder wins");
+  assert.equal(db.findLibrary("__wp_library__A", b.uid).uid, b.uid, "unless the caller is the other one");
+  db.deleteUser(a.uid);
+  db.deleteUser(b.uid);
+});
+test("db: liked and collected ids come back oldest first", () => {
+  const u = db.createUser({ email: "order@test.local", password: "x", name: "O" });
+  for (const id of ["zz", "aa", "mm"]) { db.setCollected(u.uid, id, true); db.setLiked(u.uid, id, true); }
+  assert.deepEqual(db.listCollected(u.uid), ["zz", "aa", "mm"]);
+  assert.deepEqual(db.listLiked(u.uid), ["zz", "aa", "mm"]);
+  db.setCollected(u.uid, "zz", false);
+  db.setCollected(u.uid, "zz", true);
+  assert.deepEqual(db.listCollected(u.uid), ["aa", "mm", "zz"], "collecting again moves it to the end");
+  db.deleteUser(u.uid);
+});

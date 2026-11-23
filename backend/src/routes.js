@@ -20,7 +20,7 @@ const {
   publicUser, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser, bumpTokenEpoch,
   addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
-  listLibraries, upsertLibrary, deleteLibrary,
+  listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
@@ -122,6 +122,20 @@ async function resolveWallpaperIds(ids) {
   }
   return out;
 }
+/* A wallpaper-library image as the client stored it. The id is the client's
+ * ("__wp_library_item__…"); the client tells library images from cloud ones
+ * by that prefix wherever it keeps ids (recently used, collection), so it is
+ * also what `_id` has to be. Thumbnail and display addresses are derived by
+ * the client from `url`. */
+function libraryImage(w) {
+  const id = w.id || w._id || "";
+  return Object.assign({}, w, { url: w.url || w.rawUrl || "", id, _id: id });
+}
+/** The images of a library row, skipping anything that is not an image record. */
+function libraryImages(lib) {
+  return (lib && Array.isArray(lib.wallpapers) ? lib.wallpapers : [])
+    .filter((w) => w && typeof w === "object").map(libraryImage);
+}
 /** Returns true when the response was already sent (rate limited). */
 function tooMany(req, res, scope, limit, windowMs) {
   return tooManyFor(req, res, clientKey(req, scope), limit, windowMs);
@@ -188,7 +202,15 @@ function checkResetCode(target, code, consume) {
 }
 const RESET_CODE_ERROR = "验证码错误或已过期，请重新获取（验证码输出在服务器日志中，请联系管理员）";
 
-/* [A] endpoints that require a valid Bearer token. */
+/* [A] endpoints that require a valid Bearer token.
+ *
+ * The client sends its session only with the calls its upstream code marks
+ * `_auth`; every other call arrives without one whether or not someone is
+ * signed in, and a "token expired" answer makes it refresh its tokens and
+ * repeat the call, again without a session. So a path belongs here only if
+ * the client marks the call: listing one it does not mark breaks that
+ * feature for everybody. scripts/audit-auth.mjs checks this list against
+ * the client bundles. */
 const AUTH_PATHS = new Set([
   "/v2/login_code/mobile_code",
   "/v2/user/verify_password",
@@ -202,8 +224,7 @@ const AUTH_PATHS = new Set([
   "/v2/like_wallpaper", "/v2/collection_wallpaper",
   "/v2/get_liked_wallpaper", "/v2/get_collection_wallpaper",
   "/v2/create_wallpaper_library", "/v2/get_user_wallpaper_library",
-  "/v2/has_wallpaper_library", "/v2/get_user_wallpaper_library_items",
-  "/v2/get_user_wallpaper_library_items_by_id",
+  "/v2/has_wallpaper_library",
   "/v2/remove_wallpaper_library", "/v2/remove_wallpaper_library_item",
   "/v2/add_images_to_library", "/v2/rename_wallpaper_library",
   "/v2/get_custom_color", "/v2/add_custom_color",
@@ -1320,12 +1341,27 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_next_wallpaper") {
-    const source = str(q.get("source"), 64);
-    const id = str(q.get("_id"), 64);
+    const source = str(q.get("source"), 128);
+    const id = str(q.get("_id"), 128);
+    const type = str(q.get("type"), 32) || "library";
+    if (type === "userLibrary") {
+      // The wallpaper rotates through one of the user's own libraries:
+      // the image after the current one, in library order, so every image
+      // gets its turn. Like the other library reads this arrives without a
+      // session, and the library id is what grants it. The client builds
+      // its addresses from rawUrl and stops rotating when it is handed the
+      // image it already shows (a library of one).
+      const images = libraryImages(findLibrary(source)).filter((w) => w.id && w.url);
+      if (!images.length) {
+        return sendJson(res, 200, errEnvelope(4004, "wallpaper library not found"), req.headers.origin);
+      }
+      const one = images[(images.findIndex((w) => w.id === id) + 1) % images.length];
+      return sendJson(res, 200, envelope({ _id: one.id, rawUrl: one.url, url: one.url, source }), req.headers.origin);
+    }
     if (wallpaperUpstream.enabled()) {
       try {
         const item = await wallpaperUpstream.getNextWallpaper({
-          source, type: str(q.get("type"), 32) || "library", id,
+          source, type, id,
         });
         if (item) return sendJson(res, 200, envelope(item), req.headers.origin);
       } catch (e) { /* local fallback */ }
@@ -1426,15 +1462,17 @@ document.getElementById("ok").onclick = function(){
     }, req.headers.origin);
   }
   /* Per-account wallpaper state. Everything here is stored verbatim, so the
-   * shapes and sizes are bounded before they reach the database. */
+   * shapes and sizes are bounded before they reach the database.
+   * Ids are the client's: a cloud wallpaper id, or "__wp_library__…" /
+   * "__wp_library_item__…" plus two random parts (67 characters). */
   const wpId = (v) => {
-    const id = str(v, 64);
-    return /^[\w.:-]{1,64}$/.test(id) ? id : "";
+    const id = str(v, 128);
+    return /^[\w.:-]{1,128}$/.test(id) ? id : "";
   };
   const libraryItems = (v) => (Array.isArray(v) ? v : [])
     .filter((w) => w && typeof w === "object" && JSON.stringify(w).length <= 2048)
     .slice(0, 500);
-  const findLibrary = (id) => listLibraries(uid).find((l) => l.libraryId === id);
+  const findOwnLibrary = (id) => listLibraries(uid).find((l) => l.libraryId === id);
   if (method === "POST" && p === "/v2/like_wallpaper") {
     const id = wpId(body.id);
     if (id && (!body.state || listLiked(uid).length < 5000)) setLiked(uid, id, !!body.state);
@@ -1445,23 +1483,30 @@ document.getElementById("ok").onclick = function(){
     if (id && (!body.state || listCollected(uid).length < 5000)) setCollected(uid, id, !!body.state);
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
+  /* Both answer with ids. The client keeps them as the list it tests
+   * "is this one liked / collected" against and looks the wallpapers up
+   * itself (get_wallpapers_by_id, get_user_wallpaper_library_items_by_id). */
   if (method === "GET" && p === "/v2/get_liked_wallpaper") {
-    const ids = listLiked(uid);
-    return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
+    return sendJson(res, 200, envelope(listLiked(uid)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_collection_wallpaper") {
-    const ids = listCollected(uid);
-    return sendJson(res, 200, envelope(await resolveWallpaperIds(ids)), req.headers.origin);
+    return sendJson(res, 200, envelope(listCollected(uid)), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/create_wallpaper_library") {
     if (listLibraries(uid).length >= 50) {
       return sendJson(res, 200, errEnvelope(4013, "壁纸库数量已达上限"), req.headers.origin);
     }
     const lib = {
-      libraryId: wpId(body.libraryId) || `lib-${Date.now()}`,
+      libraryId: wpId(body.libraryId) || `lib-${Date.now()}-${crypto.randomBytes(6).toString("hex")}`,
       libraryName: str(body.libraryName, 60) || "我的壁纸库",
       wallpapers: libraryItems(body.wallpapers),
     };
+    // A library is read by its id alone, so an id belongs to one account.
+    // 6001 is the code the client shows the message of.
+    const taken = findLibrary(lib.libraryId);
+    if (taken && taken.uid !== uid) {
+      return sendJson(res, 200, errEnvelope(6001, "壁纸库创建失败，请重试"), req.headers.origin);
+    }
     upsertLibrary(uid, lib);
     return sendJson(res, 200, envelope(lib), req.headers.origin);
   }
@@ -1469,33 +1514,40 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope(listLibraries(uid)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/has_wallpaper_library") {
-    return sendJson(res, 200, envelope({ has: !!findLibrary(q.get("libraryId")) }), req.headers.origin);
+    // The client compares `data` with 1; anything else makes it drop a
+    // wallpaper that rotates through this library and fall back to the default.
+    return sendJson(res, 200, envelope(findOwnLibrary(q.get("libraryId")) ? 1 : 0), req.headers.origin);
   }
+  /* The two reads below arrive without a session (the upstream client does
+   * not mark them), signed in or not: what grants them is the id, which is
+   * random and only known to whoever holds the library. The official
+   * service answers them the same way. The image addresses they return are
+   * unguessable public links already (see /files/). */
   if (method === "GET" && p === "/v2/get_user_wallpaper_library_items") {
-    // client does data.map(...) then wraps {items, count} itself,
-    // so data must be the raw array of items (each with a url field)
-    const lib = findLibrary(q.get("libraryId"));
-    const items = (lib ? lib.wallpapers : []).map((w, i) => ({ url: w.url || w.rawUrl || "", id: w._id || `item-${i}` }));
-    return sendJson(res, 200, envelope(items), req.headers.origin);
+    if (tooMany(req, res, "library-read", 600, 60 * 1000)) return;
+    // The client maps over `data` and wraps {items, count} itself.
+    const lib = findLibrary(str(q.get("libraryId"), 128), authUid(req));
+    return sendJson(res, 200, envelope(libraryImages(lib)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_user_wallpaper_library_items_by_id") {
-    const items = await resolveWallpaperIds([str(q.get("libraryItemsId"), 64)]);
-    return sendJson(res, 200, envelope(items.map((w) => ({ url: w.url, id: w._id }))), req.headers.origin);
+    if (tooMany(req, res, "library-read", 600, 60 * 1000)) return;
+    const ids = [...new Set(str(q.get("libraryItemsId"), 16384).split(",").map((s) => wpId(s.trim())).filter(Boolean))].slice(0, 200);
+    return sendJson(res, 200, envelope(libraryImages({ wallpapers: findLibraryItems(ids) })), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library") {
-    deleteLibrary(uid, str(body.libraryId, 64));
+    deleteLibrary(uid, str(body.libraryId, 128));
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library_item") {
-    const lib = findLibrary(body.libraryId);
+    const lib = findOwnLibrary(body.libraryId);
     if (lib) {
-      lib.wallpapers = lib.wallpapers.filter((w) => (w._id || w.id) !== body.libraryItemId);
+      lib.wallpapers = lib.wallpapers.filter((w) => (w.id || w._id) !== body.libraryItemId);
       upsertLibrary(uid, lib);
     }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/add_images_to_library") {
-    const lib = findLibrary(body.libraryId);
+    const lib = findOwnLibrary(body.libraryId);
     if (lib) {
       lib.wallpapers = lib.wallpapers.concat(libraryItems(body.wallpapers)).slice(0, 500);
       upsertLibrary(uid, lib);
@@ -1503,7 +1555,7 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/rename_wallpaper_library") {
-    const lib = findLibrary(body.libraryId);
+    const lib = findOwnLibrary(body.libraryId);
     if (lib) { lib.libraryName = str(body.libraryName, 60) || lib.libraryName; upsertLibrary(uid, lib); }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }

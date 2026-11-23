@@ -7,7 +7,8 @@
  *  - two independent accounts (register/login)
  *  - sync backups are per-user (list/download cannot cross users)
  *  - signed backup file URLs (unsigned access is 403)
- *  - wallpaper libraries are per-user
+ *  - wallpaper libraries: only the owner can change one; reading its images
+ *    takes the library id alone
  *  - refresh tokens rotate and cannot be forged
  *  - user profiles are per-user
  *
@@ -102,7 +103,7 @@ try {
   assert.equal(unsigned.status, 403);
   console.log("OK signed backup URL (200) / unsigned (403)");
 
-  // 5) wallpaper libraries are per-user
+  // 5) wallpaper libraries belong to one account
   const libId = `lib-multi-${ts}`;
   const mk = await authPost("/v2/create_wallpaper_library", ua.token, {
     libraryId: libId, libraryName: "A library", wallpapers: [{ url: `${BASE}/assets/wallpapers/wallpaper-1.jpg`, _id: "wp-a" }],
@@ -110,12 +111,28 @@ try {
   assert.equal(mk.code, 0);
   const libsB = await authGet("/v2/get_user_wallpaper_library", ub.token);
   assert.ok(!libsB.data.some((l) => l.libraryId === libId));
-  const itemsB = await authGet(`/v2/get_user_wallpaper_library_items?libraryId=${libId}`, ub.token);
-  assert.deepEqual(itemsB.data, []);
+  // B can change nothing in A's library, and cannot take its id.
   await authPost("/v2/remove_wallpaper_library", ub.token, { libraryId: libId });
+  await authPost("/v2/rename_wallpaper_library", ub.token, { libraryId: libId, libraryName: "B was here" });
+  await authPost("/v2/add_images_to_library", ub.token, { libraryId: libId, wallpapers: [{ id: "wp-b", url: `${BASE}/x.jpg` }] });
+  await authPost("/v2/remove_wallpaper_library_item", ub.token, { libraryId: libId, libraryItemId: "wp-a" });
+  const steal = await authPost("/v2/create_wallpaper_library", ub.token, { libraryId: libId, libraryName: "B's copy", wallpapers: [] });
+  assert.equal(steal.code, 6001);
   const libsA = await authGet("/v2/get_user_wallpaper_library", ua.token);
-  assert.ok(libsA.data.some((l) => l.libraryId === libId));
-  console.log("OK wallpaper libraries isolated");
+  const mine = libsA.data.find((l) => l.libraryId === libId);
+  assert.ok(mine);
+  assert.equal(mine.libraryName, "A library");
+  assert.deepEqual(mine.wallpapers.map((w) => w._id), ["wp-a"]);
+  // Reading a library's images takes its id and nothing else: the client
+  // sends no session with that call (nor does the official one), so the
+  // random id is what grants the read.
+  const anonItems = await (await fetch(`${BASE}/v2/get_user_wallpaper_library_items?libraryId=${libId}`)).json();
+  assert.equal(anonItems.code, 0);
+  assert.deepEqual(anonItems.data.map((w) => w.id), ["wp-a"]);
+  const unknown = await (await fetch(`${BASE}/v2/get_user_wallpaper_library_items?libraryId=${libId}-nope`)).json();
+  assert.deepEqual(unknown.data, []);
+  await authPost("/v2/remove_wallpaper_library", ua.token, { libraryId: libId });
+  console.log("OK wallpaper libraries: only the owner can change one; reading takes the id");
 
   // 6) refresh rotation. Every open page of a browser holds the same refresh
   // token and they ask together when the access token runs out, so a token

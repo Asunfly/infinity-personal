@@ -282,19 +282,49 @@ function upsertLibrary(uid, lib) {
 function deleteLibrary(uid, libraryId) {
   db.prepare("DELETE FROM libraries WHERE uid = ? AND libraryId = ?").run(uid, libraryId);
 }
+function libraryRow(r) {
+  return { uid: r.uid, libraryId: r.libraryId, libraryName: r.name, wallpapers: JSON.parse(r.wallpapers_json || "[]") };
+}
+/** A library by its id alone. The client reads a library's images without
+ * a session (as the official one does), so the id is what grants the read.
+ * `preferUid` decides when two accounts hold the same id, which only rows
+ * written before ids had to be unique can do. */
+function findLibrary(libraryId, preferUid) {
+  const rows = db.prepare("SELECT * FROM libraries WHERE libraryId = ? ORDER BY rowid").all(String(libraryId || ""));
+  if (!rows.length) return null;
+  return libraryRow(rows.find((r) => r.uid === preferUid) || rows[0]);
+}
+/** Library images by item id, in the order asked for; unknown ids are skipped. */
+function findLibraryItems(ids) {
+  const want = new Set(ids);
+  const found = new Map();
+  if (!want.size) return [];
+  for (const r of db.prepare("SELECT wallpapers_json FROM libraries ORDER BY rowid").all()) {
+    let items;
+    try { items = JSON.parse(r.wallpapers_json || "[]"); } catch (e) { continue; }
+    for (const w of Array.isArray(items) ? items : []) {
+      const id = w && (w.id || w._id);
+      if (want.has(id) && !found.has(id)) found.set(id, w);
+    }
+    if (found.size === want.size) break;
+  }
+  return ids.map((id) => found.get(id)).filter(Boolean);
+}
 function setLiked(uid, wallpaperId, on) {
   if (on) db.prepare("INSERT OR IGNORE INTO likes(uid, wallpaperId) VALUES(?, ?)").run(uid, wallpaperId);
   else db.prepare("DELETE FROM likes WHERE uid = ? AND wallpaperId = ?").run(uid, wallpaperId);
 }
+/* Both lists come back oldest first: the client appends what it adds and
+ * drops from the front when a list grows too long. */
 function listLiked(uid) {
-  return db.prepare("SELECT wallpaperId FROM likes WHERE uid = ?").all(uid).map((r) => r.wallpaperId);
+  return db.prepare("SELECT wallpaperId FROM likes WHERE uid = ? ORDER BY rowid").all(uid).map((r) => r.wallpaperId);
 }
 function setCollected(uid, wallpaperId, on) {
   if (on) db.prepare("INSERT OR IGNORE INTO collections(uid, wallpaperId) VALUES(?, ?)").run(uid, wallpaperId);
   else db.prepare("DELETE FROM collections WHERE uid = ? AND wallpaperId = ?").run(uid, wallpaperId);
 }
 function listCollected(uid) {
-  return db.prepare("SELECT wallpaperId FROM collections WHERE uid = ?").all(uid).map((r) => r.wallpaperId);
+  return db.prepare("SELECT wallpaperId FROM collections WHERE uid = ? ORDER BY rowid").all(uid).map((r) => r.wallpaperId);
 }
 function listColors(uid) {
   return db.prepare("SELECT data_json FROM colors WHERE uid = ?").all(uid).map((r) => JSON.parse(r.data_json));
@@ -437,7 +467,7 @@ module.exports = {
   saveUser, deleteUser, bumpTokenEpoch, getTokenEpoch, countUsers,
   createRefreshToken, rotateRefreshToken, revokeRefreshTokens, pruneRefreshTokens,
   addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
-  listLibraries, upsertLibrary, deleteLibrary,
+  listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha, purgeCaptchas,
