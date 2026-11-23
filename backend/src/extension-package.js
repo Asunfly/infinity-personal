@@ -5,10 +5,13 @@
  * `rebuild/` in the repository is already the debranded extension built for
  * the canonical development base (http://127.0.0.1:17841). This module copies
  * those bytes, rewrites only the backend base URL to cfg.base
- * (PUBLIC_BASE_URL), adds a README with install steps, and zips the result.
+ * (PUBLIC_BASE_URL), writes this deployment's extension key into the helper
+ * script (see anon-upload.js), adds a README with install steps, and zips
+ * the result.
  *
  * The zip is cached under data/extension-cache by
- *   PUBLIC_BASE_URL + rebuild tree hash + extension version + zip format.
+ *   PUBLIC_BASE_URL + rebuild tree hash + extension version + extension key
+ *   + zip format.
  * It is rebuilt only when one of those inputs changes, not on every request.
  */
 const fs = require("fs");
@@ -16,11 +19,17 @@ const path = require("path");
 const crypto = require("crypto");
 const { cfg } = require("./config");
 const { createZip } = require("./zip");
+const { extensionKey, extensionKeyId } = require("./anon-upload");
 
 const SOURCE_BASE = (process.env.EXTENSION_SOURCE_BASE || "http://127.0.0.1:17841").replace(/\/+$/, "");
-const ZIP_FORMAT = 2; // bump when the packaging (e.g. README.txt) changes
+const ZIP_FORMAT = 3; // bump when the packaging (e.g. README.txt) changes
 const CACHE_DIR = path.join(cfg.dataDir, "extension-cache");
 const TEXT_EXT = new Set([".js", ".html", ".json", ".css", ".txt", ".xml", ".svg"]);
+/* Where the key goes: scripts/web-src/private-sites.js declares it with this
+ * placeholder, which rebuild/ keeps (an extension loaded straight from
+ * rebuild/ has no key). */
+const KEY_FILE = "private-sites.js";
+const KEY_SLOT = "%%IP_EXTENSION_KEY%%";
 
 let sourceInfo = null;
 const inflight = new Map();
@@ -76,8 +85,15 @@ function getSourceInfo() {
 function readEntry(f) {
   const text = TEXT_EXT.has(path.extname(f.rel).toLowerCase());
   if (!text) return { data: fs.readFileSync(f.full), text: false };
-  const src = fs.readFileSync(f.full, "utf8");
-  return { data: Buffer.from(src.split(SOURCE_BASE).join(cfg.base), "utf8"), text: true };
+  let src = fs.readFileSync(f.full, "utf8").split(SOURCE_BASE).join(cfg.base);
+  if (f.rel === KEY_FILE) {
+    const parts = src.split(KEY_SLOT);
+    // Exactly one slot: a helper without it would ship an extension that
+    // cannot upload signed out, and nobody would notice until a user did.
+    if (parts.length !== 2) throw new Error(`${KEY_FILE}: expected one extension key slot, found ${parts.length - 1}`);
+    src = parts.join(extensionKey());
+  }
+  return { data: Buffer.from(src, "utf8"), text: true };
 }
 
 function readme(info) {
@@ -101,6 +117,8 @@ function readme(info) {
     "   本地数据（图标、设置等）会保留。如果换了目录重新加载，相当于全新安装，登录后会从云端恢复。",
     "",
     "注意: 本扩展已绑定上面的后端地址；更换服务器后请重新下载。",
+    "未登录时把本地图片用作图标，需要本扩展包里带的服务器标识：",
+    "请始终使用从本服务器下载的扩展包；管理员更换标识后需要重新下载。",
     "",
   ].join("\n");
 }
@@ -127,7 +145,7 @@ function buildZip(info) {
 
 function cacheKey(info) {
   return crypto.createHash("sha256")
-    .update(`${cfg.base}|${info.version}|${info.hash}|zip${ZIP_FORMAT}`)
+    .update(`${cfg.base}|${info.version}|${info.hash}|key${extensionKeyId()}|zip${ZIP_FORMAT}`)
     .digest("hex").slice(0, 32);
 }
 

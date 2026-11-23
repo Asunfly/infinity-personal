@@ -82,7 +82,7 @@
       g = !1,
       edition = "pro",
       browserName = "chrome",
-      extensionVersion = "0.0.3",
+      extensionVersion = "0.0.4",
       buildId = "1783058950124",
       w = s || f || d || c || g,
       v = (s || f || d || g) && !c,

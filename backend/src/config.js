@@ -5,7 +5,8 @@
  * Env overrides:
  *   PORT, HOST, PUBLIC_BASE_URL, JWT_SECRET, DATA_DIR, VERIFY_CODE,
  *   ALLOW_REGISTER, MOCK_OAUTH, TRUST_PROXY,
- *   MAX_BODY_MB, MAX_UPLOAD_MB, UPLOAD_QUOTA_MB, ICON_CACHE_QUOTA_MB
+ *   MAX_BODY_MB, MAX_UPLOAD_MB, UPLOAD_QUOTA_MB, ICON_CACHE_QUOTA_MB,
+ *   ANON_UPLOAD, ANON_UPLOAD_QUOTA_MB, ANON_UPLOAD_MAX_KB, EXTENSION_KEY
  */
 const fs = require("fs");
 const path = require("path");
@@ -30,6 +31,22 @@ function flag(envName, fileValue, fallback) {
 function num(envName, fileValue, fallback) {
   const n = Number(process.env[envName] !== undefined && process.env[envName] !== "" ? process.env[envName] : fileValue);
   return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+/* Settings the server must not guess at: a typo in one of these would
+ * silently change who may store files here. server.js refuses to start
+ * while this list is not empty. */
+const problems = [];
+/** One of `allowed` from env (wins) or config.json, else `fallback`.
+ * The usual spellings of "no" all mean "off". */
+function choice(envName, fileValue, allowed, fallback) {
+  const raw = process.env[envName] !== undefined && String(process.env[envName]).trim() !== ""
+    ? process.env[envName] : fileValue;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return fallback;
+  let v = String(raw).trim().toLowerCase();
+  if (["0", "false", "no", "disabled"].includes(v)) v = "off";
+  if (allowed.includes(v)) return v;
+  problems.push(`${envName} must be one of ${allowed.join(" / ")} (got ${JSON.stringify(String(raw))})`);
+  return fallback;
 }
 
 const cfg = {
@@ -66,7 +83,28 @@ const cfg = {
   maxUploadBytes: Math.round(num("MAX_UPLOAD_MB", fileCfg.maxUploadMb, 20) * 1024 * 1024),
   uploadQuotaMb: num("UPLOAD_QUOTA_MB", fileCfg.uploadQuotaMb, 500),
   iconCacheQuotaMb: num("ICON_CACHE_QUOTA_MB", fileCfg.iconCacheQuotaMb, 1024),
+  // Icon images uploaded without an account (see src/anon-upload.js):
+  //   extension  only this server's extension package may ask for a token
+  //   open       no check of where the request comes from
+  //   off        every upload needs an account
+  // Unset means "extension" for a deployed server and "open" for a server
+  // on loopback, where the extension is loaded straight from rebuild/.
+  anonUpload: choice("ANON_UPLOAD", fileCfg.anonUpload, ["extension", "open", "off", "auto"], "auto"),
+  // All such images together, and one of them.
+  anonUploadQuotaMb: num("ANON_UPLOAD_QUOTA_MB", fileCfg.anonUploadQuotaMb, 200),
+  anonUploadMaxBytes: Math.round(num("ANON_UPLOAD_MAX_KB", fileCfg.anonUploadMaxKb, 1024) * 1024),
+  // Pins the key packaged into the extension; otherwise one is generated
+  // once and kept in the DB kv table.
+  extensionKey: String(process.env.EXTENSION_KEY || fileCfg.extensionKey || "").trim() || null,
 };
+if (cfg.extensionKey && !/^[A-Za-z0-9_-]{16,128}$/.test(cfg.extensionKey)) {
+  problems.push("EXTENSION_KEY must be 16-128 characters of A-Z a-z 0-9 _ -");
+  cfg.extensionKey = null;
+}
+cfg.loopbackHost = ["127.0.0.1", "localhost", "::1"].includes(cfg.host);
+cfg.loopbackBase = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(cfg.publicBaseUrl);
+if (cfg.anonUpload === "auto") cfg.anonUpload = cfg.loopbackHost && cfg.loopbackBase ? "open" : "extension";
+cfg.problems = problems;
 
 /* Wallpaper source catalog proxy. The upstream base defaults inside
  * wallpaper-upstream.js so the official host string stays in one auditable

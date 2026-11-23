@@ -82,6 +82,9 @@ const server = spawn(process.execPath, ["server.js"], {
     PORT: String(PORT), HOST: "127.0.0.1", DATA_DIR: DATA,
     PUBLIC_BASE_URL: B, WALLPAPER_UPSTREAM: "off", MAX_UPLOAD_MB: "1", MAX_BODY_MB: "1",
     ALLOW_REGISTER: "", MOCK_OAUTH: "", TRUST_PROXY: "",
+    // What a deployed server does (on loopback the default is "open"); the
+    // policy itself is covered by test-upload.mjs.
+    ANON_UPLOAD: "extension", EXTENSION_KEY: "", ANON_UPLOAD_QUOTA_MB: "", ANON_UPLOAD_MAX_KB: "",
   }),
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -125,7 +128,9 @@ async function main() {
   const anonWp = await api("POST", "/v2/upload_wallpaper", { form: multipart({}, { name: "a.png", data: PNG }) });
   check("upload_wallpaper requires a session", anonWp.json && anonWp.json.code === 3010, anonWp.text.slice(0, 80));
   const anonTok = await api("GET", "/v2/upload/token?type=custom-icon");
-  check("upload token requires a session", anonTok.json.code === 3010);
+  check("no upload token without a session or this server's extension", anonTok.json.code === 4012 && !anonTok.json.data, anonTok.json);
+  const anonNote = await api("GET", "/v2/upload/public_private_token?type=infinity-notes-img");
+  check("note-image and wallpaper-library tokens require a session", anonNote.json.code === 3010);
   const anonOss = await api("POST", "/oss-upload", { form: multipart({ token: "x.y", key: "uploads/custom-icon/a.png" }, { name: "a.png", data: PNG }) });
   check("oss-upload rejects a forged token", anonOss.status === 403);
 

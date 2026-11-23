@@ -178,7 +178,7 @@
     h = !1,
     edition = "pro",
     browserName = "chrome",
-    extensionVersion = "0.0.3",
+    extensionVersion = "0.0.4",
     buildId = "1783058950124",
     y = u || l || f || c || h,
     b = (u || l || f || h) && !c,
@@ -13314,17 +13314,19 @@
     s = async (t, e, n) => {
       let s;
       try {
-        if (a[n] && a[n].endTime > Date.now()) s = a[n];else {
+        if (a[n] && a[n].endTime > Date.now() && !(self.__IPS && self.__IPS.uploadTokenStale && self.__IPS.uploadTokenStale(a[n]))) s = a[n];else {
           let t = null;
           if (t = o.includes(n) ? await i.a.get(r.y + "/upload/public_private_token", {
             type: n
           }, {
             _auth: !0
-          }) : await i.a.get(r.y + "/upload/token", {
+          }) : await (self.__IPS && self.__IPS.uploadToken ? self.__IPS.uploadToken(i.a, r.y + "/upload/token", {
+            type: n
+          }) : i.a.get(r.y + "/upload/token", {
             type: n
           }, {
             _auth: !0
-          }), 0 !== t.code || !t.data.token) return {
+          })), 0 !== t.code || !t.data.token) return {
             error: t
           };
           s = t.data, s.endTime = Date.now() + 1e3 * (s.expires - 600), a[n] = s;

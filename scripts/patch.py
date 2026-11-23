@@ -404,7 +404,7 @@ def patch_sites_features():
                       '<script src="/popup/popup.js"></script>')
     ps.patch_popup_html(os.path.join(REBUILD, "popup", "index.html"))
     print("  sites: folder field on add/edit forms, secret garden switch, "
-          f"authenticated upload tokens ({uploads} bundles), sync base "
+          f"icon upload tokens via the helper ({uploads} bundles), sync base "
           f"({counts['sync_defs']} API copies, {counts['sync_calls']} stores)")
 
 

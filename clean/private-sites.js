@@ -35,6 +35,14 @@
  * that one appends a link added from the toolbar popup to the grid, choice
  * attached. normalize() carries such a choice out as soon as a page sees
  * it, so a link meant for the hidden garden does not stay on the grid.
+ *
+ * Uploading an icon image (uploadToken): upstream asks for the upload token
+ * without a session, signed in or not. Here a signed-in client asks with
+ * its session, so the image lands in the account's own space. Signed out,
+ * the extension asks without one and names itself with the key the server
+ * wrote into this file when it packaged the extension; the server accepts
+ * such uploads only from its own package. The web edition is used signed
+ * in and has no key, so there the request is not repeated.
  */
 (function (root) {
   "use strict";
@@ -44,6 +52,16 @@
   var GARDEN_ID = "folderId-secret-garden";
   var GARDEN_KEY = "__secret_garden__";
   var FOLDER_FIELD = "__ipFolder";
+
+  /* Replaced by the backend when it builds the extension package
+   * (backend/src/extension-package.js). Left as it is in rebuild/ and in
+   * the web edition, which therefore have no key. */
+  var EXTENSION_KEY = "%%IP_EXTENSION_KEY%%";
+  if (EXTENSION_KEY.charAt(0) === "%") EXTENSION_KEY = "";
+  var IS_EXTENSION = false;
+  try {
+    IS_EXTENSION = !!(root.chrome && root.chrome.runtime && root.chrome.runtime.id);
+  } catch (e) {/* a plain page */}
 
   /* ---------------- text ---------------- */
   var TEXT = {
@@ -752,6 +770,42 @@
     }, 4200);
   }
 
+  /* ---------------- icon image upload ----------------
+   * `http` is the bundle's request helper. With _auth it sends the session
+   * and, when nobody is signed in, fails with "error token" before anything
+   * is sent; only then does the extension ask again as itself. A session
+   * the server rejects is a different failure and is left to the caller. */
+  function uploadToken(http, url, params) {
+    return http.get(url, params, {
+      _auth: true
+    }).catch(function (err) {
+      if (!IS_EXTENSION || !err || err.message !== "error token") throw err;
+      return http.get(url, params, EXTENSION_KEY ? {
+        headers: {
+          "x-extension-key": EXTENSION_KEY
+        }
+      } : {});
+    });
+  }
+  /* The bundle keeps a token for most of its hour. One that was issued to
+   * somebody else must not be used: after signing out, or signing in as
+   * another account, uploads would keep landing in the previous owner's
+   * space. The third segment of the token's prefix names that owner, an
+   * account id or "_anon". A page that cannot tell who is signed in (the
+   * toolbar popup, which lives for one upload) keeps the token. */
+  function uploadTokenStale(token) {
+    var user = null;
+    try {
+      user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
+    } catch (e) {
+      user = null;
+    }
+    if (!user || !token || typeof token.prefix !== "string") return false;
+    var owner = token.prefix.split("/")[2] || "";
+    var uid = user.isLogin && user.userInfo && user.userInfo.uid ? String(user.userInfo.uid) : "";
+    return uid ? owner !== uid : owner !== "_anon";
+  }
+
   /** Snapshot for tests and debugging. */
   function state() {
     if (!deps) return {
@@ -801,6 +855,8 @@
     folderField: folderField,
     folderValue: folderValue,
     placeInData: placeInData,
+    uploadToken: uploadToken,
+    uploadTokenStale: uploadTokenStale,
     state: state,
     // exported for tests
     _: {
@@ -823,7 +879,13 @@
       sync: function () {
         return syncDeps;
       },
-      firstSync: firstSync
+      firstSync: firstSync,
+      upload: function () {
+        return {
+          extension: IS_EXTENSION,
+          hasKey: !!EXTENSION_KEY
+        };
+      }
     }
   };
 })(typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : this);

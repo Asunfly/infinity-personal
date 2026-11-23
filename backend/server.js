@@ -12,9 +12,14 @@ const fs = require("fs");
 const path = require("path");
 const { URL } = require("url");
 const { cfg } = require("./src/config");
+if (cfg.problems.length) {
+  for (const p of cfg.problems) console.error(`FATAL: ${p}`);
+  process.exit(1);
+}
 const { sendJson, readBody, parseBody } = require("./src/http");
 const { handle } = require("./src/routes");
 const { pruneKvCache, purgeCaptchas, purgeVerifyCodes, pruneRefreshTokens } = require("./src/db");
+const anonUpload = require("./src/anon-upload");
 
 /* ---- deployment guard ------------------------------------------------
  * PUBLIC_BASE_URL is baked into the extension zip and into absolute
@@ -153,4 +158,5 @@ server.listen(cfg.port, cfg.host, () => {
   console.log(`public base URL: ${cfg.base}`);
   console.log(`data dir: ${cfg.dataDir}`);
   console.log(`registration: ${cfg.allowRegister ? "open" : "closed"}; mock third-party login: ${cfg.mockOauth ? "ENABLED (development only)" : "off"}`);
+  console.log(`icon images without an account: ${anonUpload.describe()}`);
 });

@@ -178,13 +178,22 @@ async function main() {
       const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgAAACAAAB4iG8MwAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
       icon.preViewImgData = new Blob([bytes], { type: "image/png" });
       icon.preViewImgUrl = URL.createObjectURL(icon.preViewImgData);
-      try { const r = await icon.getImg(); return { url: r.url }; }
-      catch (e) { return { error: String(e && e.message || e) }; }
+      try {
+        const r = await icon.getImg();
+        const head = await fetch(r.url);
+        return { url: r.url, status: head.status, type: head.headers.get("content-type") };
+      } catch (e) { return { error: String(e && e.message || e) }; }
       finally { icon.reset(); custom.close(); }
     })()`);
-    report("upload: signed out, a clear message instead of a token refresh",
-      upload.error === (await ev("window.__IPS.t('loginToUpload')")) &&
-      !page.requests.slice(mark).some((u) => /\/v2\/(upload\/token|refresh_token)/.test(u)), upload);
+    // rebuild/ carries no extension key; the development backend is on
+    // loopback, where images without an account are accepted from any
+    // client. The key and a deployed server are covered by
+    // test-upload.mjs and test-upload-extension.mjs.
+    report("upload: signed out, a local image is stored without an account and without a token refresh",
+      /\/files\/uploads\/custom-icon\/_anon\/[a-f0-9]{16}\/icon-[\w-]+\.png$/.test(upload.url || "") &&
+      upload.status === 200 && upload.type === "image/png" &&
+      page.requests.slice(mark).some((u) => u.includes("/v2/upload/token")) &&
+      !page.requests.slice(mark).some((u) => u.includes("/v2/refresh_token")), upload);
 
     report("new tab: no console exception", page.exceptions.length === 0,
       page.exceptions.slice(0, 3).map((e) => (e.exception && e.exception.description) || e.text).join(" | ").slice(0, 400));

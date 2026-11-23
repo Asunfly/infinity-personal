@@ -6,9 +6,10 @@ Two features are added to the minified upstream bundles:
   * the "secret garden": a folder that a switch under Settings -> View hides
     and shows again in place.
 
-Two fixes ride along because they touch the same bundles: the upload-token
-request carries the session (patch_upload_auth), and a synced client tells
-the server which backup it already has (patch_sync_base).
+Two fixes ride along because they touch the same bundles: the request for
+an icon upload token goes through the helper, which decides how the client
+identifies itself (patch_upload_token), and a synced client tells the
+server which backup it already has (patch_sync_base).
 
 The behaviour lives in scripts/web-src/private-sites.js (window.__IPS /
 self.__IPS). This module only inserts small call sites into the bundles.
@@ -249,19 +250,28 @@ def patch_service_worker(text, label):
 
 
 # ---------------------------------------------------------------- any bundle
-def patch_upload_auth(text):
-    """Send the session with the upload-token request.
+def patch_upload_token(text):
+    """Route the icon upload-token request through the helper.
 
-    Upstream asks for the token anonymously and relies on the server's
-    "token expired" answer to trigger a refresh-and-retry. The private
-    backend only issues upload tokens to signed-in accounts, so that detour
-    ran (and rotated the refresh token) on every upload, and showed a
-    "session expired" prompt to people who had never signed in. Returns the
-    patched text and the number of call sites changed.
+    Upstream asks for this token without a session, signed in or not, and
+    the official service gives one to anybody. The private backend stores
+    the images itself, so it wants to know who is asking: the helper
+    (uploadToken in private-sites.js) sends the session when someone is
+    signed in and, in the extension, asks again as "this server's
+    extension" when nobody is. Without the helper the request carries the
+    session, which is what the backend accepts from any client.
+
+    A signed-out request for a token that needs a session never leaves the
+    client (the HTTP layer fails with "error token"); the second edit turns
+    that into a sentence a user can act on. The third makes the bundle drop
+    a token it still holds for whoever was signed in before
+    (uploadTokenStale). Returns the patched text and the number of call
+    sites changed.
     """
     text, n = re.subn(
-        r'(await \w+\.a\.get\(\w+\.y\+"/upload/token",\{type:\w+\})\)',
-        r'\1,{_auth:!0})', text)
+        r'await (\w+\.a)\.get\((\w+\.y\+"/upload/token"),(\{type:\w+\})\)',
+        r'await(self.__IPS&&self.__IPS.uploadToken?self.__IPS.uploadToken(\1,\2,\3)'
+        r':\1.get(\2,\3,{_auth:!0}))', text)
     if n:
         text, m = re.subn(
             r'(return\{data:\{url:\w+,key:\w+\}\}\}catch\((\w+)\)\{return\{error:)\2\}\}',
@@ -269,6 +279,12 @@ def patch_upload_auth(text):
             r':"Please sign in to upload images"):\2}}', text)
         if m != n:
             raise SystemExit("ERROR: upload error handler: expected %d match(es), found %d" % (n, m))
+        text, c = re.subn(
+            r'if\((\w+\[\w+\])&&\1\.endTime>Date\.now\(\)\)(\w+)=\1;else\{',
+            r'if(\1&&\1.endTime>Date.now()&&!(self.__IPS&&self.__IPS.uploadTokenStale'
+            r'&&self.__IPS.uploadTokenStale(\1)))\2=\1;else{', text)
+        if c != n:
+            raise SystemExit("ERROR: upload token cache: expected %d match(es), found %d" % (n, c))
     return text, n
 
 
@@ -345,7 +361,7 @@ def patch_popup_html(html_path):
 
 
 def patch_all_js(root, exts=(".js",)):
-    """Upload auth, default setting and the sync base across every bundle
+    """Upload token, default setting and the sync base across every bundle
     under `root`. Returns how many places each patch touched."""
     counts = {"uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0}
     for base, _dirs, files in os.walk(root):
@@ -354,7 +370,7 @@ def patch_all_js(root, exts=(".js",)):
                 continue
             path = os.path.join(base, name)
             text = _read(path)
-            new, n = patch_upload_auth(text)
+            new, n = patch_upload_token(text)
             new, d = patch_default_settings(new)
             new, sd, sc = patch_sync_base(new)
             if new != text:

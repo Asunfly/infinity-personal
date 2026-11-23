@@ -840,7 +840,88 @@ test("scripts: reset-password.mjs sets a password and signs sessions out", () =>
   assert.equal(rotateRefreshToken(before.refreshToken), null);
 });
 
-/* ---------------- wallpaper library reads ---------------- */
+/* ---------------- uploads without an account, wallpaper library reads ---------------- */
+test("ratelimit: a window can budget a quantity instead of requests", () => {
+  const { rateLimit } = require("../src/ratelimit");
+  const key = `unit-cost-${Date.now()}`;
+  assert.equal(rateLimit(key, 100, 60000, 60).ok, true);
+  assert.equal(rateLimit(key, 100, 60000, 40).ok, true, "exactly the limit is still inside it");
+  const over = rateLimit(key, 100, 60000, 1);
+  assert.equal(over.ok, false);
+  assert.ok(over.retryAfter >= 1);
+  const plain = `unit-plain-${Date.now()}`;
+  assert.equal(rateLimit(plain, 2, 60000).ok && rateLimit(plain, 2, 60000).ok, true);
+  assert.equal(rateLimit(plain, 2, 60000).ok, false, "without a cost every call counts once");
+});
+test("config: uploads without an account default to 'any client' on loopback only", () => {
+  assert.equal(cfg.loopbackHost && cfg.loopbackBase, true);
+  assert.equal(cfg.anonUpload, "open");
+  assert.equal(cfg.anonUploadQuotaMb, 200);
+  assert.equal(cfg.anonUploadMaxBytes, 1024 * 1024);
+  assert.equal(cfg.extensionKey, null);
+  assert.deepEqual(cfg.problems, []);
+});
+test("anon-upload: the extension key is generated once, kept, and replaceable", () => {
+  const anon = require("../src/anon-upload");
+  const key = anon.extensionKey();
+  assert.match(key, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(anon.extensionKey(), key);
+  assert.equal(db.kvGet("extension_key"), key);
+  const id = anon.extensionKeyId();
+  assert.match(id, /^[a-f0-9]{12}$/);
+  assert.ok(!key.includes(id) && !id.includes(key.slice(0, 8)), "the id says nothing about the key");
+  assert.equal(anon.fromExtension(mockReq({ "x-extension-key": key })), true);
+  for (const bad of [undefined, "", `${key}x`, key.slice(1), "../" + key, [key]]) {
+    assert.equal(anon.fromExtension(mockReq({ "x-extension-key": bad })), false, String(bad));
+  }
+  const next = anon.rotateExtensionKey();
+  assert.notEqual(next, key);
+  assert.equal(anon.fromExtension(mockReq({ "x-extension-key": key })), false);
+  assert.equal(anon.fromExtension(mockReq({ "x-extension-key": next })), true);
+  assert.notEqual(anon.extensionKeyId(), id);
+});
+test("anon-upload: a token's bucket and the keys it may write", () => {
+  const anon = require("../src/anon-upload");
+  const prefix = anon.anonPrefix("custom-icon");
+  assert.match(prefix, /^uploads\/custom-icon\/_anon\/[a-f0-9]{16}\/$/);
+  assert.notEqual(anon.anonPrefix("custom-icon"), prefix);
+  assert.equal(anon.isAnonKey(`${prefix}icon-AbC_1.png`), true);
+  for (const type of ["search-engine-custom", "search-engnie-add"]) {
+    assert.equal(anon.isAnonKey(`${anon.anonPrefix(type)}a.png`), true, type);
+  }
+  for (const bad of [
+    prefix, prefix.slice(0, -1), `${prefix}a/b.png`, `${prefix}../x.png`, `${prefix}.hidden`,
+    `uploads/infinity-notes-img/_anon/${"a".repeat(16)}/x.png`,
+    `uploads/custom-icon/_anon/short/x.png`, `uploads/custom-icon/_anon/${"g".repeat(16)}/x.png`,
+    `uploads/custom-icon/u123/x.png`, `sync/_anon/auto/1/site.json`, "", null,
+  ]) {
+    assert.equal(anon.isAnonKey(bad), false, String(bad));
+  }
+  assert.equal(db.newUid().startsWith("u"), true, "account ids never collide with the shared directory name");
+});
+test("anon-upload: the shared space counts files and bytes", () => {
+  const anon = require("../src/anon-upload");
+  const dir = path.join(cfg.uploadDir, "uploads", "custom-icon", "_anon", "0123456789abcdef");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "a.png"), Buffer.alloc(1000));
+  fs.writeFileSync(path.join(dir, "b.png"), Buffer.alloc(500));
+  fs.mkdirSync(path.join(cfg.uploadDir, "uploads", "custom-icon", "u-account"), { recursive: true });
+  fs.writeFileSync(path.join(cfg.uploadDir, "uploads", "custom-icon", "u-account", "mine.png"), Buffer.alloc(9999));
+  const used = anon.poolUsage();
+  assert.equal(used.bytes, 1500, "account directories are not part of it");
+  assert.equal(used.files, 2);
+  const max = anon.poolLimits();
+  assert.equal(max.bytes, 200 * 1024 * 1024);
+  assert.equal(max.files, 20000);
+  assert.equal(anon.poolFull(), false);
+  assert.equal(anon.poolFull(max.bytes - 1500), false, "an image that fits exactly is accepted");
+  assert.equal(anon.poolFull(max.bytes - 1499), true);
+  anon.poolAdd(max.bytes - 1500);
+  assert.equal(anon.poolUsage().files, 3);
+  assert.equal(anon.poolFull(), true);
+  assert.equal(anon.poolFull(1), true);
+  fs.rmSync(path.join(cfg.uploadDir, "uploads"), { recursive: true, force: true });
+});
 test("db: a library is found by its id alone, its images by theirs", () => {
   const a = db.createUser({ email: "lib-a@test.local", password: "x", name: "A" });
   const b = db.createUser({ email: "lib-b@test.local", password: "x", name: "B" });
@@ -871,4 +952,20 @@ test("db: liked and collected ids come back oldest first", () => {
   db.setCollected(u.uid, "zz", true);
   assert.deepEqual(db.listCollected(u.uid), ["aa", "mm", "zz"], "collecting again moves it to the end");
   db.deleteUser(u.uid);
+});
+test("scripts: extension-key.mjs reports and rotates without printing the key", () => {
+  const { execFileSync } = require("node:child_process");
+  const anon = require("../src/anon-upload");
+  const script = path.join(__dirname, "..", "scripts", "extension-key.mjs");
+  const env = Object.assign({}, process.env, { DATA_DIR: TMP, EXTENSION_KEY: "", ANON_UPLOAD: "" });
+  const before = anon.extensionKey();
+  const status = execFileSync(process.execPath, [script], { env, encoding: "utf8" });
+  assert.match(status, /icon images without an account: from any client/);
+  assert.match(status, /extension key: generated, kept in the database/);
+  assert.ok(!status.includes(before));
+  const out = execFileSync(process.execPath, [script, "--rotate"], { env, encoding: "utf8" });
+  assert.match(out, /extension key replaced/);
+  const after = anon.extensionKey();
+  assert.notEqual(after, before);
+  assert.ok(!out.includes(before) && !out.includes(after));
 });

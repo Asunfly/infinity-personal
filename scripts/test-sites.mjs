@@ -231,11 +231,36 @@ async function main() {
       finally { icon.reset(); custom.close(); }
     })()`);
     report("upload: a custom icon is stored under the account's own prefix",
-      !!upload.url && /\/files\/uploads\/custom-icon\/[A-Za-z0-9_-]+\/icon-[\w-]+\.png$/.test(upload.url) &&
+      !!upload.url && /\/files\/uploads\/custom-icon\/u[a-z0-9]+\/icon-[\w-]+\.png$/.test(upload.url) &&
       upload.status === 200 && upload.type === "image/png" && upload.nosniff === "nosniff", upload);
     report("upload: no refresh-token round trip is needed for the upload token",
       page.requests.slice(netMark).some((u) => u.includes("/v2/upload/token")) &&
       !page.requests.slice(netMark).some((u) => u.includes("/v2/refresh_token")));
+
+    /* ---- signed out: the web edition is used with an account ------- */
+    // The page keeps a signed-out visitor away from every form that could
+    // upload; should the upload be reached anyway, it asks for a sign-in
+    // and sends nothing (only the extension uploads without an account).
+    const outMark = page.requests.length;
+    const signedOut = await ev(`(async () => {
+      const user = window.__IPS._.sync().user();
+      await user.exitAccount();
+      for (let i = 0; i < 40 && user.isLogin; i++) await __d.wait(250);
+      __d.gear().click(); await __d.wait(900);
+      const wall = __t.all("login-tips-content").some((el) => __t.visible(el));
+      const icon = __t.one("i-imgicon.local-img-icon", __t.one("icons-custom").shadowRoot);
+      const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgAAACAAAB4iG8MwAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+      icon.preViewImgData = new Blob([bytes], { type: "image/png" });
+      icon.preViewImgUrl = URL.createObjectURL(icon.preViewImgData);
+      let result;
+      try { result = { url: (await icon.getImg()).url }; } catch (e) { result = { error: String(e && e.message || e) }; }
+      icon.reset();
+      return Object.assign(result, { isLogin: user.isLogin, wall, upload: window.__IPS._.upload() });
+    })()`);
+    report("signed out: the settings button asks for a sign-in", signedOut.isLogin === false && signedOut.wall === true, signedOut);
+    report("signed out: an upload asks for a sign-in and sends no request",
+      signedOut.error === (await ev("window.__IPS.t('loginToUpload')")) && !signedOut.upload.extension && !signedOut.upload.hasKey &&
+      !page.requests.slice(outMark).some((u) => /\/v2\/upload\/token|\/oss-upload|\/v2\/refresh_token/.test(u)), signedOut);
 
     report("page: no console exception", page.exceptions.length === 0,
       page.exceptions.slice(0, 3).map((e) => (e.exception && e.exception.description) || e.text).join(" | ").slice(0, 400));

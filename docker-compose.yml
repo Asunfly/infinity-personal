@@ -27,6 +27,15 @@ services:
       # Per-request upload limit and per-account image quota, in MB.
       MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-}"
       UPLOAD_QUOTA_MB: "${UPLOAD_QUOTA_MB:-}"
+      # Icon images uploaded without an account. Default: only from the
+      # extension this server hands out, into a bounded shared space.
+      # ANON_UPLOAD=off requires an account for every upload.
+      ANON_UPLOAD: "${ANON_UPLOAD:-}"
+      ANON_UPLOAD_QUOTA_MB: "${ANON_UPLOAD_QUOTA_MB:-}"
+      ANON_UPLOAD_MAX_KB: "${ANON_UPLOAD_MAX_KB:-}"
+      # Pin the key written into the extension package; otherwise one is
+      # generated once and stored in the SQLite kv table.
+      EXTENSION_KEY: "${EXTENSION_KEY:-}"
     volumes:
       # contains backend.db, uploads/, access.log, icon/wallpaper caches
       - "./data:/data"

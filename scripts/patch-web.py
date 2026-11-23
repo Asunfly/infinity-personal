@@ -290,7 +290,7 @@ def _patch_sites_features(level, chunk8):
     ps.install_helper(OUT)
     ps.add_script_tag(os.path.join(OUT, "index.html"),
                       '<script src="/newtab/newtab.fddd9784.js"></script>', version=VERSION)
-    print("  sites: folder field on add/edit forms, secret garden switch, authenticated upload tokens, sync base")
+    print("  sites: folder field on add/edit forms, secret garden switch, icon upload tokens via the helper, sync base")
 
 
 def _version_assets():

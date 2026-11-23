@@ -10,7 +10,8 @@
 const buckets = new Map();
 const MAX_BUCKETS = 50000;
 
-function rateLimit(key, limit, windowMs) {
+/** `cost` lets one window budget something other than requests (bytes). */
+function rateLimit(key, limit, windowMs, cost) {
   const now = Date.now();
   let b = buckets.get(key);
   if (!b || now >= b.reset) {
@@ -19,7 +20,7 @@ function rateLimit(key, limit, windowMs) {
     b = { count: 0, reset: now + windowMs };
     buckets.set(key, b);
   }
-  b.count += 1;
+  b.count += cost === undefined ? 1 : Math.max(0, Number(cost) || 0);
   if (b.count > limit) {
     return { ok: false, retryAfter: Math.max(1, Math.ceil((b.reset - now) / 1000)) };
   }

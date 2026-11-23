@@ -33,6 +33,7 @@ const {
   hashPassword, verifyPassword, hashVerifyCode, sameString,
 } = require("./auth");
 const { rateLimit } = require("./ratelimit");
+const anon = require("./anon-upload");
 const { ensurePackage, extensionInfo } = require("./extension-package");
 const { wallpaperList, wallpaperListForSource, ENGINES } = require("./content");
 const wallpaperUpstream = require("./wallpaper-upstream");
@@ -229,7 +230,8 @@ const AUTH_PATHS = new Set([
   "/v2/add_images_to_library", "/v2/rename_wallpaper_library",
   "/v2/get_custom_color", "/v2/add_custom_color",
   "/v2/set_custom_color_items", "/v2/remove_custom_color",
-  "/v2/upload/token", "/v2/upload/public_private_token",
+  "/v2/upload/public_private_token",
+  // No client code calls this one; it stays closed.
   "/v2/upload_wallpaper",
   "/v2/check_token",
 ]);
@@ -416,6 +418,13 @@ function uploadImageExt(data) {
 }
 const IMAGE_ONLY_MESSAGE = "只能上传图片文件（png / jpg / gif / webp / ico）";
 const QUOTA_MESSAGE = "上传空间已用完，请删除不用的图片或联系管理员";
+const LOGIN_TO_UPLOAD_MESSAGE = "请先登录后再上传图片";
+const EXTENSION_ONLY_MESSAGE = "未登录时只能通过本服务器提供的扩展上传图片。请登录后再上传；如果扩展是旧版本，请从本服务器重新下载安装";
+const ANON_FULL_MESSAGE = "未登录上传的图片空间已满，请登录后再上传";
+const ANON_DAILY_MESSAGE = "今天未登录上传的图片太多了，请登录后再上传，或明天再试";
+function anonTooLargeMessage() {
+  return `未登录上传的图片不能超过 ${Math.round(cfg.anonUploadMaxBytes / 1024)} KB，请登录后再上传`;
+}
 
 /** Send bytes this service did not author (uploads, fetched icons). */
 function sendBytes(res, data, type, cacheControl, head) {
@@ -681,18 +690,36 @@ async function handle(req, res, url, body, raw) {
    * upload as failed. The key then decides the content policy: sync keys
    * hold JSON backups, everything under uploads/ must be an image. */
   if (method === "POST" && (p === "/oss-upload" || p === "/upload")) {
-    if (tooMany(req, res, "upload", 240, 60 * 1000)) return;
+    // Refusals are non-2xx: the client reads a 2xx body as {key, url}.
+    const deny = (status, code, message) =>
+      sendJson(res, status, { code, message, error: message, data: null }, req.headers.origin);
+    const busy = (r) => deny(429, 4029, `请求过于频繁，请 ${r.retryAfter} 秒后再试`);
+    const all = rateLimit(clientKey(req, "upload"), 240, 60 * 1000);
+    if (!all.ok) return busy(all);
     const mp = parseMultipart(req, raw);
     const key = normalizeKey(mp.fields.key);
     const vt = verifyUploadToken(mp.fields.token);
-    const deny = (status, code, message) =>
-      sendJson(res, status, { code, message, error: message, data: null }, req.headers.origin);
     if (!vt || !key || !prefixAllows(vt.prefix, key)) return deny(403, 4001, "invalid or expired upload token");
     const file = mp.files[0];
     if (!file) return deny(400, 4000, "no file");
     let quotaUid = "";
+    let anonymous = false;
     if (/^sync\/[A-Za-z0-9_-]{1,64}\/(?:auto|manual)\/\d{1,16}\/[A-Za-z0-9_-]{1,40}\.json$/.test(key)) {
       // backup payloads are opaque JSON documents
+    } else if (key.split("/")[2] === anon.ANON_SEGMENT) {
+      // An icon image stored without an account (see anon-upload.js).
+      if (cfg.anonUpload === "off" || !anon.isAnonKey(key)) return deny(403, 4001, "invalid upload key");
+      const size = file.data.length;
+      if (!uploadImageExt(file.data)) return deny(415, 4015, IMAGE_ONLY_MESSAGE);
+      if (size > cfg.anonUploadMaxBytes) return deny(413, 4016, anonTooLargeMessage());
+      const files = rateLimit(clientKey(req, "anon-upload"), anon.LIMITS.filesPer10Min, 10 * 60 * 1000);
+      if (!files.ok) return busy(files);
+      const day = rateLimit(clientKey(req, "anon-upload-kb"), anon.LIMITS.kbPerDay, 24 * 3600 * 1000, Math.ceil(size / 1024));
+      if (!day.ok) return deny(429, 4029, ANON_DAILY_MESSAGE);
+      // The official policy is insert-only as well: a token never replaces a file.
+      if (isFile(uploadPath(key))) return deny(409, 4009, "file exists");
+      if (anon.poolFull(size)) return deny(413, 4014, ANON_FULL_MESSAGE);
+      anonymous = true;
     } else if (/^uploads\/[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9_-]{1,64}\//.test(key)) {
       quotaUid = key.split("/")[2];
       if (!findUserByUid(quotaUid)) return deny(403, 4001, "invalid or expired upload token");
@@ -704,6 +731,7 @@ async function handle(req, res, url, body, raw) {
     const rel = storeUpload(key, file.data);
     if (!rel) return deny(403, 4001, "invalid upload key");
     if (quotaUid) addUsage(quotaUid, file.data.length);
+    if (anonymous) anon.poolAdd(file.data.length);
     return sendJson(res, 200, { key: rel, url: `${B}/files/${rel}` }, req.headers.origin);
   }
   /* mock OAuth provider page (opened as popup by the extension) */
@@ -1595,23 +1623,45 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope({ url: `${B}/files/${rel}` }), req.headers.origin);
   }
 
-  /* ---- upload tokens ---------------------------------------------- */
+  /* ---- upload tokens ----------------------------------------------
+   * /upload/public_private_token (note images, wallpaper library) always
+   * arrives with a session. /upload/token (icon images) is the call the
+   * upstream client makes without one. This build's client sends its
+   * session when someone is signed in; signed out, the extension asks
+   * again without a session and names itself (see anon-upload.js). */
   if (method === "GET" && (p === "/v2/upload/token" || p === "/v2/upload/public_private_token")) {
     const type = str(q.get("type"), 40) || "default";
     if (!UPLOAD_TYPE_RE.test(type)) {
       return sendJson(res, 200, errEnvelope(4000, "invalid upload type"), req.headers.origin);
     }
-    if (tooManyFor(req, res, `upload-token:${uid}`, 120, 60 * 1000)) return;
-    // Signed token scoped to this account's own directory for the type; the
-    // client posts key = prefix + filename, and the upload host verifies the
-    // prefix. One account can therefore never write (or overwrite) a file
-    // under another account's prefix.
-    const prefix = `uploads/${type}/${uid}/`;
-    return sendJson(res, 200, envelope({
+    let owner = uid;
+    if (!owner && (req.headers.authorization || req.headers["i-token"])) {
+      owner = authUid(req);
+      // A session that no longer verifies: the client refreshes it and
+      // repeats the call, which it marked as one that carries a session.
+      if (!owner || !findUserByUid(owner)) {
+        return sendJson(res, 200, errEnvelope(3010, "token expired"), req.headers.origin);
+      }
+    }
+    const grant = (prefix) => sendJson(res, 200, envelope({
       token: signUploadToken(prefix, 3600),
       prefix,
       host: `${B}/oss-upload`, expires: 3600,
     }), req.headers.origin);
+    if (owner) {
+      if (tooManyFor(req, res, `upload-token:${owner}`, 120, 60 * 1000)) return;
+      // Signed token scoped to this account's own directory for the type;
+      // the client posts key = prefix + filename, and the upload host
+      // verifies the prefix. One account can therefore never write (or
+      // overwrite) a file under another account's prefix.
+      return grant(`uploads/${type}/${owner}/`);
+    }
+    const refuse = (code, message) => sendJson(res, 200, errEnvelope(code, message), req.headers.origin);
+    if (cfg.anonUpload === "off" || !anon.ANON_TYPES.has(type)) return refuse(4011, LOGIN_TO_UPLOAD_MESSAGE);
+    if (cfg.anonUpload === "extension" && !anon.fromExtension(req)) return refuse(4012, EXTENSION_ONLY_MESSAGE);
+    if (tooMany(req, res, "anon-upload-token", anon.LIMITS.tokensPer10Min, 10 * 60 * 1000)) return;
+    if (anon.poolFull()) return refuse(4014, ANON_FULL_MESSAGE);
+    return grant(anon.anonPrefix(type));
   }
 
   /* ---- secondary --------------------------------------------------- */
