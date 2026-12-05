@@ -99,15 +99,30 @@ export async function fetchExtension(base, dir) {
   return dir;
 }
 
-/* Runs in the page: a solid PNG of the given size as a File/Blob. */
+/** Write a solid picture to `file`, encoded by the page's own canvas, for a
+ * test that picks it in the real file chooser (needs IMAGE_HELPERS in the
+ * page). `type` is "image/png" or "image/jpeg". */
+export async function saveImage(page, file, color, w, h, type = "image/png") {
+  const b64 = await page.eval(`(async () => {
+    const bytes = new Uint8Array(await (await __img.blob(${JSON.stringify(color)}, ${w}, ${h}, ${JSON.stringify(type)})).arrayBuffer());
+    let s = "";
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s);
+  })()`);
+  fs.writeFileSync(file, Buffer.from(b64, "base64"));
+  return file;
+}
+
+/* Runs in the page: a solid picture of the given size as a File/Blob (a PNG
+ * unless another type is named). */
 export const IMAGE_HELPERS = `
 window.__img = window.__img || {
-  async blob(color, w, h) {
+  async blob(color, w, h, type) {
     const c = document.createElement("canvas");
     c.width = w || 240; c.height = h || 240;
     const g = c.getContext("2d");
     g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
-    return new Promise((r) => c.toBlob(r, "image/png"));
+    return new Promise((r) => c.toBlob(r, type || "image/png", 0.9));
   },
   async file(name, color, w, h) {
     return new File([await this.blob(color, w, h)], name, { type: "image/png" });

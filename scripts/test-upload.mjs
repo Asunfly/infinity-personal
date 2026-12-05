@@ -12,6 +12,7 @@
  *   - which mode a server ends up in (deployed, loopback, explicit, bad)
  *   - "extension": who gets a token, what a token may write, the limits
  *     per address and in total, and that the totals survive a restart
+ *   - what an upload is answered with: the note editor reads the key
  *   - the key inside the downloaded package, and replacing it
  *   - "off" and "open"
  *
@@ -199,6 +200,27 @@ async function main() {
     (await s.upload(mine.data.token, `${t2.data.prefix}x.png`, PNG)).status === 403);
   const big2 = await s.upload(mine.data.token, `${mine.data.prefix}big.png`, png(400 * 1024));
   check("the size limit applies to images without an account only", big2.status === 200, big2);
+
+  console.log("== what an upload is answered with ==");
+  // The note editor puts the picture into the note first, uploads it, and
+  // then looks for it by the third segment of the key in the answer.
+  const noteToken = await s.get("/v2/upload/public_private_token?type=infinity-notes-img", auth);
+  check("a note image gets a token for the account's own directory",
+    noteToken.code === 0 && noteToken.data.prefix === `uploads/infinity-notes-img/${alice.user.uid}/`, noteToken);
+  const note = await s.upload(noteToken.data.token, `${noteToken.data.prefix}note-abc123.png`, PNG, "note-abc123.png");
+  check("a note image is stored there, and that is the address the note is given",
+    note.status === 200 && note.json.url === `${s.base}/files/${noteToken.data.prefix}note-abc123.png` &&
+    fs.existsSync(path.join(s.data, "uploads", noteToken.data.prefix, "note-abc123.png")) && (await fetch(note.json.url)).status === 200, note);
+  check("...its key has the file name as third segment, where the note editor looks for the picture it sent",
+    note.status === 200 && note.json.key === `infinity-notes-img/${alice.user.uid}/note-abc123.png` &&
+    note.json.key.split("/")[2] === "note-abc123.png", note.json);
+  const libToken = await s.get("/v2/upload/public_private_token?type=custom-wallpaper-library", auth);
+  const lib = await s.upload(libToken.data.token, `${libToken.data.prefix}__wp_library__x/item-1.png`, PNG);
+  const icon2 = await s.upload(mine.data.token, `${mine.data.prefix}icon-2.png`, PNG);
+  check("every other upload is answered with the key it is stored under (the wallpaper library keeps it)",
+    up.json.key === `${t1.data.prefix}icon-1.png` && icon2.status === 200 && icon2.json.key === `${mine.data.prefix}icon-2.png` &&
+    lib.status === 200 && lib.json.key === `${libToken.data.prefix}__wp_library__x/item-1.png`,
+    { anon: up.json, icon: icon2.json, library: lib.json });
 
   console.log("== extension mode: everything stored this way is bounded ==");
   // Quota 1 MB. Stored so far: one 70-byte image.

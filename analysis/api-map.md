@@ -250,12 +250,18 @@ _.jsonp(url, params, opts)
 > 私有后端 0.0.4 起：带会话的请求拿到写入本账号目录的凭证；不带会话的请求只对 `custom-icon` 等三种图标类型、
 > 且（部署时）只对带本服务器扩展标识（请求头 `x-extension-key`）的请求发凭证，写入共用空间的随机目录。
 > 本项目的客户端补丁让已登录时带会话、未登录的扩展带标识（见 login-audit.md 2.1）。
+>
+> 2026-12-05 补充：上传返回的 `key` 有一个调用方会拆开读。笔记编辑器先把图片插进笔记、上传，再用
+> `key.split("/")[2]` 当文件名去找刚插入的那张图（可见官方返回的 key 第三段是文件名；前两段是什么没有实测）。
+> 0.0.3 起文件存在 `uploads/<type>/<uid>/<文件名>`，返回存储 key 时第三段是账号 ID：编辑器找不到图，把它从笔记里
+> 删掉并提示“图片上传失败”，而文件已经存下。所以笔记图片返回的 `key` 不含 `uploads/` 这一层（`url` 不变）。
+> 其它调用方不拆 key：图标表单只用 `url`，壁纸库把 `key` 原样存进条目。见 login-audit.md 第 8 节。
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
 | GET | V2 `/upload/token` | 取 OSS 上传凭证（通用桶，图标用） | query `{type: <桶名>}`；**无 `_auth` 标记** | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 `uploads/<type>/`；上传端验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
 | GET | V2 `/upload/public_private_token` [A] | 取 OSS 上传凭证（公开/私有桶） | query `{type}`；仅当 `type` 为 `infinity-notes-img` 或 `custom-wallpaper-library` 时走这个接口 | 同上（真实签名 token，前缀 `uploads/<type>/`） |
-| POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}`；**token 无效/过期/前缀不匹配时返回 HTTP 403 `{code: 4001, message: "invalid or expired upload token"}`**（客户端 HTTP 层会把非 2xx 当作上传失败） |
+| POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}`；笔记编辑器读 `key` 的第三段当文件名（见上，笔记图片的 `key` 为 `infinity-notes-img/<uid>/<文件名>`），其余类型返回存储 key；**token 无效/过期/前缀不匹配时返回 HTTP 403 `{code: 4001, message: "invalid or expired upload token"}`**（客户端 HTTP 层会把非 2xx 当作上传失败） |
 
 凭证客户端缓存：`expires` 秒后减 600 秒作为本地过期时间（`endTime = Date.now() + 1000 * (expires - 600)`），过期前复用。
 

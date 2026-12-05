@@ -257,6 +257,21 @@ function storeUpload(key, buf) {
   fs.renameSync(tmp, dest);
   return rel;
 }
+/* The key an upload is answered with (`url` says where the file is served).
+ * It goes back into the client, and the note editor reads it: it looks the
+ * picture it has just put into the note up by the third segment of that
+ * key, which upstream is the file name it sent. Here a file sits in the
+ * account's own directory below uploads/ (uploads/<type>/<uid>/<name>), so
+ * the third segment of the stored key is the account id: the editor finds
+ * no picture, takes it out of the note again and says the upload failed,
+ * with the file already stored. A note image is therefore named from below
+ * the uploads root, <type>/<uid>/<name>. Nothing else looks into the key:
+ * the icon forms use the url, and the wallpaper library keeps the key as
+ * it is given. */
+const NOTE_IMAGE_ROOT = "uploads/infinity-notes-img/";
+function answerKey(rel) {
+  return rel.startsWith(NOTE_IMAGE_ROOT) ? rel.slice("uploads/".length) : rel;
+}
 function removeDir(dir) {
   if (!dir) return;
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
@@ -732,7 +747,7 @@ async function handle(req, res, url, body, raw) {
     if (!rel) return deny(403, 4001, "invalid upload key");
     if (quotaUid) addUsage(quotaUid, file.data.length);
     if (anonymous) anon.poolAdd(file.data.length);
-    return sendJson(res, 200, { key: rel, url: `${B}/files/${rel}` }, req.headers.origin);
+    return sendJson(res, 200, { key: answerKey(rel), url: `${B}/files/${rel}` }, req.headers.origin);
   }
   /* mock OAuth provider page (opened as popup by the extension) */
   const oauthM = /^\/v2\/login\/(google|facebook|qq|weibo|wechat)$/.exec(p);

@@ -135,6 +135,35 @@ export async function launch(opts) {
       if (shot.result && shot.result.data) fs.writeFileSync(file, Buffer.from(shot.result.data, "base64"));
       return file;
     };
+    /* Real input, for what depends on where the focus is or on a user
+     * gesture: a click at a point of the viewport, and text entered into
+     * whatever has the focus. (el.click() from a script moves no focus,
+     * and a file chooser does not open for it.) */
+    page.click = async (x, y) => {
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId);
+    };
+    page.insertText = (text) => send("Input.insertText", { text }, sessionId);
+    /* Click at a point and give the file chooser the page opens `files`
+     * (paths on this machine), as picking them in the dialog does. Resolves
+     * false when the click opened no file chooser within `waitMs`. */
+    let choosers = null;
+    page.chooseFiles = async (x, y, files, waitMs = 3000) => {
+      if (!choosers) {
+        choosers = [];
+        listeners.add((m) => { if (m.sessionId === sessionId && m.method === "Page.fileChooserOpened") choosers.push(m.params); });
+        await send("DOM.enable", {}, sessionId);
+        await send("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId);
+      }
+      choosers.length = 0;
+      await page.click(x, y);
+      const end = Date.now() + waitMs;
+      while (!choosers.length && Date.now() < end) await sleep(50);
+      if (!choosers.length) return false;
+      await send("DOM.setFileInputFiles", { files, backendNodeId: choosers[0].backendNodeId }, sessionId);
+      return true;
+    };
     page.close = () => send("Target.closeTarget", { targetId });
     return page;
   }
