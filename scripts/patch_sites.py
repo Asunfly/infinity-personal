@@ -9,7 +9,9 @@ Two features are added to the minified upstream bundles:
 Two fixes ride along because they touch the same bundles: the request for
 an icon upload token goes through the helper, which decides how the client
 identifies itself (patch_upload_token), and a synced client tells the
-server which backup it already has (patch_sync_base).
+server which backup it already has (patch_sync_base). The notes panel is
+handed to the helper as well, which takes pictures that are pasted into a
+note or dropped on the panel (patch_main_chunk).
 
 The behaviour lives in scripts/web-src/private-sites.js (window.__IPS /
 self.__IPS). This module only inserts small call sites into the bundles.
@@ -195,6 +197,15 @@ def patch_main_chunk(text, label):
 
     # An empty folder (a new secret garden) is still a folder for styling.
     text = _sub(text, r'"icon-drag":!0,folder:(\w+)&&\1\.length,', r'"icon-drag":!0,folder:!!\1,', w("folder class"))
+
+    # Notes panel (side-notes): hand it to the helper when it first renders,
+    # which lets a picture be pasted into a note or dropped on the panel.
+    # Upstream only has the toolbar button and swallows a drop on the note.
+    text = _sub(
+        text,
+        r'firstUpdated\(\)\{var (\w+);(if\(this\.editBox\)\{if\(document\.execCommand\("defaultParagraphSeparator")',
+        r'firstUpdated(){var \1;window.__IPS&&window.__IPS.attachNotes&&window.__IPS.attachNotes(this);\2',
+        w("notes panel"))
     return text
 
 

@@ -25806,6 +25806,7 @@ i-dot-expanded {
     }
     firstUpdated() {
       var t;
+      window.__IPS && window.__IPS.attachNotes && window.__IPS.attachNotes(this);
       if (this.editBox) {
         if (document.execCommand("defaultParagraphSeparator", !1, "p"), this.editBox.addEventListener("contextmenu", (t) => (t.stopPropagation(), !0), {
           capture: !0

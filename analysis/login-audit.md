@@ -260,4 +260,4 @@ web       GET /v2/upload/token: upstream anonymous -> this build auth
 
 测试：`scripts/test-upload.mjs` 的"what an upload is answered with"一段（接口）；`scripts/test-notes.mjs`
 （真实扩展和网页版，用真实的鼠标、键盘和文件选择框：未登录、登录后插入 PNG 和 JPEG、刷新、云端副本、
-退出登录、换账号，19 项；拿它跑修正前的后端有 9 项失败）。
+退出登录、换账号；当时 19 项，拿它跑修正前的后端有 9 项失败。0.0.5 起这个脚本还覆盖粘贴和拖拽插图）。

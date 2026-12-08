@@ -43,6 +43,11 @@
  * wrote into this file when it packaged the extension; the server accepts
  * such uploads only from its own package. The web edition is used signed
  * in and has no key, so there the request is not repeated.
+ *
+ * A picture into a note (attachNotes): upstream has a toolbar button for
+ * it. With a mouse and a keyboard the notes panel also takes a picture that
+ * is pasted into the note and image files that are dropped on the panel;
+ * both end in the editor's own routine for the button.
  */
 (function (root) {
   "use strict";
@@ -70,21 +75,30 @@
       noFolder: "不放入文件夹",
       secretGarden: "秘密花园",
       addedHidden: "已添加到秘密花园（当前已隐藏，可在“设置 → 视图”中开启显示）",
-      loginToUpload: "请先登录后再上传图片"
+      loginToUpload: "请先登录后再上传图片",
+      notePictureHint: "插入图片（也可以按 {key} 粘贴，或把图片拖进笔记）",
+      notePictureDrop: "松开鼠标，把图片插入笔记",
+      notePictureOnly: "只能插入 PNG、JPG、GIF、WebP 图片"
     },
     "zh-TW": {
       folder: "資料夾",
       noFolder: "不放入資料夾",
       secretGarden: "秘密花園",
       addedHidden: "已加入秘密花園（目前已隱藏，可在「設定 → 檢視」中開啟顯示）",
-      loginToUpload: "請先登入後再上傳圖片"
+      loginToUpload: "請先登入後再上傳圖片",
+      notePictureHint: "插入圖片（也可以按 {key} 貼上，或把圖片拖進筆記）",
+      notePictureDrop: "放開滑鼠，把圖片插入筆記",
+      notePictureOnly: "只能插入 PNG、JPG、GIF、WebP 圖片"
     },
     en: {
       folder: "Folder",
       noFolder: "No folder",
       secretGarden: "Secret Garden",
       addedHidden: "Added to the Secret Garden (hidden now; turn it on in Settings → View)",
-      loginToUpload: "Please sign in to upload images"
+      loginToUpload: "Please sign in to upload images",
+      notePictureHint: "Insert a picture (or paste one with {key}, or drop it on the note)",
+      notePictureDrop: "Drop to put the picture into the note",
+      notePictureOnly: "Only PNG, JPG, GIF and WebP pictures can be added"
     }
   };
   function lang() {
@@ -806,6 +820,309 @@
     return uid ? owner !== uid : owner !== "_anon";
   }
 
+  /* ---------------- a picture into a note: paste and drop ----------------
+   * Upstream takes a picture for a note from the toolbar button only. The
+   * notes panel also takes one that is pasted into the note, and image
+   * files that are dropped on the panel. Each goes through the editor's own
+   * routine for the button (handleInsertImg), so the upload, its size limit
+   * and the sign-in it takes stay what they are.
+   *
+   * Pasting is the browser's paste event, not a key this file listens for:
+   * it comes with Ctrl+V on Windows and Linux, with Command+V on macOS, and
+   * from the menu. Only the hint on the button names a key, the one of the
+   * platform the page runs on.
+   *
+   * Both are for a mouse and a keyboard. Without a fine pointer (a phone)
+   * the panel is left exactly as upstream has it. */
+  var PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  var OWN_DRAG = "application/x-ips-drag";
+  var notePanels = typeof WeakMap === "function" ? new WeakMap() : null;
+  function isPicture(type) {
+    return PICTURE_TYPES.indexOf(String(type || "").toLowerCase()) >= 0;
+  }
+  function finePointer() {
+    try {
+      return typeof root.matchMedia !== "function" || root.matchMedia("(any-pointer: fine)").matches;
+    } catch (e) {
+      return true;
+    }
+  }
+  /** The paste key as this platform writes it. */
+  function pasteKey() {
+    var nav = root.navigator || {};
+    var platform = nav.userAgentData && nav.userAgentData.platform || nav.platform || "";
+    return /mac|iphone|ipad|ipod/i.test(platform) ? "⌘V" : "Ctrl+V";
+  }
+  function signedIn() {
+    try {
+      var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
+      return !!(user && user.isLogin);
+    } catch (e) {
+      return false;
+    }
+  }
+  /* The page's own bubble at the top, so that these read like the messages
+   * of the toolbar button: "error" with a text, or "popupLogin". */
+  function bubble(kind, message) {
+    var Bubble = root.customElements && root.customElements.get("i-bubble");
+    if (Bubble && typeof Bubble[kind] === "function") Bubble[kind](message);else toast(message === undefined ? t("loginToUpload") : message);
+  }
+
+  /* A picture on the clipboard does not always mean a picture was copied: a
+   * word processor or a spreadsheet puts the text there and a rendering of
+   * it as an image as well, and that is a paste of text. A picture copied
+   * in a browser has an <img> and nothing else as its HTML form; a
+   * screenshot or a copied file has no HTML form at all. */
+  function hasText(data) {
+    var html = "";
+    try {
+      html = data.getData("text/html") || "";
+    } catch (e) {
+      html = "";
+    }
+    if (!html) return false;
+    try {
+      var body = new root.DOMParser().parseFromString(html, "text/html").body;
+      return !!(body && body.textContent && body.textContent.trim());
+    } catch (e) {
+      return true;
+    }
+  }
+  /** The caret position under a point, when that is inside the note. */
+  function caretAt(box, x, y) {
+    var doc = root.document;
+    var range = null;
+    try {
+      if (doc.caretPositionFromPoint) {
+        var pos = doc.caretPositionFromPoint(x, y);
+        if (pos && pos.offsetNode) {
+          range = doc.createRange();
+          range.setStart(pos.offsetNode, pos.offset);
+          range.collapse(true);
+        }
+      } else if (doc.caretRangeFromPoint) {
+        range = doc.caretRangeFromPoint(x, y);
+      }
+    } catch (e) {
+      range = null;
+    }
+    return range && box.contains(range.startContainer) ? range : null;
+  }
+  /* Does the file load as a picture? The editor waits for that before it
+   * does anything and has no word for a file that never does (a broken
+   * one, or one that is not what its name says), so this looks first. */
+  function loads(file) {
+    return new Promise(function (resolve) {
+      var url = root.URL.createObjectURL(file);
+      var img = new root.Image();
+      var done = function (ok) {
+        root.URL.revokeObjectURL(url);
+        resolve(ok);
+      };
+      img.onload = function () {
+        done(true);
+      };
+      img.onerror = function () {
+        done(false);
+      };
+      img.src = url;
+    });
+  }
+  /* One after the other: the editor puts a picture where its saved caret
+   * is, and that caret has to be taken again, now behind the picture,
+   * before the next one goes in. Left where it was, it spans the picture
+   * and the next one would replace it. `place` sets the caret for the
+   * first. */
+  function insertPictures(panel, files, place) {
+    var chain = Promise.resolve();
+    var placed = false;
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        return loads(file);
+      }).then(function (ok) {
+        if (!ok) {
+          bubble("error", t("notePictureOnly"));
+          return null;
+        }
+        if (placed) panel.saveCursorPosition();else place();
+        placed = true;
+        return panel.handleInsertImg({
+          detail: {
+            file: file
+          }
+        });
+      }).then(null, function () {/* the editor has said what went wrong */});
+    });
+    return chain;
+  }
+  function pastePicture(panel, ev) {
+    var box = panel.editBox;
+    var data = ev.clipboardData;
+    if (!box || !data || !finePointer() || !box.contains(ev.target)) return;
+    var files = Array.prototype.slice.call(data.files || []).filter(function (f) {
+      return isPicture(f.type);
+    });
+    if (!files.length || hasText(data)) return;
+    // The editor's handler would paste the address of a picture copied
+    // from a page, and nothing at all for a screenshot.
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!signedIn()) {
+      bubble("popupLogin");
+      return;
+    }
+    // The caret as it is now, for the moment the first picture goes in.
+    panel.saveCursorPosition();
+    var caret = panel.prevEditorSelection;
+    insertPictures(panel, files, function () {
+      panel.prevEditorSelection = caret;
+    });
+  }
+
+  /* What a drag from outside the page carries. null for everything that is
+   * not files: text, a link, or something dragged from this panel itself,
+   * to which a browser may attach a file as well (the image of a toolbar
+   * button). For files, whether a picture can be among them: before the
+   * drop only their types can be read, and where a browser keeps even
+   * those to itself the answer has to wait for the drop. */
+  function dragged(ev) {
+    var dt = ev.dataTransfer;
+    var types = dt && dt.types ? Array.prototype.slice.call(dt.types) : [];
+    if (types.indexOf("Files") < 0 || types.indexOf(OWN_DRAG) >= 0) return null;
+    var named = Array.prototype.slice.call(dt.items || []).filter(function (item) {
+      return item.kind === "file" && item.type;
+    });
+    return {
+      pictures: !named.length || named.some(function (item) {
+        return isPicture(item.type);
+      })
+    };
+  }
+  /* The frame over the panel while files are dragged across it. It lies in
+   * the side sheet, which is its containing block and is scaled by the
+   * "side panel size" setting, so no measure here is tied to the window. */
+  function veil(panel, state, accepted) {
+    var el = state.veil;
+    if (!el) {
+      el = state.veil = root.document.createElement("div");
+      el.className = "ip-note-drop";
+      el.setAttribute("aria-hidden", "true");
+      el.appendChild(root.document.createElement("span"));
+    }
+    if (state.shown !== accepted) {
+      state.shown = accepted;
+      var color = accepted ? "#2d6bfe" : "#999";
+      el.style.cssText = "position:absolute;left:10px;top:10px;right:10px;bottom:10px;z-index:60;display:flex;" + "align-items:center;justify-content:center;box-sizing:border-box;padding:24px;border-radius:12px;" + "border:2px dashed " + color + ";background:rgba(255,255,255,.9);pointer-events:none;";
+      el.firstChild.style.cssText = "max-width:100%;font-size:16px;line-height:24px;font-weight:500;" + "text-align:center;color:" + color + ";font-family:" + FONT + ";";
+      el.firstChild.textContent = t(accepted ? "notePictureDrop" : "notePictureOnly");
+    }
+    if (el.parentNode !== panel) panel.appendChild(el);
+    // Should the drag end without telling the panel.
+    clearTimeout(state.timer);
+    state.timer = setTimeout(function () {
+      unveil(state);
+    }, 1500);
+  }
+  function unveil(state) {
+    clearTimeout(state.timer);
+    if (state.veil && state.veil.parentNode) state.veil.parentNode.removeChild(state.veil);
+  }
+  function overPanel(panel, state, ev) {
+    var load = finePointer() ? dragged(ev) : null;
+    if (!load) return;
+    // Taken here either way: a file the page lets through, the browser
+    // opens by itself.
+    ev.preventDefault();
+    var accepted = load.pictures && !!panel.editBox;
+    try {
+      ev.dataTransfer.dropEffect = accepted ? "copy" : "none";
+    } catch (e) {/* not settable here */}
+    if (panel.editBox) veil(panel, state, accepted);
+  }
+  function dropPicture(panel, state, ev) {
+    var load = finePointer() ? dragged(ev) : null;
+    if (!load) return;
+    ev.preventDefault();
+    unveil(state);
+    var box = panel.editBox;
+    if (!box) return;
+    var all = Array.prototype.slice.call(ev.dataTransfer.files || []);
+    var files = all.filter(function (f) {
+      return isPicture(f.type);
+    });
+    if (!files.length) {
+      if (all.length) bubble("error", t("notePictureOnly"));
+      return;
+    }
+    if (!signedIn()) {
+      bubble("popupLogin");
+      return;
+    }
+    if (files.length < all.length) bubble("error", t("notePictureOnly"));
+    // Where it was dropped; next to the text or on the rest of the panel,
+    // the end of the note (the editor's own choice without a caret).
+    var at = caretAt(box, ev.clientX, ev.clientY);
+    insertPictures(panel, files, function () {
+      panel.prevEditorSelection = {
+        range: at,
+        collapsed: true,
+        text: ""
+      };
+    });
+  }
+  /* The picture button says what else works, when the pointer rests on it. */
+  function hint(ev) {
+    if (!finePointer()) return;
+    var path = typeof ev.composedPath === "function" ? ev.composedPath() : [];
+    for (var i = 0; i < path.length && i < 4; i++) {
+      var el = path[i];
+      var parent = el && el.parentNode;
+      if (el && el.tagName === "BUTTON" && parent && parent.classList && parent.classList.contains("insert-img-wrapper")) {
+        var text = t("notePictureHint").replace("{key}", pasteKey());
+        if (el.title !== text) el.title = text;
+        return;
+      }
+    }
+  }
+  /** `panel` is the notes panel (side-notes), once, when it first renders. */
+  function attachNotes(panel) {
+    if (!root.document || !notePanels || !panel || typeof panel.addEventListener !== "function" || notePanels.has(panel)) return;
+    var state = {
+      veil: null,
+      shown: null,
+      timer: 0
+    };
+    notePanels.set(panel, state);
+    // Ahead of the editor's own paste handler, which only takes text.
+    panel.addEventListener("paste", function (ev) {
+      pastePicture(panel, ev);
+    }, true);
+    panel.addEventListener("dragstart", function (ev) {
+      try {
+        ev.dataTransfer.setData(OWN_DRAG, "1");
+      } catch (e) {/* nothing to mark */}
+    }, true);
+    panel.addEventListener("dragenter", function (ev) {
+      overPanel(panel, state, ev);
+    });
+    panel.addEventListener("dragover", function (ev) {
+      overPanel(panel, state, ev);
+    });
+    // Leaving one part of the panel for another is not leaving the panel.
+    // Its toolbar, list and header keep their content in shadow roots, and
+    // what the drag enters is named as it is in there.
+    panel.addEventListener("dragleave", function (ev) {
+      for (var to = ev.relatedTarget; to; to = to.parentNode || to.host) {
+        if (to === panel) return;
+      }
+      unveil(state);
+    });
+    panel.addEventListener("drop", function (ev) {
+      dropPicture(panel, state, ev);
+    });
+    panel.addEventListener("mouseover", hint);
+  }
+
   /** Snapshot for tests and debugging. */
   function state() {
     if (!deps) return {
@@ -857,6 +1174,7 @@
     placeInData: placeInData,
     uploadToken: uploadToken,
     uploadTokenStale: uploadTokenStale,
+    attachNotes: attachNotes,
     state: state,
     // exported for tests
     _: {
@@ -885,7 +1203,15 @@
           extension: IS_EXTENSION,
           hasKey: !!EXTENSION_KEY
         };
-      }
+      },
+      notes: function () {
+        return {
+          pasteKey: pasteKey(),
+          finePointer: finePointer(),
+          pictureTypes: PICTURE_TYPES.slice()
+        };
+      },
+      isPicture: isPicture
     }
   };
 })(typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : this);

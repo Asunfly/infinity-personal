@@ -138,13 +138,20 @@ export async function launch(opts) {
     /* Real input, for what depends on where the focus is or on a user
      * gesture: a click at a point of the viewport, and text entered into
      * whatever has the focus. (el.click() from a script moves no focus,
-     * and a file chooser does not open for it.) */
+     * and a file chooser does not open for it.) Every one of these makes
+     * the tab the active one first: a tab that has gone to the background
+     * (an extension may open a page of its own while it starts) is not
+     * given any input at all. */
     page.click = async (x, y) => {
+      await page.front();
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId);
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId);
     };
-    page.insertText = (text) => send("Input.insertText", { text }, sessionId);
+    page.insertText = async (text) => {
+      await page.front();
+      return send("Input.insertText", { text }, sessionId);
+    };
     /* Click at a point and give the file chooser the page opens `files`
      * (paths on this machine), as picking them in the dialog does. Resolves
      * false when the click opened no file chooser within `waitMs`. */
@@ -164,6 +171,19 @@ export async function launch(opts) {
       await send("DOM.setFileInputFiles", { files, backendNodeId: choosers[0].backendNodeId }, sessionId);
       return true;
     };
+    /* Files dragged in from outside the browser, as from a file manager:
+     * one step of the drag at a point of the viewport. `type` is
+     * "dragEnter", "dragOver", "drop" or "dragCancel"; the page gets the
+     * events a real drag gives it (file names and contents only on drop). */
+    page.dragFiles = async (type, x, y, files) => {
+      await page.front();
+      return send("Input.dispatchDragEvent", { type, x, y, data: { items: [], files, dragOperationsMask: 1 } }, sessionId);
+    };
+    /* Move the pointer to a point without pressing anything. */
+    page.hover = async (x, y) => {
+      await page.front();
+      return send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+    };
     page.close = () => send("Target.closeTarget", { targetId });
     return page;
   }
@@ -176,17 +196,33 @@ export async function launch(opts) {
   async function targets() {
     return getJson(`http://127.0.0.1:${port}/json/list`);
   }
-  /** Id of the unpacked extension (from its service worker target). */
+  /** Id of the unpacked extension (from its service worker target).
+   *
+   * In a fresh profile the extension has just been installed, and for that
+   * it opens a new tab of its own (chrome.tabs.create in onInstalled) as
+   * soon as its service worker gets to it: a moment after the browser is
+   * up, or seconds. That tab becomes the active one, and a tab that is not
+   * active gets neither input nor animation frames. So this waits until
+   * the tab is there; opened afterwards, a test's page stays in front. */
   async function extensionId(timeoutMs = 20000) {
     const end = Date.now() + timeoutMs;
-    while (Date.now() < end) {
+    let id = "";
+    while (!id && Date.now() < end) {
       try {
         const sw = (await targets()).find((t) => /^chrome-extension:\/\/[^/]+\/serviceworker\.js/.test(t.url));
-        if (sw) return sw.url.split("/")[2];
+        if (sw) id = sw.url.split("/")[2];
       } catch (e) { /* not up yet */ }
-      await sleep(400);
+      if (!id) await sleep(400);
     }
-    throw new Error("extension service worker never appeared");
+    if (!id) throw new Error("extension service worker never appeared");
+    if (opts.fresh !== false) {
+      const welcome = (t) => t.type === "page" && (t.url === "chrome://newtab/" || t.url.startsWith(`chrome-extension://${id}/newtab/`));
+      for (const until = Date.now() + 10000; Date.now() < until;) {
+        try { if ((await targets()).some(welcome)) break; } catch (e) { /* ask again */ }
+        await sleep(250);
+      }
+    }
+    return id;
   }
   async function close() {
     // A browser that is already gone never answers; do not wait for it.

@@ -44,9 +44,15 @@
     "                                           box-sizing: border-box !important; }",
     "  .side-editicon i-editicon { width: 100% !important; max-width: 100% !important;",
     "                              box-sizing: border-box !important; }",
+    // Notes: the list above the note instead of beside it. In a column a
+    // flex item is at least as tall as its content, so a long note (a few
+    // pictures are enough) made its part of the panel taller than the
+    // screen: the rest of the note and the toolbar below it were cut off,
+    // out of reach. min-height lets that part keep to the room there is,
+    // and the note scrolls inside it.
     "  .side-notes { flex-direction: column !important; }",
     "  .side-notes-left { width: 100% !important; height: 130px !important; }",
-    "  .side-notes-right { width: 100% !important; }",
+    "  .side-notes-right { width: 100% !important; min-height: 0 !important; }",
     "  .note-editor { width: 100% !important; }",
     "  .modal-wallpaper { width: calc(100vw - 24px) !important; max-width: calc(100vw - 24px) !important;",
     "                     height: min(520px, calc(100vh - 24px)) !important; }",

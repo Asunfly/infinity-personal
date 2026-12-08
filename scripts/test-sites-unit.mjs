@@ -344,3 +344,45 @@ test("stashOf: only a real garden stash counts", () => {
   assert.deepEqual(IPS._.stashOf({ folder: garden([]), pos: "bad" }).pos, null);
   assert.deepEqual(IPS._.stashOf({ folder: garden([]), pos: [1, 2] }).pos, [1, 2]);
 });
+
+/* ---- a picture into a note: paste and drop ---- */
+test("notes: the hint names the paste key of the platform the page runs on", () => {
+  const key = (navigator) => load({ navigator: Object.assign({ language: "en" }, navigator) })._.notes().pasteKey;
+  assert.equal(key({ platform: "MacIntel" }), "⌘V");
+  assert.equal(key({ userAgentData: { platform: "macOS" }, platform: "" }), "⌘V");
+  assert.equal(key({ platform: "iPad" }), "⌘V");
+  assert.equal(key({ platform: "Win32" }), "Ctrl+V");
+  assert.equal(key({ userAgentData: { platform: "Windows" }, platform: "Win32" }), "Ctrl+V");
+  assert.equal(key({ platform: "Linux x86_64" }), "Ctrl+V");
+  assert.equal(key({ userAgentData: { platform: "Chrome OS" }, platform: "Linux x86_64" }), "Ctrl+V");
+  assert.equal(key({}), "Ctrl+V");
+  // every language has the hint, with one place for the key
+  for (const language of ["zh-CN", "zh-TW", "en", "de-DE"]) {
+    const hint = load({ navigator: { language } }).t("notePictureHint");
+    assert.equal(hint.split("{key}").length, 2, language);
+  }
+});
+
+test("notes: which files count as pictures", () => {
+  const { isPicture } = IPS._;
+  for (const type of ["image/png", "image/jpeg", "image/gif", "image/webp", "IMAGE/PNG"]) assert.equal(isPicture(type), true, type);
+  // what the server would refuse, or a browser might not show
+  for (const type of ["image/svg+xml", "image/heic", "image/tiff", "application/pdf", "text/plain", "", undefined, null]) {
+    assert.equal(isPicture(type), false, String(type));
+  }
+  assert.deepEqual(IPS._.notes().pictureTypes, ["image/png", "image/jpeg", "image/gif", "image/webp"]);
+});
+
+test("notes: a mouse is assumed unless the browser says there is none", () => {
+  const fine = (extra) => load(extra)._.notes().finePointer;
+  assert.equal(fine({}), true); // no matchMedia: an old browser, not a phone
+  assert.equal(fine({ matchMedia: (q) => ({ matches: q === "(any-pointer: fine)" }) }), true);
+  assert.equal(fine({ matchMedia: () => ({ matches: false }) }), false); // a phone
+  assert.equal(fine({ matchMedia: () => { throw new Error("no"); } }), true);
+});
+
+test("notes: without a DOM (the service worker) nothing is attached", () => {
+  const panel = { addEventListener() { throw new Error("must not listen"); } };
+  assert.doesNotThrow(() => IPS.attachNotes(panel));
+  assert.doesNotThrow(() => IPS.attachNotes(null));
+});
