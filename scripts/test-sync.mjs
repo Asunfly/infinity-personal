@@ -87,7 +87,13 @@ function device(token) {
     await upload(pending);
     const d = await done(pending, expectedRevs);
     if (d.code !== 0) throw new Error(`sync/done: ${JSON.stringify(d)}`);
-    return { record: pending.record, list: d.meta.map((m) => m._id), storeRevs: d.data && d.data.store_revs, raw: d };
+    return {
+      record: pending.record,
+      list: d.meta.map((m) => m._id),
+      storeRevs: d.data && d.data.store_revs,
+      freshRevs: d.data && d.data.fresh_revs,
+      raw: d,
+    };
   };
   const read = async (query) => {
     const dl = await api("GET", `/v2/sync/download_url?${query}`, { token });
@@ -217,7 +223,7 @@ async function main() {
 
   console.log("== another account sees none of it ==");
   const mallory = device((await register(`sync-m-${Date.now()}@example.com`)).token);
-  check("no records", same((await mallory.list()).meta, { auto: [], manual: [], missing: [], store_revs: {} }));
+  check("no records", same((await mallory.list()).meta, { auto: [], manual: [], missing: [], store_revs: {}, fresh_revs: {} }));
   check("latest is 'not found'", (await mallory.read("id=latest&type=auto&keys=all")).code === 4004);
   check("a foreign record id is 'not found', with or without base",
     (await mallory.read(`id=${slow.record}&type=auto&keys=all`)).code === 4004 &&
@@ -261,21 +267,35 @@ async function main() {
     same((await o.list()).meta.missing.slice().sort(), ["searcher", "wallpaper", "weather"]), (await o.list()).meta.missing);
   check("a restored store does not count as changed for devices that are in step",
     same(await o.read("id=latest&type=auto&keys=all&base=1000003"), {}));
-  check("a restored store does not advance store_revs",
-    same(n1.storeRevs, { setting: "1000001", todo: "1000001", site: "1000003" }), n1.storeRevs);
+  check("a restored store does not advance fresh_revs while recording store_revs for write CAS",
+    same(n1.freshRevs, { setting: "1000001", todo: "1000001", site: "1000003" }) &&
+    same(n1.storeRevs, { setting: "1000001", todo: "1000001", site: "1000003", note: n1.record }),
+    { freshRevs: n1.freshRevs, storeRevs: n1.storeRevs });
+  // Concurrent restoration race on the already-restored `note` store must be rejected with 4009!
+  const raceNote = await o.ask("auto", { note: { store: "note", v: "stale-restore-B" } });
+  await o.upload(raceNote);
+  const raceNoteDone = await o.done(raceNote, { note: "" });
+  check("concurrent second restoration of missing store with empty expected_revs returns 4009",
+    raceNoteDone.code === 4009 && same(raceNoteDone.data && raceNoteDone.data.conflict_keys, ["note"]) &&
+    raceNoteDone.data.store_revs.note === n1.record && !raceNoteDone.data.fresh_revs.note &&
+    same((await o.read("id=latest&type=auto&keys=note")).note, { store: "note", v: "new-1" }), raceNoteDone);
   const n2 = await o.backup({ wallpaper: { store: "wallpaper", v: "mine" }, searcher: { store: "searcher", v: "mine" }, weather: { store: "weather", v: "mine" }, site: { store: "site", v: "new-2" } });
   check("uploading them completes the cloud", same((await o.list()).meta.missing, []) &&
     same(await o.read("id=latest&type=auto&keys=all"), Object.assign({}, healed, { site: { store: "site", v: "new-2" },
       wallpaper: { store: "wallpaper", v: "mine" }, searcher: { store: "searcher", v: "mine" }, weather: { store: "weather", v: "mine" } })));
   check("...a device in step is told about the real change only, and keeps its own copy of the restored stores",
     same(await o.read(`id=latest&type=auto&keys=all&base=${n1.record}`), { site: { store: "site", v: "new-2" } }));
-  check("sync/done store_revs advances only the genuinely updated key (site)",
-    same(n2.storeRevs, { setting: "1000001", todo: "1000001", site: n2.record }), n2.storeRevs);
+  check("sync/done fresh_revs advances only the genuinely updated key (site) while store_revs records all written keys",
+    same(n2.freshRevs, { setting: "1000001", todo: "1000001", site: n2.record }) &&
+    same(n2.storeRevs, { setting: "1000001", todo: "1000001", note: n1.record, site: n2.record, wallpaper: n2.record, searcher: n2.record, weather: n2.record }),
+    { freshRevs: n2.freshRevs, storeRevs: n2.storeRevs });
   const n3 = await o.backup({ wallpaper: { store: "wallpaper", v: "changed" } });
   check("once the cloud has a store, a new upload of it is a change again",
     same(await o.read(`id=latest&type=auto&keys=all&base=${n2.record}`), { wallpaper: { store: "wallpaper", v: "changed" } }) && !!n3.record);
-  check("...and updates store_revs for wallpaper",
-    same(n3.storeRevs, { setting: "1000001", todo: "1000001", site: n2.record, wallpaper: n3.record }), n3.storeRevs);
+  check("...and updates both fresh_revs and store_revs for wallpaper",
+    same(n3.freshRevs, { setting: "1000001", todo: "1000001", site: n2.record, wallpaper: n3.record }) &&
+    same(n3.storeRevs, { setting: "1000001", todo: "1000001", note: n1.record, site: n2.record, wallpaper: n3.record, searcher: n2.record, weather: n2.record }),
+    { freshRevs: n3.freshRevs, storeRevs: n3.storeRevs });
 
   console.log("== durable sync_events (>3 backups) & per-store store_revs ==");
   const carol = await register(`sync-c-${Date.now()}@example.com`);
@@ -399,16 +419,35 @@ async function main() {
     !!legacyOmit.record && !!legacyArr.record && !!legacyStr.record && !!manualCas.record &&
     same((await dA.read("id=latest&type=auto&keys=note")).note, { store: "note", v: "legacy-string" }));
 
-  console.log("== deleteUser cleans sync_events and sync_store_revs ==");
+  console.log("== legacy stale click-only note overwrite guard ==");
+  const legList1 = [{ id: "ln1", title: "old-1", content: "<p>old-1</p>" }, { id: "ln2", title: "old-2", content: "<p>old-2</p>" }];
+  const legList2 = [{ id: "ln3", title: "new-on-A", content: "<p>new-on-A</p>" }, ...legList1];
+  const legT1 = await dA.backup({ note: { list: legList1, checkedId: "ln1" } });
+  const legT2 = await dA.backup({ note: { list: legList2, checkedId: "ln3" } }, "auto", { note: legT1.record });
+  const legClickStale = await dB.ask("auto", { note: { list: legList1, checkedId: "ln2" } });
+  await dB.upload(legClickStale);
+  const legClickRes = await dB.done(legClickStale);
+  check("legacy stale click-only note upload (without expected_revs) is rejected with 4009",
+    legClickRes.code === 4009 && same(legClickRes.data && legClickRes.data.conflict_keys, ["note"]) &&
+    !fs.existsSync(path.join(casSyncDir, legClickStale.record)) &&
+    same((await dA.read("id=latest&type=auto&keys=note")).note.list, legList2), legClickRes);
+  const legMixed = await dB.backup({ note: { list: legList1, checkedId: "ln2" }, setting: { store: "setting", v: "leg-setting" } });
+  check("legacy mixed stale note + setting upload preserves latest note while committing setting",
+    !!legMixed.record && legMixed.storeRevs.note === legT2.record && legMixed.storeRevs.setting === legMixed.record &&
+    same((await dA.read("id=latest&type=auto&keys=note")).note.list, legList2) &&
+    same((await dA.read("id=latest&type=auto&keys=setting")).setting, { store: "setting", v: "leg-setting" }), legMixed);
+
+  console.log("== deleteUser cleans sync_events, sync_store_revs, and sync_fresh_revs ==");
   const delRes = await api("POST", `/v2/user/delete/${carol.user.uid}`, { token: carol.token, body: {} });
   const dbCheck = new DatabaseSync(path.join(DATA, "backend.db"));
   const leftBackups = dbCheck.prepare("SELECT COUNT(*) AS n FROM backups WHERE uid = ?").get(carol.user.uid).n;
   const leftEvents = dbCheck.prepare("SELECT COUNT(*) AS n FROM sync_events WHERE uid = ?").get(carol.user.uid).n;
   const leftRevs = dbCheck.prepare("SELECT COUNT(*) AS n FROM sync_store_revs WHERE uid = ?").get(carol.user.uid).n;
+  const leftFreshRevs = dbCheck.prepare("SELECT COUNT(*) AS n FROM sync_fresh_revs WHERE uid = ?").get(carol.user.uid).n;
   dbCheck.close();
-  check("deleteUser removes backups, sync_events, and sync_store_revs",
-    delRes.code === 0 && leftBackups === 0 && leftEvents === 0 && leftRevs === 0,
-    { code: delRes.code, leftBackups, leftEvents, leftRevs });
+  check("deleteUser removes backups, sync_events, sync_store_revs, and sync_fresh_revs",
+    delRes.code === 0 && leftBackups === 0 && leftEvents === 0 && leftRevs === 0 && leftFreshRevs === 0,
+    { code: delRes.code, leftBackups, leftEvents, leftRevs, leftFreshRevs });
 
   console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);
 }

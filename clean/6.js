@@ -290,6 +290,7 @@
             e[t] = Object(mobx.j)(this[t]);
           }), e;
         }, (e) => {
+          if ("object" == typeof window && window.__IPS && window.__IPS.pushBackup && window.__IPS.pushBackup(this.backupFileKey, e)) return;
           (async (e, t) => {
             try {
               const {

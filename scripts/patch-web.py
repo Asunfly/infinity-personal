@@ -618,7 +618,7 @@ def _patch_sites_features(level, chunk8):
             text = fn(text, os.path.basename(path))
         _write(path, text)
     counts = ps.patch_all_js(OUT)
-    ps.expect_counts(counts, {"uploads": 2, "defaults": 2, "sync_defs": 2, "sync_calls": 2}, "web/")
+    ps.expect_counts(counts, {"uploads": 2, "defaults": 2, "sync_defs": 2, "sync_calls": 2, "restart_backup": 3}, "web/")
     ps.install_helper(OUT)
     ps.add_script_tag(os.path.join(OUT, "index.html"),
                       '<script src="/newtab/newtab.fddd9784.js"></script>')

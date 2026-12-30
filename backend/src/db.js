@@ -30,10 +30,14 @@ CREATE TABLE IF NOT EXISTS backups(
 CREATE INDEX IF NOT EXISTS idx_backups_uid ON backups(uid, type, ts);
 CREATE TABLE IF NOT EXISTS sync_events(
   id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, type TEXT,
-  record_id TEXT, fresh_json TEXT, ts INTEGER
+  record_id TEXT, fresh_json TEXT, ts INTEGER, note_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sync_events_uid ON sync_events(uid, type, id);
 CREATE TABLE IF NOT EXISTS sync_store_revs(
+  uid TEXT, type TEXT, store_key TEXT, record_id TEXT, ts INTEGER,
+  PRIMARY KEY(uid, type, store_key)
+);
+CREATE TABLE IF NOT EXISTS sync_fresh_revs(
   uid TEXT, type TEXT, store_key TEXT, record_id TEXT, ts INTEGER,
   PRIMARY KEY(uid, type, store_key)
 );
@@ -79,6 +83,8 @@ try { db.exec("ALTER TABLE backups ADD COLUMN fresh_json TEXT"); } catch (e) { /
 // refresh_tokens.revoked_at: when a token was exchanged for its successor
 // (0 / NULL when it was revoked outright). See rotateRefreshToken().
 try { db.exec("ALTER TABLE refresh_tokens ADD COLUMN revoked_at INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
+// sync_events.note_hash: canonical SHA-256 of note.list for legacy stale click-overwrite detection.
+try { db.exec("ALTER TABLE sync_events ADD COLUMN note_hash TEXT"); } catch (e) { /* already there */ }
 
 let txSavepointSeq = 0;
 /** Run synchronous `fn` inside an atomic SQLite `BEGIN IMMEDIATE` transaction
@@ -234,7 +240,7 @@ function countUsers() {
 }
 function deleteUser(uid) {
   db.prepare("DELETE FROM users WHERE uid = ?").run(uid);
-  for (const t of ["backups", "sync_events", "sync_store_revs", "libraries", "likes", "collections", "colors", "refresh_tokens", "pending_upload_deletes"]) {
+  for (const t of ["backups", "sync_events", "sync_store_revs", "sync_fresh_revs", "libraries", "likes", "collections", "colors", "refresh_tokens", "pending_upload_deletes"]) {
     db.prepare(`DELETE FROM ${t} WHERE uid = ?`).run(uid);
   }
 }
@@ -319,8 +325,14 @@ function backfillSyncHistory(uid, type) {
   const rows = db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? ORDER BY id ASC").all(uid, type);
   if (!rows.length) return;
   const hasRevs = !!db.prepare("SELECT 1 FROM sync_store_revs WHERE uid = ? AND type = ? LIMIT 1").get(uid, type);
+  const hasFreshRevs = !!db.prepare("SELECT 1 FROM sync_fresh_revs WHERE uid = ? AND type = ? LIMIT 1").get(uid, type);
   const insEvent = db.prepare("INSERT INTO sync_events(uid, type, record_id, fresh_json, ts) VALUES(?, ?, ?, ?, ?)");
   const upsertRev = db.prepare(`INSERT INTO sync_store_revs(uid, type, store_key, record_id, ts)
+    VALUES(?, ?, ?, ?, ?)
+    ON CONFLICT(uid, type, store_key) DO UPDATE SET record_id = excluded.record_id, ts = excluded.ts`);
+  const insStoreIgnore = db.prepare(`INSERT OR IGNORE INTO sync_store_revs(uid, type, store_key, record_id, ts)
+    VALUES(?, ?, ?, ?, ?)`);
+  const upsertFreshRev = db.prepare(`INSERT INTO sync_fresh_revs(uid, type, store_key, record_id, ts)
     VALUES(?, ?, ?, ?, ?)
     ON CONFLICT(uid, type, store_key) DO UPDATE SET record_id = excluded.record_id, ts = excluded.ts`);
   db.exec("SAVEPOINT sp_sync_backfill");
@@ -343,6 +355,22 @@ function backfillSyncHistory(uid, type) {
           const key = String(k || "").trim();
           if (key) upsertRev.run(uid, type, key, recId, rec.ts);
         }
+        for (const k of rec.keys) {
+          const key = String(k || "").trim();
+          if (key) insStoreIgnore.run(uid, type, key, recId, rec.ts);
+        }
+      }
+      if (!hasFreshRevs) {
+        if (idx === 0) {
+          for (const k of rec.keys) {
+            const key = String(k || "").trim();
+            if (key) upsertFreshRev.run(uid, type, key, recId, rec.ts);
+          }
+        }
+        for (const k of rec.fresh) {
+          const key = String(k || "").trim();
+          if (key) upsertFreshRev.run(uid, type, key, recId, rec.ts);
+        }
       }
     });
     pruneSyncEvents(uid, type, SYNC_EVENTS_KEEP);
@@ -353,26 +381,78 @@ function backfillSyncHistory(uid, type) {
     throw e;
   }
 }
-function addBackup(uid, type, recordId, platform, keys, ts, fresh) {
+/** Upgrade databases created before `sync_fresh_revs` existed (where
+ * `sync_store_revs` held fresh-only revs): copy existing `sync_store_revs`
+ * into `sync_fresh_revs`, then backfill any restored-missing store keys from
+ * retained `backups` into `sync_store_revs` so CAS protects them too. */
+function backfillFreshRevs(uid, type) {
+  const hasFresh = db.prepare("SELECT 1 FROM sync_fresh_revs WHERE uid = ? AND type = ? LIMIT 1").get(uid, type);
+  if (hasFresh) return;
+  const storeRows = db.prepare("SELECT store_key, record_id, ts FROM sync_store_revs WHERE uid = ? AND type = ?").all(uid, type);
+  const backupRows = db.prepare("SELECT * FROM backups WHERE uid = ? AND type = ? ORDER BY id ASC").all(uid, type);
+  if (!storeRows.length && !backupRows.length) return;
+  const insFresh = db.prepare(`INSERT OR IGNORE INTO sync_fresh_revs(uid, type, store_key, record_id, ts)
+    VALUES(?, ?, ?, ?, ?)`);
+  const insStore = db.prepare(`INSERT OR IGNORE INTO sync_store_revs(uid, type, store_key, record_id, ts)
+    VALUES(?, ?, ?, ?, ?)`);
+  db.exec("SAVEPOINT sp_fresh_revs_backfill");
+  try {
+    for (const r of storeRows) {
+      const key = String(r.store_key || "").trim();
+      if (key) insFresh.run(uid, type, key, String(r.record_id), r.ts);
+    }
+    for (const r of backupRows) {
+      const rec = backupRow(r);
+      const recId = String(rec.id);
+      for (const k of rec.keys) {
+        const key = String(k || "").trim();
+        if (key) insStore.run(uid, type, key, recId, rec.ts);
+      }
+    }
+    db.exec("RELEASE SAVEPOINT sp_fresh_revs_backfill");
+  } catch (e) {
+    db.exec("ROLLBACK TO SAVEPOINT sp_fresh_revs_backfill");
+    db.exec("RELEASE SAVEPOINT sp_fresh_revs_backfill");
+    throw e;
+  }
+}
+function addBackup(uid, type, recordId, platform, keys, ts, fresh, written, noteHash) {
   backfillSyncHistory(uid, type);
+  backfillFreshRevs(uid, type);
   const recId = String(recordId);
   const allKeys = Array.isArray(keys) ? keys : [];
   const hasFresh = Array.isArray(fresh);
   const freshList = hasFresh ? fresh : allKeys;
+  const writtenSet = new Set(freshList);
+  if (Array.isArray(written)) {
+    for (const k of written) writtenSet.add(k);
+  }
   const when = ts == null ? Date.now() : ts;
+  const hashVal = typeof noteHash === "string" && noteHash ? noteHash : null;
   db.exec("SAVEPOINT sp_add_backup");
   try {
     db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, ?, ?, ?, ?, ?, ?)")
       .run(uid, type, recId, platform || "pc", JSON.stringify(allKeys), when,
         hasFresh ? JSON.stringify(fresh) : null);
-    db.prepare("INSERT INTO sync_events(uid, type, record_id, fresh_json, ts) VALUES(?, ?, ?, ?, ?)")
-      .run(uid, type, recId, JSON.stringify(freshList), when);
-    const upsertRev = db.prepare(`INSERT INTO sync_store_revs(uid, type, store_key, record_id, ts)
+    db.prepare("INSERT INTO sync_events(uid, type, record_id, fresh_json, ts, note_hash) VALUES(?, ?, ?, ?, ?, ?)")
+      .run(uid, type, recId, JSON.stringify(freshList), when, hashVal);
+    // sync_store_revs: authoritative write-CAS revision map (ALL uploaded keys,
+    // including restored missing stores, never carried-forward keys).
+    const upsertStoreRev = db.prepare(`INSERT INTO sync_store_revs(uid, type, store_key, record_id, ts)
+      VALUES(?, ?, ?, ?, ?)
+      ON CONFLICT(uid, type, store_key) DO UPDATE SET record_id = excluded.record_id, ts = excluded.ts`);
+    for (const k of writtenSet) {
+      const key = String(k || "").trim();
+      if (key) upsertStoreRev.run(uid, type, key, recId, when);
+    }
+    // sync_fresh_revs: download-trigger revision map (ONLY fresh keys,
+    // excluding restored missing stores so already-synced devices keep theirs).
+    const upsertFreshRev = db.prepare(`INSERT INTO sync_fresh_revs(uid, type, store_key, record_id, ts)
       VALUES(?, ?, ?, ?, ?)
       ON CONFLICT(uid, type, store_key) DO UPDATE SET record_id = excluded.record_id, ts = excluded.ts`);
     for (const k of freshList) {
       const key = String(k || "").trim();
-      if (key) upsertRev.run(uid, type, key, recId, when);
+      if (key) upsertFreshRev.run(uid, type, key, recId, when);
     }
     pruneSyncEvents(uid, type, SYNC_EVENTS_KEEP);
     db.exec("RELEASE SAVEPOINT sp_add_backup");
@@ -392,9 +472,30 @@ function listSyncEvents(uid, type, limit = SYNC_EVENTS_KEEP) {
     .all(uid, type, Math.max(0, Number(limit) || SYNC_EVENTS_KEEP))
     .map(syncEventRow);
 }
+function listNoteHashes(uid, type, limit = SYNC_EVENTS_KEEP) {
+  backfillSyncHistory(uid, type);
+  const rows = db.prepare("SELECT note_hash FROM sync_events WHERE uid = ? AND type = ? AND note_hash IS NOT NULL ORDER BY id DESC LIMIT ?")
+    .all(uid, type, Math.max(0, Number(limit) || SYNC_EVENTS_KEEP));
+  const out = new Set();
+  for (const r of rows) {
+    if (r.note_hash) out.add(String(r.note_hash));
+  }
+  return out;
+}
 function getStoreRevs(uid, type) {
   backfillSyncHistory(uid, type);
+  backfillFreshRevs(uid, type);
   const rows = db.prepare("SELECT store_key, record_id FROM sync_store_revs WHERE uid = ? AND type = ?").all(uid, type);
+  const out = {};
+  for (const r of rows) {
+    if (r.store_key) out[String(r.store_key)] = String(r.record_id);
+  }
+  return out;
+}
+function getFreshRevs(uid, type) {
+  backfillSyncHistory(uid, type);
+  backfillFreshRevs(uid, type);
+  const rows = db.prepare("SELECT store_key, record_id FROM sync_fresh_revs WHERE uid = ? AND type = ?").all(uid, type);
   const out = {};
   for (const r of rows) {
     if (r.store_key) out[String(r.store_key)] = String(r.record_id);
@@ -403,6 +504,7 @@ function getStoreRevs(uid, type) {
 }
 function pruneBackups(uid, type, keep = 3) {
   backfillSyncHistory(uid, type);
+  backfillFreshRevs(uid, type);
   const rows = db.prepare("SELECT id, record_id FROM backups WHERE uid = ? AND type = ? ORDER BY id DESC")
     .all(uid, type);
   const stale = rows.slice(keep);
@@ -632,7 +734,7 @@ module.exports = {
   saveUser, deleteUser, bumpTokenEpoch, getTokenEpoch, countUsers,
   createRefreshToken, rotateRefreshToken, revokeRefreshTokens, pruneRefreshTokens,
   SYNC_EVENTS_KEEP, addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
-  listSyncEvents, pruneSyncEvents, getStoreRevs,
+  listSyncEvents, listNoteHashes, pruneSyncEvents, getStoreRevs, getFreshRevs,
   listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
   addPendingUploadDelete, removePendingUploadDelete, listPendingUploadDeletes,
   setLiked, listLiked, setCollected, listCollected,

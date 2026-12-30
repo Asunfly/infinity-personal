@@ -5099,6 +5099,7 @@
     },
     Tt = async () => {
       try {
+        self.__IPS && self.__IPS.attachApi && self.__IPS.attachApi(l.a, u.y);
         const t = await l.a.get(u.y + "/sync/list", void 0, {
           _auth: !0,
           _proxy: !0
@@ -5107,7 +5108,7 @@
           error: t
         };
         const e = {};
-        return e.auto = t.meta.auto.map(Ot), e.manual = _t(t.meta.manual.map(Ot)), e.missing = t.meta.missing, e.store_revs = t.meta.store_revs, {
+        return e.auto = t.meta.auto.map(Ot), e.manual = _t(t.meta.manual.map(Ot)), e.missing = t.meta.missing, e.store_revs = t.meta.store_revs, e.fresh_revs = t.meta.fresh_revs, {
           data: e
         };
       } catch (t) {
@@ -5146,8 +5147,9 @@
         };
       }
     },
-    Et = async (t, e = "") => {
-      const n = Object.keys(t).join(",");
+    Et = async (t, e = "", __ipE) => {
+      const n = Object.keys(t).join(","),
+        __ipExp = void 0 !== __ipE ? __ipE : self.__IPS && self.__IPS.buildExpectedRevs ? self.__IPS.buildExpectedRevs(n) : void 0;
       try {
         const r = await l.a.get(u.y + "/sync/token", {
           type: "auto",
@@ -5174,14 +5176,13 @@
             timeout: 18e4
           });
         })), localStorage.setItem("pre-sync-id", i[0].timestamp + "");
-        const __ipE = self.__IPS && self.__IPS.buildExpectedRevs ? self.__IPS.buildExpectedRevs(n) : void 0;
-        const o = await l.a.post(u.y + "/sync/done", __ipE ? Object.assign({
+        const o = await l.a.post(u.y + "/sync/done", __ipExp ? Object.assign({
           type: "auto",
           websocketkeys: e,
           keys: n,
           record_time: i[0].timestamp
         }, {
-          expected_revs: __ipE
+          expected_revs: __ipExp
         }) : {
           type: "auto",
           websocketkeys: e,
@@ -5194,7 +5195,8 @@
           error: o
         } : {
           data: o.meta.map(Ot),
-          store_revs: o.data && o.data.store_revs
+          store_revs: o.data && o.data.store_revs,
+          fresh_revs: o.data && o.data.fresh_revs
         };
       } catch (t) {
         return vt("autoBackup", t), {
@@ -15493,6 +15495,7 @@
           t[e] = Object(r.j)(this[e]);
         }), t;
       }, (t) => {
+        if ("object" == typeof window && window.__IPS && window.__IPS.pushBackup && window.__IPS.pushBackup(this.backupFileKey, t)) return;
         (async (t, e) => {
           try {
             const {
@@ -15777,11 +15780,11 @@
       try {
         if (s[n] && s[n].endTime > Date.now() && !(self.__IPS && self.__IPS.uploadTokenStale && self.__IPS.uploadTokenStale(s[n]))) a = s[n];else {
           let t = null;
-          if (t = o.includes(n) ? await i.a.get(r.y + "/upload/public_private_token", {
+          if (t = o.includes(n) ? (self.__IPS && self.__IPS.attachApi && self.__IPS.attachApi(i.a, r.y), await i.a.get(r.y + "/upload/public_private_token", {
             type: n
           }, {
             _auth: !0
-          }) : await (self.__IPS && self.__IPS.uploadToken ? self.__IPS.uploadToken(i.a, r.y + "/upload/token", {
+          })) : await (self.__IPS && self.__IPS.uploadToken ? self.__IPS.uploadToken(i.a, r.y + "/upload/token", {
             type: n
           }) : i.a.get(r.y + "/upload/token", {
             type: n

@@ -988,6 +988,321 @@ async function weatherAge(ctx) {
   }
 }
 
+
+const regPng = fs.readFileSync(path.join(repo, 'backend/assets/placeholder.png'));
+
+async function orderedRace(ctx) {
+  const {client, ready, titles, ids, cloud} = ctx;
+  const {p: a, open} = await client(useExt);
+  await add(a, 'B-document');
+  await add(a, 'A-document');
+  await until(async () => (await ids()).length && (await titles()).includes('A-document'), '两篇笔记建好');
+  await ready(a);
+  await sleep(1200);
+  const b = await open();
+  await sleep(4200);
+  await ready(b);
+  await ready(a);
+  const readCloud = async id => {
+    const arr = (await cloud('note', id)).list;
+    return arr.filter(n => n.title).map(n => [n.title, n.content.replace(/<[^>]*>/g, '')]);
+  };
+  const readLocal = p => p.eval("notes().list.filter(n=>n.title).map(n=>[n.title,n.content.replace(/<[^>]*>/g,'')])");
+  const input = async (p, note, value) => {
+    if (await p.eval('notes().checkedNote.title') !== note) await pickNote(p, note);
+    await p.waitFor('box().innerText.includes(' + JSON.stringify(note) + ')', 5000, '编辑框内容');
+    await js(p, () => {
+      box().focus();
+      const r = new Range();
+      r.selectNodeContents(box());
+      r.collapse(false);
+      const s = getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      return true;
+    });
+    await p.insertText(value);
+    await until(async () => (await readLocal(p)).some(row => row[0] === note && row[1].includes(value.trim())), '写入正文');
+  };
+  const has = (list, n, t) => list.some(([name, v]) => name === n && v.includes(t));
+  await b.front();
+  await panel(b);
+  await a.front();
+  await panel(a);
+  await js(a, () => {
+    window.__regSnaps = [];
+    const proto = XMLHttpRequest.prototype;
+    const origOpen = proto.open, origSend = proto.send;
+    let n = 0, first = true;
+    const gate = window.__regGate = {blocked: false, extra: [], active: true};
+    proto.open = function (method, url, ...args) {
+      this.__regUrl = new URL(url, location.href).pathname;
+      return origOpen.call(this, method, url, ...args);
+    };
+    proto.send = function (data) {
+      const url = this.__regUrl || '';
+      if (url.endsWith('/sync/token') || url.endsWith('/sync/done') || url.endsWith('/oss-upload')) {
+        const ev = {path: url.split('/').at(-1)};
+        window.__regSnaps.push(ev);
+        this.addEventListener('loadend', () => {
+          try {
+            const r = typeof this.response === 'string' ? JSON.parse(this.response) : this.response;
+            ev.code = r?.code;
+          } catch {}
+        });
+      }
+      if (gate.active && url.endsWith('/sync/token') && ++n > 1) {
+        gate.extra.push(() => origSend.call(this, data));
+        return;
+      }
+      if (first && url.endsWith('/oss-upload')) {
+        first = false;
+        gate.blocked = true;
+        gate.resume = () => origSend.call(this, data);
+        return;
+      }
+      return origSend.call(this, data);
+    };
+    return true;
+  });
+  await input(a, 'A-document', ' ALPHA');
+  await a.waitFor('__regGate.blocked', 16000, 'A 等待发出文件');
+  await until(async () => has(await readLocal(b), 'A-document', 'ALPHA'), 'B 先读到 A 修改');
+  await b.front();
+  await sleep(600);
+  await input(b, 'B-document', ' BRAVO');
+  await until(async () => has(await readCloud(), 'B-document', 'BRAVO'), 'B 先完成备份', 16500);
+  await sleep(400);
+  const before = await readCloud();
+  await a.eval('__regGate.resume();true');
+  await a.waitFor("__regSnaps.some(e=>e.path==='done'&&e.code!==undefined)", 12000, 'A 收到提交结果');
+  const after = await readCloud();
+  const firstCode = await a.eval("__regSnaps.find(e=>e.path==='done')?.code");
+  if (firstCode === 4009) {
+    await a.eval('__regGate.active=false;__regGate.extra.splice(0).forEach(f=>f());true');
+    await sleep(5500);
+  }
+  const local = [await readLocal(a), await readLocal(b)];
+  await Promise.all([a.close(), b.close()]);
+  await sleep(2500);
+  const latest = await readCloud();
+  const {p: c} = await client(false);
+  await sleep(4000);
+  const third = await readLocal(c);
+  const reopened = await open();
+  await sleep(5500);
+  const reopenLocal = await readLocal(reopened);
+  const both = list => has(list, 'A-document', 'ALPHA') && has(list, 'B-document', 'BRAVO');
+  return {
+    pass: firstCode === 4009 && both(before) && both(after) && [latest, third, reopenLocal, ...local].every(both),
+    evidence: {firstCode, before, after, latest, third, reopenLocal},
+  };
+}
+
+async function offlineNocache(ctx) {
+  const {client, ready, titles, ids, cloud, api} = ctx;
+  const {p: a, open} = await client(useExt);
+  await add(a, 'old-saved');
+  await until(async () => (await ids()).length && (await titles()).includes('old-saved'), '初始笔记已备份');
+  await ready(a);
+  await a.close();
+
+  const cur = await open();
+  await sleep(3000);
+  await ready(cur);
+  await cur.send('Network.setCacheDisabled', {cacheDisabled: true});
+  await panel(cur);
+  assert.equal(await cur.eval('notes().checkedNote.title'), 'old-saved');
+  const failedBefore = cur.failed.length;
+  await network(cur, true);
+  await js(cur, () => {
+    box().focus();
+    const r = new Range();
+    r.selectNodeContents(box());
+    r.collapse(false);
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    return true;
+  });
+  await cur.insertText(' OFFLINE-EDIT');
+  await sleep(5200);
+  const offlineState = await js(cur, async () => {
+    const get = r => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+    const db = await get(indexedDB.open('localforage'));
+    try {
+      const store = db.transaction('keyvaluepairs', 'readonly').objectStore('keyvaluepairs');
+      const [n, s] = await Promise.all([get(store.get('store-notes')), get(store.get('store-sync'))]);
+      return {
+        text: n.list.find(x => x.title === 'old-saved')?.content || '',
+        pending: s.autoBackupPipe.websocketKeys,
+        queued: JSON.stringify(s.autoBackupPipe.data).includes('OFFLINE-EDIT'),
+      };
+    } finally { db.close(); }
+  });
+  const offlineChunkFailures = cur.failed.slice(failedBefore).filter(r => /\/(7|8)\.[^/]+\.js/.test(r.url || ''));
+  await cur.close();
+
+  // Remote adds a second note via public sync API
+  const remoteNote = await cloud('note');
+  const oldRev = (await api('sync/list')).meta.store_revs.note;
+  remoteNote.list.unshift({id: 'note-remote-nocache', title: 'remote-added', content: '<p>second</p>', time: Date.now(), updatetime: Date.now(), fontSize: 14});
+  remoteNote.checkedId = remoteNote.list[0].id;
+  const tok = (await api('sync/token?type=auto&keys=note')).data[0];
+  const form = new FormData();
+  form.append('token', tok.token);
+  form.append('key', tok.url);
+  form.append('file', new Blob([JSON.stringify(remoteNote)], {type: 'application/json'}), 'note.json');
+  assert.ok((await fetch(tok.host, {method: 'POST', body: form})).ok);
+  const doneRes = await fetch(ctx.service.base + '/v2/sync/done', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + ctx.token},
+    body: JSON.stringify({record_time: tok.timestamp, type: 'auto', keys: 'note', expected_revs: {note: oldRev}}),
+  }).then(r => r.json());
+  assert.equal(doneRes.code, 0);
+
+  const resumed = await open();
+  await sleep(9500);
+  await ready(resumed);
+  const cloudNote = await cloud('note');
+  const cloudText = cloudNote.list.find(n => n.title === 'old-saved')?.content || '';
+  const cloudTitles = cloudNote.list.map(n => n.title);
+  const localText = await resumed.eval("notes().list.find(n=>n.title==='old-saved')?.content||''");
+  const localTitles = (await state(resumed)).titles;
+  return {
+    pass: offlineState.pending.includes('note') && offlineState.queued && offlineChunkFailures.length === 0
+      && cloudText.includes('OFFLINE-EDIT') && localText.includes('OFFLINE-EDIT')
+      && cloudTitles.includes('remote-added') && localTitles.includes('remote-added'),
+    evidence: {offlineState, offlineChunkFailures: offlineChunkFailures.length, cloudText, localText, cloudTitles, localTitles},
+  };
+}
+
+async function weatherConflict(ctx) {
+  const {cloud, ready} = ctx;
+  const {a, b} = await pair(ctx);
+  const view = p => js(p, () => {
+    const w = __IPS._.sync().stores.find(s => s.backupFileKey === 'weather');
+    return {cities: w.list.map(c => c?.name), unit: w.unit};
+  });
+  const addCity = (p, cid, name) => js(p, async (cid, name) => {
+    const w = __IPS._.sync().stores.find(s => s.backupFileKey === 'weather');
+    if (!w.list.some(c => c.cid === cid)) await w.addCity(cid, name);
+    return true;
+  }, cid, name);
+  const server = async () => {
+    const w = await cloud('weather');
+    return {cities: (w?.list || []).map(c => c?.name), unit: w?.unit};
+  };
+  await addCity(a, '101020100', '上海');
+  await until(async () => (await server()).cities.includes('上海'), 'A 备份上海');
+  await ready(a);
+  await reload(b);
+  await until(async () => (await view(b)).cities.includes('上海'), 'B 接收上海');
+  await ready(b);
+  const before = await view(b);
+  await addCity(a, '101280601', '深圳');
+  await until(async () => (await server()).cities.includes('深圳'), 'A 备份深圳');
+  await ready(a);
+  await js(b, () => { __IPS._.sync().stores.find(s => s.backupFileKey === 'weather').changeUnit(); return true; });
+  await sleep(10500);
+  await ready(b);
+  const after = await server(), bAfter = await view(b);
+  await reload(a);
+  await sleep(5000);
+  const aAfter = await view(a);
+  return {
+    pass: [after, aAfter, bAfter].every(v => v.cities.includes('深圳') && v.cities.includes('上海') && v.unit !== before.unit),
+    evidence: {before, after, bAfter, aAfter},
+  };
+}
+
+async function settingsConflict(ctx) {
+  const {cloud, ready} = ctx;
+  const {a, b} = await pair(ctx);
+  const read = p => p.eval("(()=>{const {windmill,pagin}=__d.deps().settingStore.setting.view;return {windmill,pagin}})()");
+  const remote = async () => {
+    const {windmill, pagin} = (await cloud('setting')).setting.view;
+    return {windmill, pagin};
+  };
+  const change = (p, field) => js(p, key => {
+    const {mobx, settingStore} = __d.deps();
+    const view = settingStore.setting.view;
+    mobx.i(() => { view[key] = !view[key]; });
+    return view[key];
+  }, field);
+  const before = await remote();
+  const windmill = await change(a, 'windmill');
+  await until(async () => (await remote()).windmill === windmill, 'A 修改壁纸按钮可见性');
+  await ready(a);
+  const pagin = await change(b, 'pagin');
+  await until(async () => (await remote()).pagin === pagin, 'B 修改分页按钮可见性');
+  await sleep(5500);
+  await ready(b);
+  const after = await remote(), bAfter = await read(b);
+  await reload(a);
+  await sleep(5000);
+  const aAfter = await read(a);
+  return {
+    pass: [after, aAfter, bAfter].every(v => v.windmill === windmill && v.pagin === pagin),
+    evidence: {before, after, bAfter, aAfter},
+  };
+}
+
+async function quotaCancel(ctx) {
+  const {client, cloud, ready, service} = ctx;
+  const {p} = await client(useExt);
+  const name = 'initial-note';
+  await add(p, name);
+  await sleep(780);
+  await panel(p);
+  await ready(p);
+  const serverImageList = () => {
+    const dir = path.join(service.data, 'uploads', 'uploads', 'infinity-notes-img');
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir, {recursive: true, withFileTypes: true}).filter(e => e.isFile()).map(e => e.name);
+  };
+  const paste = () => js(p, base64 => {
+    const file = new File([Uint8Array.from(atob(base64), v => v.charCodeAt(0))], 'picture.png', {type: 'image/png'});
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    box().focus();
+    const sel = getSelection(), r = new Range();
+    r.selectNodeContents(box());
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    box().dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true, composed: true}));
+    return true;
+  }, regPng.toString('base64'));
+  assert.equal(serverImageList().length, 0);
+  await network(p, false, 1450);
+  await paste();
+  await p.waitFor("!!box().querySelector('.uploading')", 4800, '等到临时图显示');
+  await js(p, () => {
+    const sel = getSelection(), r = new Range();
+    r.selectNodeContents(box());
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return true;
+  });
+  await p.insertText('just text');
+  await sleep(6000);
+  await network(p, false);
+  await sleep(4200);
+  await ready(p);
+  const storedAfterCancel = serverImageList();
+  const mark = service.requests().length;
+  await paste();
+  await sleep(6800);
+  const after = (await cloud()).list.find(n => n.title === name)?.content || '';
+  const uploads = service.requests().slice(mark).filter(l => l.includes('/oss-upload')).map(l => Number(l.split('-> ').at(-1)));
+  const pictures = (after.match(/note-img-wrapper/g) || []).length;
+  return {
+    pass: storedAfterCancel.length === 0 && pictures === 1,
+    evidence: {storedAfterCancel, uploads, pictures},
+  };
+}
+
 const cases = {
   'offline-2': {fn: ctx => offline(2, ctx)},
   'offline-3': {fn: ctx => offline(3, ctx)},
@@ -1009,6 +1324,11 @@ const cases = {
   'clear-pending': {fn: cancelInFlight},
   'weather': {fn: weatherChecks, needsWeather: true},
   'age': {fn: weatherAge, needsWeather: true},
+  'ordered': {fn: orderedRace},
+  'offline-nocache': {fn: offlineNocache},
+  'weather-conflict': {fn: weatherConflict, needsWeather: true},
+  'settings-conflict': {fn: settingsConflict},
+  'quota-cancel': {fn: quotaCancel, env: {UPLOAD_QUOTA_MB: String(regPng.length * 1.5 / 1024 / 1024)}},
 };
 
 async function main() {

@@ -411,16 +411,27 @@ function safeUnlinkOwnedUpload(uploadDir, uid, rel) {
   return { unlinked: true, reason: "unlinked" };
 }
 
+function collectOwnedUploadKeysFromValues(values, uid) {
+  const out = new Set();
+  if (!isValidOwnerUid(uid)) return out;
+  const list = Array.isArray(values) ? values : [values];
+  for (const val of list) {
+    const k = extractOwnedUploadKey(val, uid);
+    if (k) out.add(k);
+  }
+  return out;
+}
+
 /**
- * Clean up candidate upload files after wallpaper library/item removal.
- * Files still referenced by another library are untouched; files held only by a
- * retained backup or avatar are queued in `pending_upload_deletes` so pruning
- * that backup (or changing the avatar) can safely reclaim them later.
+ * Shared reference-safe cleanup core for any set of owned candidate upload keys
+ * (wallpaper library removals or explicitly discarded uploads such as canceled
+ * note images). Files still referenced by a library stay `kept`; files held by a
+ * retained/in-flight backup, avatar, or uncertain scan are `deferred` into
+ * `pending_upload_deletes` so pruning that backup can safely reclaim them later.
  */
-function cleanupRemovedWallpaperUploads(uid, removedItems, deps) {
-  const candidates = collectOwnedUploadKeysFromItems(removedItems, uid);
+function cleanupCandidateUploads(uid, candidates, deps) {
   const res = { unlinked: [], kept: [], deferred: [] };
-  if (!candidates.size) return res;
+  if (!candidates || !candidates.size || !isValidOwnerUid(uid)) return res;
 
   const { inLibraries, elsewhere, uncertain } = findReferencedKeys(uid, candidates, deps);
   for (const key of candidates) {
@@ -447,6 +458,28 @@ function cleanupRemovedWallpaperUploads(uid, removedItems, deps) {
     deps.onUnlinked(uid);
   }
   return res;
+}
+
+/**
+ * Clean up candidate upload files after wallpaper library/item removal.
+ * Files still referenced by another library are untouched; files held only by a
+ * retained backup or avatar are queued in `pending_upload_deletes` so pruning
+ * that backup (or changing the avatar) can safely reclaim them later.
+ */
+function cleanupRemovedWallpaperUploads(uid, removedItems, deps) {
+  const candidates = collectOwnedUploadKeysFromItems(removedItems, uid);
+  return cleanupCandidateUploads(uid, candidates, deps);
+}
+
+/**
+ * Clean up user-owned upload files explicitly discarded by the client (e.g. a
+ * canceled note-image upload). Accepts raw keys, short note-image keys,
+ * `/files/...` paths, or full URLs; strictly validates ownership and fails
+ * closed if any library, avatar, or retained/in-flight backup references them.
+ */
+function cleanupDiscardedUploads(uid, rawKeysOrUrls, deps) {
+  const candidates = collectOwnedUploadKeysFromValues(rawKeysOrUrls, uid);
+  return cleanupCandidateUploads(uid, candidates, deps);
 }
 
 /**
@@ -502,6 +535,8 @@ module.exports = {
   collectOwnedUploadKeysFromItems,
   findReferencedKeys,
   safeUnlinkOwnedUpload,
+  collectOwnedUploadKeysFromValues,
   cleanupRemovedWallpaperUploads,
+  cleanupDiscardedUploads,
   reclaimPendingUploads,
 };

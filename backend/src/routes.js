@@ -21,7 +21,7 @@ const {
   saveUser, deleteUser, bumpTokenEpoch,
   withImmediateTransaction,
   addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
-  listSyncEvents, getStoreRevs,
+  listSyncEvents, listNoteHashes, getStoreRevs, getFreshRevs,
   listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
   addPendingUploadDelete, removePendingUploadDelete, listPendingUploadDeletes,
   setLiked, listLiked, setCollected, listCollected,
@@ -37,7 +37,7 @@ const {
 } = require("./auth");
 const { rateLimit } = require("./ratelimit");
 const anon = require("./anon-upload");
-const { cleanupRemovedWallpaperUploads, reclaimPendingUploads } = require("./upload-cleanup");
+const { cleanupRemovedWallpaperUploads, cleanupDiscardedUploads, reclaimPendingUploads } = require("./upload-cleanup");
 const { ensurePackage, extensionInfo } = require("./extension-package");
 const { wallpaperList, wallpaperListForSource, ENGINES } = require("./content");
 const wallpaperUpstream = require("./wallpaper-upstream");
@@ -235,6 +235,7 @@ const AUTH_PATHS = new Set([
   "/v2/get_custom_color", "/v2/add_custom_color",
   "/v2/set_custom_color_items", "/v2/remove_custom_color",
   "/v2/upload/public_private_token",
+  "/v2/upload/discard",
   // No client code calls this one; it stays closed.
   "/v2/upload_wallpaper",
   "/v2/check_token",
@@ -322,6 +323,18 @@ const BACKUP_STORES = ["site", "setting", "wallpaper", "searcher", "todo", "note
 function validSyncKeys(list) {
   return [...new Set((Array.isArray(list) ? list : []).map((k) => String(k)).filter((k) => SYNC_KEY_RE.test(k)))];
 }
+/** Check whether `fp` is a regular file. Confirmed absence (ENOENT / ENOTDIR)
+ * returns false; any other filesystem error (EACCES, EIO, etc.) is rethrown so
+ * callers never mistake a transient I/O or permission error for "missing". */
+function statFileStrict(fp) {
+  if (!fp) return false;
+  try {
+    return fs.statSync(fp).isFile();
+  } catch (e) {
+    if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) return false;
+    throw e;
+  }
+}
 function isFile(fp) {
   try { return !!fp && fs.statSync(fp).isFile(); } catch (e) { return false; }
 }
@@ -335,31 +348,93 @@ function latestSnapshot(uid, type) {
   for (const rec of listBackups(uid, type)) {
     if (!RECORD_ID_RE.test(String(rec.id))) continue;
     for (const k of validSyncKeys(rec.keys)) {
-      if (!out.has(k) && isFile(safeJoin(base, `${rec.id}/${k}.json`))) out.set(k, String(rec.id));
+      if (!out.has(k) && statFileStrict(safeJoin(base, `${rec.id}/${k}.json`))) out.set(k, String(rec.id));
     }
   }
   return out;
 }
 /** Complete the record being committed in `dir`: every key it did not
  * upload is taken over from the newest copy (a hard link where the
- * filesystem has them, a copy otherwise). Returns all keys of the record. */
+ * filesystem has them, a copy otherwise). Fails loudly if any expected store
+ * cannot be linked/copied and verified on disk, so callers abort the commit
+ * instead of committing an incomplete snapshot and pruning intact history. */
 function carryForward(uid, type, dir, uploaded, snapshot = latestSnapshot(uid, type)) {
   const keys = uploaded.slice();
+  const keySet = new Set(keys);
   const base = syncTypeDir(uid, type);
+  if (!base) {
+    if (snapshot.size > 0) throw new Error("invalid sync directory");
+    return keys;
+  }
   for (const [k, recordId] of snapshot) {
     if (keys.length >= SNAPSHOT_MAX_KEYS) break;
-    if (keys.includes(k)) continue;
+    if (keySet.has(k)) continue;
     const src = safeJoin(base, `${recordId}/${k}.json`);
     const dst = safeJoin(dir, `${k}.json`);
-    if (!src || !dst || src === dst) continue;
-    try {
-      if (!isFile(dst)) {
-        try { fs.linkSync(src, dst); } catch (e) { fs.copyFileSync(src, dst); }
+    if (!src || !dst) {
+      throw new Error(`invalid carry-forward path for store ${k}`);
+    }
+    if (src !== dst) {
+      if (!statFileStrict(dst)) {
+        try {
+          fs.linkSync(src, dst);
+        } catch (linkErr) {
+          fs.copyFileSync(src, dst);
+        }
       }
-      keys.push(k);
-    } catch (e) { /* the old copy vanished; this record goes without it */ }
+    }
+    if (!statFileStrict(dst)) {
+      throw new Error(`carried-forward store ${k} missing after link/copy`);
+    }
+    keySet.add(k);
+    keys.push(k);
   }
   return keys;
+}
+function canonicalJson(v) {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? "null" : canonicalJson(x))).join(",")}]`;
+  const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(",")}}`;
+}
+/** Canonical SHA-256 hash of a note snapshot's `list` array (ignoring UI-only
+ * `checkedId`). Returns null if the file is unreadable or has no `list` array. */
+function readNoteListHash(fp) {
+  if (!fp) return null;
+  try {
+    const st = fs.statSync(fp);
+    if (!st.isFile() || st.size > 16 * 1024 * 1024) return null;
+    const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.list)) return null;
+    return crypto.createHash("sha256").update(canonicalJson(parsed.list)).digest("hex");
+  } catch (e) {
+    return null;
+  }
+}
+/** Classify a legacy (no `expected_revs`) `note` upload against the current
+ * latest snapshot and older snapshots/history:
+ * - `"noop"`:  `list` equals the latest snapshot's `list` (selection-only click on latest)
+ * - `"stale"`: `list` differs from latest AND equals an older snapshot's `list`
+ *              (old extension's `checkedId`-click upload bug on a stale snapshot)
+ * - `"edit"`:  genuine content change (or non-list test payload) */
+function classifyLegacyNoteUpload(uid, type, dir, known) {
+  const uploadedHash = readNoteListHash(safeJoin(dir, "note.json"));
+  if (!uploadedHash) return "edit";
+  const base = syncTypeDir(uid, type);
+  const latestRecId = known && known.get("note");
+  if (!base || !latestRecId) return "edit";
+  const latestHash = readNoteListHash(safeJoin(base, `${latestRecId}/note.json`));
+  if (!latestHash) return "edit";
+  if (uploadedHash === latestHash) return "noop";
+  for (const rec of listBackups(uid, type)) {
+    const rid = String(rec.id);
+    if (rid === latestRecId || !RECORD_ID_RE.test(rid)) continue;
+    const h = readNoteListHash(safeJoin(base, `${rid}/note.json`));
+    if (h && h === uploadedHash) return "stale";
+  }
+  const historicalHashes = listNoteHashes(uid, type);
+  if (historicalHashes.has(uploadedHash)) return "stale";
+  return "edit";
 }
 /* The upload-token timestamp names the record's directory. Two devices of
  * one account asking in the same millisecond must not share it. */
@@ -400,6 +475,18 @@ function changedSince(uid, type, baseId) {
  * as present in `store_revs`. */
 function activeStoreRevs(uid, type, snapshot) {
   const revs = getStoreRevs(uid, type);
+  if (!snapshot) return revs;
+  const out = {};
+  for (const [k, v] of Object.entries(revs)) {
+    if (snapshot.has(k)) out[k] = v;
+  }
+  return out;
+}
+/** Per-store download-trigger revision map (ONLY fresh keys — excludes
+ * missing-store restorations so already-synced devices keep their local copy),
+ * scoped to keys present in `snapshot` when provided. */
+function activeFreshRevs(uid, type, snapshot) {
+  const revs = getFreshRevs(uid, type);
   if (!snapshot) return revs;
   const out = {};
   for (const [k, v] of Object.entries(revs)) {
@@ -1293,13 +1380,22 @@ document.getElementById("ok").onclick = function(){
     reclaimPendingUploads(uid, uploadCleanupDeps(me));
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     const auto = listBackups(uid, "auto");
-    const have = auto.length ? latestSnapshot(uid, "auto") : null;
+    let have = null;
+    if (auto.length) {
+      try {
+        have = latestSnapshot(uid, "auto");
+      } catch (e) {
+        console.error("sync/list snapshot stat error:", e.message || e);
+        return sendJson(res, 500, errEnvelope(5000, "backup storage error"), req.headers.origin);
+      }
+    }
     return sendJson(res, 200, envelope({}, {
       auto: auto.map(fmt),
       manual: listBackups(uid, "manual").map(fmt),
       // With no backup at all the client uploads everything by itself.
       missing: have ? BACKUP_STORES.filter((k) => !have.has(k)) : [],
       store_revs: have ? activeStoreRevs(uid, "auto", have) : {},
+      fresh_revs: have ? activeFreshRevs(uid, "auto", have) : {},
     }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/token") {
@@ -1334,28 +1430,45 @@ document.getElementById("ok").onclick = function(){
     const base = type ? syncTypeDir(uid, type) : null;
     const dir = base && Number.isSafeInteger(recordTime) && recordTime > 0
       ? safeJoin(base, String(recordTime)) : null;
+    const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
+    const recId = String(recordTime);
     // Only what really arrived counts: a key without its file would make
-    // every later download of this record fail.
-    const uploaded = dir ? syncKeys(body.keys).filter((k) => isFile(safeJoin(dir, `${k}.json`))) : [];
+    // every later download of this record fail. Distinguish confirmed ENOENT
+    // from I/O or permission failures via statFileStrict.
+    let uploaded;
+    try {
+      uploaded = dir ? syncKeys(body.keys).filter((k) => statFileStrict(safeJoin(dir, `${k}.json`))) : [];
+    } catch (e) {
+      console.error("sync/done stat error:", e.message || e);
+      return sendJson(res, 500, errEnvelope(5000, "backup storage error"), req.headers.origin);
+    }
     if (!uploaded.length) {
       return sendJson(res, 200, errEnvelope(4000, "backup upload not found"), req.headers.origin);
     }
     // Optional optimistic CAS map: `{ [storeKey]: "<recordIdOrEmpty>" }`.
-    // Omitting it or sending a non-object preserves legacy client behavior.
+    // Omitting it or sending a non-object preserves legacy client behavior,
+    // with targeted protection against stale click-only `note` overwrites.
     const expectedRevs = body.expected_revs && typeof body.expected_revs === "object" && !Array.isArray(body.expected_revs)
       ? body.expected_revs : null;
-    const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
-    const recId = String(recordTime);
 
     const outcome = withImmediateTransaction(({ abort }) => {
       // Idempotent retry: if this exact recordTime is already committed, do not
       // treat it as a conflict or insert a duplicate backup row.
       if (!findBackup(uid, type, recId)) {
-        const known = type === "auto" ? latestSnapshot(uid, type) : null;
+        let known = null;
+        if (type === "auto") {
+          try {
+            known = latestSnapshot(uid, type);
+          } catch (e) {
+            abort({ storageError: e });
+          }
+        }
+        let effectiveUploaded = uploaded.slice();
         if (type === "auto" && expectedRevs) {
           const currentRevs = activeStoreRevs(uid, type, known);
+          const currentFreshRevs = activeFreshRevs(uid, type, known);
           const conflictKeys = [];
-          for (const k of uploaded) {
+          for (const k of effectiveUploaded) {
             if (!Object.prototype.hasOwnProperty.call(expectedRevs, k)) continue;
             const cur = currentRevs[k] ? String(currentRevs[k]) : "";
             const rawExp = expectedRevs[k];
@@ -1365,25 +1478,96 @@ document.getElementById("ok").onclick = function(){
           }
           if (conflictKeys.length > 0) {
             const meta = listBackups(uid, type).map(fmt);
-            abort({ conflict: true, conflictKeys, currentRevs, meta });
+            abort({ conflict: true, conflictKeys, currentRevs, currentFreshRevs, meta });
+          }
+        } else if (type === "auto" && !expectedRevs && known && known.has("note") && effectiveUploaded.includes("note")) {
+          const noteCheck = classifyLegacyNoteUpload(uid, type, dir, known);
+          if (noteCheck === "stale") {
+            const rest = effectiveUploaded.filter((k) => k !== "note");
+            if (!rest.length) {
+              const currentRevs = activeStoreRevs(uid, type, known);
+              const currentFreshRevs = activeFreshRevs(uid, type, known);
+              const meta = listBackups(uid, type).map(fmt);
+              abort({ conflict: true, conflictKeys: ["note"], currentRevs, currentFreshRevs, meta });
+            }
+            // Mixed legacy batch (e.g. stale click-only `note` still queued
+            // alongside a real `setting` edit): drop `dir/note.json` so
+            // `carryForward` keeps the latest cloud `note` intact while
+            // letting the remaining stores commit.
+            const staleNotePath = safeJoin(dir, "note.json");
+            try { if (staleNotePath) fs.unlinkSync(staleNotePath); } catch (e) {
+              if (!e || e.code !== "ENOENT") abort({ carryError: e });
+            }
+            effectiveUploaded = rest;
+          } else if (noteCheck === "noop") {
+            const rest = effectiveUploaded.filter((k) => k !== "note");
+            if (!rest.length) {
+              const store_revs = activeStoreRevs(uid, type, known);
+              const fresh_revs = activeFreshRevs(uid, type, known);
+              const meta = listBackups(uid, type).map(fmt);
+              abort({ noop: true, store_revs, fresh_revs, meta });
+            }
+            const noopNotePath = safeJoin(dir, "note.json");
+            try { if (noopNotePath) fs.unlinkSync(noopNotePath); } catch (e) {
+              if (!e || e.code !== "ENOENT") abort({ carryError: e });
+            }
+            effectiveUploaded = rest;
           }
         }
-        const keys = type === "auto" ? carryForward(uid, type, dir, uploaded, known) : uploaded;
+        let keys;
+        if (type === "auto") {
+          try {
+            keys = carryForward(uid, type, dir, effectiveUploaded, known);
+          } catch (e) {
+            abort({ carryError: e });
+          }
+        } else {
+          keys = effectiveUploaded;
+        }
         // A store the cloud held no copy of (when the cloud already has a snapshot)
         // is being restored, not changed (see BACKUP_STORES): it must not replace
         // what the other devices of the account have, so it does not count as
-        // uploaded-after-`base`. On the very first backup (`known.size === 0`),
-        // every uploaded store is fresh so initial per-store revisions are stored.
-        const fresh = known && known.size ? uploaded.filter((k) => known.has(k)) : uploaded;
-        addBackup(uid, type, recId, "pc", keys, recordTime, fresh);
+        // uploaded-after-`base` or advance `sync_fresh_revs`. `sync_store_revs`
+        // records every uploaded store (including restorations) so concurrent
+        // writers cannot silently overwrite one another via `expected_revs` CAS.
+        const fresh = known && known.size ? effectiveUploaded.filter((k) => known.has(k)) : effectiveUploaded;
+        const noteHash = type === "auto" && keys.includes("note")
+          ? readNoteListHash(safeJoin(dir, "note.json"))
+          : null;
+        addBackup(uid, type, recId, "pc", keys, recordTime, fresh, effectiveUploaded, noteHash);
       }
       const prunedIds = pruneBackups(uid, type, 3);
+      let afterSnap = null;
+      if (type === "auto") {
+        try {
+          afterSnap = latestSnapshot(uid, type);
+        } catch (e) {
+          abort({ storageError: e });
+        }
+      }
       const store_revs = type === "auto"
-        ? activeStoreRevs(uid, type, latestSnapshot(uid, type))
+        ? activeStoreRevs(uid, type, afterSnap)
         : getStoreRevs(uid, type);
+      const fresh_revs = type === "auto"
+        ? activeFreshRevs(uid, type, afterSnap)
+        : getFreshRevs(uid, type);
       const meta = listBackups(uid, type).map(fmt);
-      return { conflict: false, prunedIds, store_revs, meta };
+      return { conflict: false, prunedIds, store_revs, fresh_revs, meta };
     });
+
+    if (outcome.carryError || outcome.storageError) {
+      const err = outcome.carryError || outcome.storageError;
+      console.error("sync/done snapshot error:", err && err.message ? err.message : err);
+      removeBackupFiles(uid, type, recId);
+      reclaimPendingUploads(uid, uploadCleanupDeps(me));
+      return sendJson(res, 500, errEnvelope(5000, outcome.carryError ? "backup snapshot incomplete" : "backup storage error"), req.headers.origin);
+    }
+
+    if (outcome.noop) {
+      removeBackupFiles(uid, type, recId);
+      reclaimPendingUploads(uid, uploadCleanupDeps(me));
+      return sendJson(res, 200, envelope({ store_revs: outcome.store_revs, fresh_revs: outcome.fresh_revs }, outcome.meta), req.headers.origin);
+    }
 
     if (outcome.conflict) {
       // Remove the rejected upload directory so no orphan directory stays behind.
@@ -1392,7 +1576,11 @@ document.getElementById("ok").onclick = function(){
       return sendJson(res, 200, {
         code: 4009,
         message: "sync conflict",
-        data: { conflict_keys: outcome.conflictKeys, store_revs: outcome.currentRevs },
+        data: {
+          conflict_keys: outcome.conflictKeys,
+          store_revs: outcome.currentRevs,
+          fresh_revs: outcome.currentFreshRevs,
+        },
         meta: outcome.meta,
       }, req.headers.origin);
     }
@@ -1402,7 +1590,7 @@ document.getElementById("ok").onclick = function(){
     }
     pruneOrphanSyncDirs(uid, type);
     reclaimPendingUploads(uid, uploadCleanupDeps(me));
-    return sendJson(res, 200, envelope({ store_revs: outcome.store_revs }, outcome.meta), req.headers.origin);
+    return sendJson(res, 200, envelope({ store_revs: outcome.store_revs, fresh_revs: outcome.fresh_revs }, outcome.meta), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/download_url") {
     const id = str(q.get("id"), 32) || "latest";
@@ -1411,24 +1599,29 @@ document.getElementById("ok").onclick = function(){
     const explicitSubset = !!(wanted && wanted !== "all");
     // key -> id of the record directory that holds it
     let files = new Map();
-    if (type && id === "latest") {
-      files = latestSnapshot(uid, type);
-      // When the client asks for an explicit subset (`keys=note,...`), honor
-      // those keys directly without letting `base` strip them. Otherwise,
-      // narrow by durable `sync_events` committed after `base` so unchanged
-      // stores are never pushed over unsynced local edits.
-      if (!explicitSubset) {
-        const changed = changedSince(uid, type, str(q.get("base"), 32));
-        if (changed) for (const k of [...files.keys()]) if (!changed.has(k)) files.delete(k);
-      }
-    } else if (type) {
-      const rec = findBackup(uid, type, id);
-      const base = syncTypeDir(uid, type);
-      if (rec && base && RECORD_ID_RE.test(String(rec.id))) {
-        for (const k of validSyncKeys(rec.keys)) {
-          if (isFile(safeJoin(base, `${rec.id}/${k}.json`))) files.set(k, String(rec.id));
+    try {
+      if (type && id === "latest") {
+        files = latestSnapshot(uid, type);
+        // When the client asks for an explicit subset (`keys=note,...`), honor
+        // those keys directly without letting `base` strip them. Otherwise,
+        // narrow by durable `sync_events` committed after `base` so unchanged
+        // stores are never pushed over unsynced local edits.
+        if (!explicitSubset) {
+          const changed = changedSince(uid, type, str(q.get("base"), 32));
+          if (changed) for (const k of [...files.keys()]) if (!changed.has(k)) files.delete(k);
+        }
+      } else if (type) {
+        const rec = findBackup(uid, type, id);
+        const base = syncTypeDir(uid, type);
+        if (rec && base && RECORD_ID_RE.test(String(rec.id))) {
+          for (const k of validSyncKeys(rec.keys)) {
+            if (statFileStrict(safeJoin(base, `${rec.id}/${k}.json`))) files.set(k, String(rec.id));
+          }
         }
       }
+    } catch (e) {
+      console.error("sync/download_url stat error:", e.message || e);
+      return sendJson(res, 500, errEnvelope(5000, "backup storage error"), req.headers.origin);
     }
     if (explicitSubset) {
       const only = new Set(syncKeys(wanted));
@@ -1821,6 +2014,24 @@ document.getElementById("ok").onclick = function(){
     if (tooMany(req, res, "anon-upload-token", anon.LIMITS.tokensPer10Min, 10 * 60 * 1000)) return;
     if (anon.poolFull()) return refuse(4014, ANON_FULL_MESSAGE);
     return grant(anon.anonPrefix(type));
+  }
+  if (method === "POST" && p === "/v2/upload/discard") {
+    if (tooManyFor(req, res, `upload-discard:${uid}`, 120, 60 * 1000)) return;
+    const rawInputs = [];
+    if (typeof body.key === "string" && body.key) rawInputs.push(body.key);
+    if (typeof body.url === "string" && body.url) rawInputs.push(body.url);
+    if (Array.isArray(body.keys)) {
+      for (const item of body.keys.slice(0, 50)) {
+        if (typeof item === "string" && item) rawInputs.push(item);
+      }
+    }
+    if (Array.isArray(body.urls)) {
+      for (const item of body.urls.slice(0, 50)) {
+        if (typeof item === "string" && item) rawInputs.push(item);
+      }
+    }
+    const result = cleanupDiscardedUploads(uid, rawInputs.slice(0, 50), uploadCleanupDeps(me));
+    return sendJson(res, 200, envelope(result), req.headers.origin);
   }
 
   /* ---- secondary --------------------------------------------------- */

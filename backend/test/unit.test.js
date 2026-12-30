@@ -555,13 +555,33 @@ test("db: sync_events outlives 3-snapshot backup pruning and prunes to rolling w
   db.pruneSyncEvents(uid, "auto", 4);
   assert.deepEqual(db.listSyncEvents(uid, "auto").map((r) => r.id), ["2010", "2009", "2008", "2007"]);
 });
-test("db: sync_store_revs updates only for fresh keys (never carried-forward or empty fresh)", () => {
+test("db: sync_store_revs tracks all written keys while sync_fresh_revs tracks fresh keys only", () => {
   const uid = "u-store-revs";
-  db.addBackup(uid, "auto", "10", "pc", ["site", "note", "setting"], 10, ["site", "note", "setting"]);
-  db.addBackup(uid, "auto", "20", "pc", ["site", "note", "setting"], 20, ["note"]);
-  db.addBackup(uid, "auto", "30", "pc", ["site", "note", "setting"], 30, ["setting"]);
-  db.addBackup(uid, "auto", "40", "pc", ["site", "note", "setting", "todo"], 40, []);
-  assert.deepEqual(db.getStoreRevs(uid, "auto"), { site: "10", note: "20", setting: "30" });
+  db.addBackup(uid, "auto", "10", "pc", ["site", "note", "setting"], 10, ["site", "note", "setting"], ["site", "note", "setting"]);
+  db.addBackup(uid, "auto", "20", "pc", ["site", "note", "setting"], 20, ["note"], ["note"]);
+  db.addBackup(uid, "auto", "30", "pc", ["site", "note", "setting"], 30, ["setting"], ["setting"]);
+  // Missing-store restoration: fresh=[], written=["todo"]
+  db.addBackup(uid, "auto", "40", "pc", ["site", "note", "setting", "todo"], 40, [], ["todo"]);
+  assert.deepEqual(db.getFreshRevs(uid, "auto"), { site: "10", note: "20", setting: "30" });
+  assert.deepEqual(db.getStoreRevs(uid, "auto"), { site: "10", note: "20", setting: "30", todo: "40" });
+
+  // Wave-4 -> Wave-5 DB upgrade backfill: sync_events & sync_store_revs exist (from Wave 4),
+  // sync_fresh_revs is empty, and a Wave-4 backup restored `note` with fresh=[].
+  const uidUpgrade = "u-wave4-upgrade";
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, 'auto', ?, 'pc', ?, ?, ?)")
+    .run(uidUpgrade, "501", JSON.stringify(["setting"]), 501, JSON.stringify(["setting"]));
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, 'auto', ?, 'pc', ?, ?, ?)")
+    .run(uidUpgrade, "502", JSON.stringify(["setting", "note"]), 502, JSON.stringify([]));
+  db.db.prepare("INSERT INTO sync_events(uid, type, record_id, fresh_json, ts) VALUES(?, 'auto', ?, ?, ?)")
+    .run(uidUpgrade, "501", JSON.stringify(["setting"]), 501);
+  db.db.prepare("INSERT INTO sync_events(uid, type, record_id, fresh_json, ts) VALUES(?, 'auto', ?, ?, ?)")
+    .run(uidUpgrade, "502", JSON.stringify([]), 502);
+  db.db.prepare("INSERT INTO sync_store_revs(uid, type, store_key, record_id, ts) VALUES(?, 'auto', 'setting', '501', 501)")
+    .run(uidUpgrade);
+  assert.deepEqual(db.getFreshRevs(uidUpgrade, "auto"), { setting: "501" });
+  assert.deepEqual(db.getStoreRevs(uidUpgrade, "auto"), { setting: "501", note: "502" });
+  db.deleteUser(uidUpgrade);
+  assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM sync_fresh_revs WHERE uid = ?").get(uidUpgrade).n, 0);
 });
 test("db: pre-migration backups backfill sync_events and sync_store_revs on read and before prune", () => {
   const uid1 = "u-legacy-read";
@@ -1800,4 +1820,273 @@ test("routes: serveWeb sets no-cache for HTML/serviceworker/unversioned scripts 
   const rVer = await headWeb("/private-sites.js?v=0.0.5-1234abcd");
   assert.equal(rVer.status, 200);
   assert.equal(rVer.headers["Cache-Control"], "public, max-age=600");
+});
+
+test("routes: carryForward aborts commit on link+copy failure and statFileStrict distinguishes EACCES from ENOENT", async () => {
+  const { handle } = require("../src/routes");
+  const user = db.createUser({ email: "carry-strict@test.local", password: "x", name: "CarryStrict" });
+  const { token } = issueTokens(user.uid);
+  const syncBase = path.join(cfg.uploadDir, "sync", user.uid, "auto");
+
+  const stageFiles = (recId, map) => {
+    const dir = path.join(syncBase, String(recId));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [k, v] of Object.entries(map)) {
+      fs.writeFileSync(path.join(dir, `${k}.json`), JSON.stringify(v));
+    }
+    return dir;
+  };
+  const callApi = async (method, urlPath, body = {}) => {
+    const req = {
+      method,
+      headers: { host: "127.0.0.1:17841", authorization: `Bearer ${token}` },
+      socket: { remoteAddress: "127.0.0.1" },
+    };
+    const res = mockRes();
+    await handle(req, res, new URL(`http://127.0.0.1:17841${urlPath}`), body, Buffer.from(JSON.stringify(body)));
+    return { status: res.status, json: JSON.parse(res.body) };
+  };
+
+  stageFiles(1710000000000, { note: { list: [{ id: "n1", title: "keep", content: "<p>keep</p>" }], checkedId: "n1" } });
+  const r0 = await callApi("POST", "/v2/sync/done", {
+    type: "auto", keys: "note", record_time: 1710000000000, expected_revs: { note: "" },
+  });
+  assert.equal(r0.status, 200);
+  assert.equal(r0.json.code, 0);
+
+  // Simulate both linkSync and copyFileSync failing while carrying forward `note.json`.
+  const failDir = stageFiles(1710000000100, { setting: { pagin: true } });
+  const origLink = fs.linkSync;
+  const origCopy = fs.copyFileSync;
+  try {
+    fs.linkSync = (src, dst, ...args) => {
+      if (String(dst).endsWith("note.json")) throw Object.assign(new Error("ENOTSUP"), { code: "ENOTSUP" });
+      return origLink.call(fs, src, dst, ...args);
+    };
+    fs.copyFileSync = (src, dst, ...args) => {
+      if (String(dst).endsWith("note.json")) throw Object.assign(new Error("EIO"), { code: "EIO" });
+      return origCopy.call(fs, src, dst, ...args);
+    };
+    const rFail = await callApi("POST", "/v2/sync/done", {
+      type: "auto", keys: "setting", record_time: 1710000000100, expected_revs: { setting: "" },
+    });
+    assert.equal(rFail.status, 500);
+    assert.equal(rFail.json.code, 5000);
+  } finally {
+    fs.linkSync = origLink;
+    fs.copyFileSync = origCopy;
+  }
+  assert.equal(fs.existsSync(failDir), false);
+  assert.deepEqual(db.listBackups(user.uid, "auto").map((r) => r.id), ["1710000000000"]);
+
+  // Simulate transient EIO on statSync during GET /v2/sync/list -> HTTP 500 (never marks `note` missing).
+  const origStat = fs.statSync;
+  try {
+    fs.statSync = (p, ...args) => {
+      if (String(p).includes(path.join("sync", user.uid, "auto", "1710000000000", "note.json"))) {
+        throw Object.assign(new Error("simulated EIO"), { code: "EIO" });
+      }
+      return origStat.call(fs, p, ...args);
+    };
+    const rListErr = await callApi("GET", "/v2/sync/list");
+    assert.equal(rListErr.status, 500);
+    assert.equal(rListErr.json.code, 5000);
+  } finally {
+    fs.statSync = origStat;
+  }
+  const rListOk = await callApi("GET", "/v2/sync/list");
+  assert.equal(rListOk.status, 200);
+  assert.equal(rListOk.json.meta.missing.includes("note"), false);
+});
+
+test("routes: missing-store restoration separates store_revs (CAS) from fresh_revs (download trigger)", async () => {
+  const { handle } = require("../src/routes");
+  const user = db.createUser({ email: "restore-cas@test.local", password: "x", name: "RestoreCAS" });
+  const { token } = issueTokens(user.uid);
+  const syncBase = path.join(cfg.uploadDir, "sync", user.uid, "auto");
+
+  const stageFiles = (recId, map) => {
+    const dir = path.join(syncBase, String(recId));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [k, v] of Object.entries(map)) {
+      fs.writeFileSync(path.join(dir, `${k}.json`), JSON.stringify(v));
+    }
+    return dir;
+  };
+  const callApi = async (method, urlPath, body = {}) => {
+    const req = {
+      method,
+      headers: { host: "127.0.0.1:17841", authorization: `Bearer ${token}` },
+      socket: { remoteAddress: "127.0.0.1" },
+    };
+    const res = mockRes();
+    await handle(req, res, new URL(`http://127.0.0.1:17841${urlPath}`), body, Buffer.from(JSON.stringify(body)));
+    return { status: res.status, json: JSON.parse(res.body) };
+  };
+
+  // Seed cloud with only `setting` so `note` is missing (use current timestamps so in-flight dirB is not treated as an >2h orphan).
+  const t0 = Date.now();
+  const tA = t0 + 100;
+  const tB = t0 + 101;
+  stageFiles(t0, { setting: { pagin: true } });
+  const rSeed = await callApi("POST", "/v2/sync/done", {
+    type: "auto", keys: "setting", record_time: t0, expected_revs: { setting: "" },
+  });
+  assert.equal(rSeed.json.code, 0);
+
+  // Two concurrent clients restore `note` with expected_revs: { note: "" }.
+  stageFiles(tA, { note: { list: [{ id: "a", title: "A" }], checkedId: "a" } });
+  const dirB = stageFiles(tB, { note: { list: [{ id: "b", title: "B" }], checkedId: "b" } });
+  const rA = await callApi("POST", "/v2/sync/done", {
+    type: "auto", keys: "note", record_time: tA, expected_revs: { note: "" },
+  });
+  assert.equal(rA.json.code, 0);
+  assert.deepEqual(rA.json.data.store_revs, { setting: String(t0), note: String(tA) });
+  assert.deepEqual(rA.json.data.fresh_revs, { setting: String(t0) });
+
+  const rList = await callApi("GET", "/v2/sync/list");
+  assert.deepEqual(rList.json.meta.store_revs, { setting: String(t0), note: String(tA) });
+  assert.deepEqual(rList.json.meta.fresh_revs, { setting: String(t0) });
+  assert.equal(rList.json.meta.missing.includes("note"), false);
+
+  const rB = await callApi("POST", "/v2/sync/done", {
+    type: "auto", keys: "note", record_time: tB, expected_revs: { note: "" },
+  });
+  assert.equal(rB.json.code, 4009);
+  assert.deepEqual(rB.json.data.conflict_keys, ["note"]);
+  assert.deepEqual(rB.json.data.store_revs, { setting: String(t0), note: String(tA) });
+  assert.deepEqual(rB.json.data.fresh_revs, { setting: String(t0) });
+  assert.equal(fs.existsSync(dirB), false);
+
+  // Already-synced device passing base=t0 is not forced to download restored `note`.
+  const rDl = await callApi("GET", `/v2/sync/download_url?id=latest&type=auto&keys=all&base=${t0}`);
+  assert.equal(rDl.json.code, 0);
+  assert.deepEqual(rDl.json.data, []);
+});
+
+test("routes: legacy stale note click-overwrite guard protects newer notes while keeping real legacy edits working", async () => {
+  const { handle } = require("../src/routes");
+  const user = db.createUser({ email: "legacy-note@test.local", password: "x", name: "LegacyNote" });
+  const { token } = issueTokens(user.uid);
+  const syncBase = path.join(cfg.uploadDir, "sync", user.uid, "auto");
+
+  const stageFiles = (recId, map) => {
+    const dir = path.join(syncBase, String(recId));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [k, v] of Object.entries(map)) {
+      fs.writeFileSync(path.join(dir, `${k}.json`), JSON.stringify(v));
+    }
+    return dir;
+  };
+  const callDone = async (body) => {
+    const req = {
+      method: "POST",
+      headers: { host: "127.0.0.1:17841", authorization: `Bearer ${token}` },
+      socket: { remoteAddress: "127.0.0.1" },
+    };
+    const res = mockRes();
+    await handle(req, res, new URL("http://127.0.0.1:17841/v2/sync/done"), body, Buffer.from(JSON.stringify(body)));
+    return { status: res.status, json: JSON.parse(res.body) };
+  };
+
+  const list1 = [{ id: "n1", title: "one", content: "<p>one</p>" }, { id: "n2", title: "two", content: "<p>two</p>" }];
+  const list2 = [{ id: "n3", title: "new-on-A", content: "<p>new</p>" }, ...list1];
+  stageFiles(1730000000000, { note: { list: list1, checkedId: "n1" }, setting: { pagin: false } });
+  assert.equal((await callDone({ type: "auto", keys: "note,setting", record_time: 1730000000000, expected_revs: { note: "", setting: "" } })).json.code, 0);
+
+  stageFiles(1730000000100, { note: { list: list2, checkedId: "n3" } });
+  assert.equal((await callDone({ type: "auto", keys: "note", record_time: 1730000000100, expected_revs: { note: "1730000000000" } })).json.code, 0);
+
+  // Legacy client clicks `n2` on stale list1 (no expected_revs) -> 4009 and upload dir deleted.
+  const staleDir = stageFiles(1730000000200, { note: { list: list1, checkedId: "n2" } });
+  const rStale = await callDone({ type: "auto", keys: "note", record_time: 1730000000200 });
+  assert.equal(rStale.json.code, 4009);
+  assert.deepEqual(rStale.json.data.conflict_keys, ["note"]);
+  assert.equal(fs.existsSync(staleDir), false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(syncBase, "1730000000100", "note.json"), "utf8")).list.length, 3);
+
+  // Legacy client later toggles setting while stale click-only `note` is still queued -> drops stale note, commits setting, preserves list2.
+  stageFiles(1730000000300, { note: { list: list1, checkedId: "n2" }, setting: { pagin: true } });
+  const rMixed = await callDone({ type: "auto", keys: "note,setting", record_time: 1730000000300 });
+  assert.equal(rMixed.json.code, 0);
+  assert.equal(rMixed.json.data.store_revs.note, "1730000000100");
+  assert.equal(rMixed.json.data.store_revs.setting, "1730000000300");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(syncBase, "1730000000300", "note.json"), "utf8")).list.length, 3);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(syncBase, "1730000000300", "setting.json"), "utf8")).pagin, true);
+
+  // Legacy client clicks a note on the newest snapshot (identical list2, only checkedId changed) -> code 0 noop without rotating history.
+  const noopDir = stageFiles(1730000000400, { note: { list: list2, checkedId: "n1" } });
+  const rNoop = await callDone({ type: "auto", keys: "note", record_time: 1730000000400 });
+  assert.equal(rNoop.json.code, 0);
+  assert.equal(rNoop.json.meta[0]._id, "1730000000300");
+  assert.equal(fs.existsSync(noopDir), false);
+
+  // Genuine legacy content edit (new list3) still succeeds without expected_revs.
+  const list3 = [{ id: "n4", title: "legacy-edit", content: "<p>edited</p>" }, ...list2];
+  stageFiles(1730000000500, { note: { list: list3, checkedId: "n4" } });
+  const rEdit = await callDone({ type: "auto", keys: "note", record_time: 1730000000500 });
+  assert.equal(rEdit.json.code, 0);
+  assert.equal(rEdit.json.data.store_revs.note, "1730000000500");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(syncBase, "1730000000500", "note.json"), "utf8")).list.length, 4);
+});
+
+test("upload-cleanup & routes: POST /v2/upload/discard unlinks unreferenced note images, defers referenced, and enforces auth/ownership", async () => {
+  const { handle } = require("../src/routes");
+  const { cleanupDiscardedUploads } = require("../src/upload-cleanup");
+  const userA = db.createUser({ email: "discard-a@test.local", password: "x", name: "DiscardA" });
+  const userB = db.createUser({ email: "discard-b@test.local", password: "x", name: "DiscardB" });
+  const { token: tokA } = issueTokens(userA.uid);
+
+  const callDiscard = async (body, authToken) => {
+    const req = {
+      method: "POST",
+      headers: Object.assign({ host: "127.0.0.1:17841" }, authToken ? { authorization: `Bearer ${authToken}` } : {}),
+      socket: { remoteAddress: "127.0.0.1" },
+    };
+    const res = mockRes();
+    await handle(req, res, new URL("http://127.0.0.1:17841/v2/upload/discard"), body, Buffer.from(JSON.stringify(body)));
+    return { status: res.status, json: JSON.parse(res.body) };
+  };
+
+  // Unauthenticated -> 3010
+  const rUnauth = await callDiscard({ key: `infinity-notes-img/${userA.uid}/x.png` }, null);
+  assert.equal(rUnauth.json.code, 3010);
+
+  // Unreferenced note image -> unlinked immediately
+  const relA = `uploads/infinity-notes-img/${userA.uid}/drop1.png`;
+  const fpA = path.join(cfg.uploadDir, relA);
+  fs.mkdirSync(path.dirname(fpA), { recursive: true });
+  fs.writeFileSync(fpA, Buffer.from("pngdata"));
+  const rDrop = await callDiscard({ key: `infinity-notes-img/${userA.uid}/drop1.png`, url: `http://127.0.0.1:17841/files/${relA}` }, tokA);
+  assert.equal(rDrop.json.code, 0);
+  assert.deepEqual(rDrop.json.data, { unlinked: [relA], kept: [], deferred: [] });
+  assert.equal(fs.existsSync(fpA), false);
+
+  // Cross-user file and non-owned paths refused
+  const relB = `uploads/infinity-notes-img/${userB.uid}/keepb.png`;
+  const fpB = path.join(cfg.uploadDir, relB);
+  fs.mkdirSync(path.dirname(fpB), { recursive: true });
+  fs.writeFileSync(fpB, Buffer.from("pngdata"));
+  const rCross = await callDiscard({
+    key: `infinity-notes-img/${userB.uid}/keepb.png`,
+    keys: [`uploads/custom-icon/_anon/z.png`, `avatars/${userA.uid}/a.png`, `sync/${userA.uid}/auto/1/note.json`],
+  }, tokA);
+  assert.equal(rCross.json.code, 0);
+  assert.deepEqual(rCross.json.data, { unlinked: [], kept: [], deferred: [] });
+  assert.equal(fs.existsSync(fpB), true);
+
+  // Direct helper: keeps library-referenced item
+  const relLib = `uploads/custom-wallpaper-library/${userA.uid}/inlib.png`;
+  const fpLib = path.join(cfg.uploadDir, relLib);
+  fs.mkdirSync(path.dirname(fpLib), { recursive: true });
+  fs.writeFileSync(fpLib, Buffer.from("pngdata"));
+  const keptRes = cleanupDiscardedUploads(userA.uid, [relLib], {
+    uploadDir: cfg.uploadDir,
+    listLibraries: () => [{ wallpapers: [{ key: relLib }] }],
+    findUserByUid: () => ({ avatar: "" }),
+    listBackupRecordIds: () => [],
+    syncTypeDir: () => path.join(cfg.uploadDir, "sync", userA.uid, "auto"),
+  });
+  assert.deepEqual(keptRes, { unlinked: [], kept: [relLib], deferred: [] });
+  assert.equal(fs.existsSync(fpLib), true);
 });

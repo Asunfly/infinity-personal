@@ -334,8 +334,19 @@
       return true;
     }
   }
+  function triggerBackupNow(syncStore) {
+    if (!syncStore) return;
+    var pipe = syncStore.autoBackupPipe;
+    if (pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length) {
+      act(function () {
+        pipe.timestamp = Math.max(Date.now(), (Number(pipe.timestamp) || 0) + 1);
+      });
+    }
+    if (typeof syncStore.tiggerBackup === "function") syncStore.tiggerBackup();
+  }
   function handleOnlineReconnect() {
     if (!syncDeps || !signedInAndSyncing()) return;
+    watchdog.pipeAttempt = 0;
     if (onlineTimer && typeof root.clearTimeout === "function") {
       root.clearTimeout(onlineTimer);
       onlineTimer = 0;
@@ -344,6 +355,7 @@
       if (!syncDeps || !signedInAndSyncing()) return;
       var s = syncDeps.sync;
       if (!s || s.waitMergeId) return;
+      activeUid(s);
       if (s.downloading || s.backuping) {
         if (retry < 3 && typeof root.setTimeout === "function") {
           onlineTimer = root.setTimeout(function () { onlineTimer = 0; run(retry + 1); }, 800);
@@ -352,14 +364,18 @@
       }
       try { if (root.localStorage) root.localStorage.removeItem("lock-auto-recover"); } catch (e) {}
       Promise.resolve().then(function () {
+        return rehydrateDirtyKeys(s);
+      }).then(function () {
         if (typeof s.getAutoLatest === "function") return s.getAutoLatest();
         return null;
       }).then(function () {
+        return rehydrateDirtyKeys(s);
+      }).then(function () {
         var pipe = s.autoBackupPipe;
         if (s.isRecovered && pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length &&
-            !s.downloading && !s.backuping && typeof s.tiggerBackup === "function") {
+            !s.downloading && !s.backuping) {
           try { if (root.localStorage) root.localStorage.removeItem("lock-auto-backup"); } catch (e) {}
-          s.tiggerBackup();
+          triggerBackupNow(s);
         }
       }, function () {
         if (retry < 2 && typeof root.setTimeout === "function") {
@@ -373,11 +389,16 @@
       run(0);
     }
   }
+  function attachApi(http, apiBase) {
+    if (http && typeof http.post === "function") apiTransport.http = http;
+    if (typeof apiBase === "string" && apiBase) apiTransport.apiBase = apiBase;
+  }
   /** Called by the bundle once the sync store exists. `stores` are the
    * stores it backs up (site, setting, note, ...). */
-  function attachSync(syncStore, getUserStore, stores, mobx) {
+  function attachSync(syncStore, getUserStore, stores, mobx, syncApi) {
     if (!syncStore) return;
-    syncDeps = { sync: syncStore, user: getUserStore, stores: stores || [], mobx: mobx || null };
+    syncDeps = { sync: syncStore, user: getUserStore, stores: stores || [], mobx: mobx || null, api: syncApi || null };
+    flushPreAttachPipe(syncStore);
     if (!onlineAttached && typeof root.addEventListener === "function") {
       onlineAttached = true;
       root.addEventListener("online", function () { handleOnlineReconnect(); });
@@ -401,6 +422,7 @@
           (pipe && Array.isArray(pipe.websocketKeys)) ? pipe.websocketKeys.length : 0,
         ].join("|");
       }, function () {
+        flushPreAttachPipe(syncStore);
         ensureRecovered(syncStore);
       }, { fireImmediately: true, delay: 80 });
     }
@@ -420,16 +442,26 @@
 
   /* ---------------- per-store watermarks, 3-way merge, CAS & two-tab recovery ---------------- */
   var STORE_REVS_PREFIX = "ips-store-revs:";
+  var FRESH_REVS_PREFIX = "ips-fresh-revs:";
+  var DIRTY_KEYS_PREFIX = "ips-dirty-keys:";
   var SYNC_BASE_PREFIX = "ips-sync-base:";
   var RECOVERED_PREFIX = "ips-recovered:";
   var INIT_LOCK_PREFIX = "ips-init-lock:";
+  var BASE_TRACKED_KEYS = ["note", "todo", "weather", "setting"];
   var MAX_CONFLICT_RETRIES = 3;
   var serverStoreRevs = null;
+  var serverFreshRevs = null;
   var lastSyncUid = "";
   var pipeKeyTs = {};
+  var pipeKeyExpectedRev = {};
   var lastUploadedAttemptTs = {};
+  var pendingPreAttachPipe = {};
   var conflictForceMergeKeys = null;
+  var conflictKnownAutoIds = null;
+  var requeued = {};
+  var requeueRetries = 0;
   var stalePullTimer = 0;
+  var apiTransport = { http: null, apiBase: "" };
   var watchdog = {
     uid: "",
     recAttempt: 0,
@@ -529,9 +561,62 @@
     var all = readSyncBase(uid);
     return (all && all[key] && typeof all[key] === "object") ? all[key] : null;
   }
+  function isPlainObject(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+  function deepEqual(a, b) {
+    if (a === b) return true;
+    if (a !== a && b !== b) return true; // NaN
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    var aArr = Array.isArray(a);
+    var bArr = Array.isArray(b);
+    if (aArr !== bArr) return false;
+    if (aArr) {
+      if (a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!deepEqual(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    var ak = Object.keys(a);
+    var bk = Object.keys(b);
+    if (ak.length !== bk.length) return false;
+    for (var j = 0; j < ak.length; j++) {
+      var k = ak[j];
+      if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+      if (!deepEqual(a[k], b[k])) return false;
+    }
+    return true;
+  }
+  function compactWeatherForBase(data) {
+    if (!data || typeof data !== "object") return null;
+    var list = Array.isArray(data.list) ? toJS(data.list) : [];
+    var outList = [];
+    list.forEach(function (c) {
+      if (!c || typeof c !== "object" || !c.cid) return;
+      outList.push({
+        cid: String(c.cid),
+        name: String(c.name || ""),
+        top: c.top ? 1 : 0,
+        open: c.open ? 1 : 0,
+      });
+    });
+    return {
+      unit: data.unit !== undefined && data.unit !== null ? String(data.unit) : "celsius",
+      list: outList,
+    };
+  }
+  function compactSettingForBase(data) {
+    if (!data || typeof data !== "object") return null;
+    var s = isPlainObject(data.setting) ? toJS(data.setting) : (isPlainObject(data) ? toJS(data) : null);
+    return s ? { setting: plain(s) } : null;
+  }
+  function isBaseTrackedKey(key) {
+    return BASE_TRACKED_KEYS.indexOf(key) >= 0;
+  }
   function writeSyncBaseStore(uid, key, data) {
     if (!uid || !key || !data || typeof data !== "object" || !root.localStorage) return;
-    if (key !== "note" && key !== "todo") return;
+    if (!isBaseTrackedKey(key)) return;
     var all = readSyncBase(uid);
     if (key === "note") {
       if (!Array.isArray(data.list)) return;
@@ -551,6 +636,24 @@
       if (!Array.isArray(data.todoList)) return;
       var tlist = toJS(data.todoList).filter(function (t) { return t && typeof t === "object" && t.todoId; });
       all.todo = { todoList: tlist.map(compactTodoForBase) };
+      try {
+        root.localStorage.setItem(SYNC_BASE_PREFIX + uid, JSON.stringify(all));
+      } catch (e) { /* storage quota exceeded */ }
+      return;
+    }
+    if (key === "weather") {
+      var wBase = compactWeatherForBase(data);
+      if (!wBase) return;
+      all.weather = wBase;
+      try {
+        root.localStorage.setItem(SYNC_BASE_PREFIX + uid, JSON.stringify(all));
+      } catch (e) { /* storage quota exceeded */ }
+      return;
+    }
+    if (key === "setting") {
+      var sBase = compactSettingForBase(data);
+      if (!sBase) return;
+      all.setting = sBase;
       try {
         root.localStorage.setItem(SYNC_BASE_PREFIX + uid, JSON.stringify(all));
       } catch (e) { /* storage quota exceeded */ }
@@ -751,6 +854,216 @@
     });
     return { todoList: merged };
   }
+  function weatherCityMetaChanged(item, baseItem) {
+    if (!item || !baseItem) return true;
+    if (String(item.name || "") !== String(baseItem.name || "")) return true;
+    if (Boolean(item.top) !== Boolean(baseItem.top)) return true;
+    if (Boolean(item.open) !== Boolean(baseItem.open)) return true;
+    return false;
+  }
+  function weatherForecastScore(item) {
+    if (!item || typeof item !== "object") return -1;
+    var hasItems = Array.isArray(item.items) && item.items.length > 0;
+    if (!hasItems) return 0;
+    var ts = (typeof item.updatedAt === "number" && isFinite(item.updatedAt)) ? item.updatedAt : 1;
+    return ts;
+  }
+  function mergeWeatherCity(localItem, remoteItem, baseItem) {
+    var lScore = weatherForecastScore(localItem);
+    var rScore = weatherForecastScore(remoteItem);
+    var pickRemoteForecast = false;
+    if (rScore > lScore) pickRemoteForecast = true;
+    else if (rScore === lScore && localItem.stale === true && remoteItem.stale !== true) pickRemoteForecast = true;
+    var out = plain(pickRemoteForecast ? remoteItem : localItem);
+    var cid = String(localItem.cid || remoteItem.cid || "");
+    if (cid) out.cid = cid;
+    if (baseItem) {
+      var lName = String(localItem.name || "");
+      var rName = String(remoteItem.name || "");
+      var bName = String(baseItem.name || "");
+      out.name = (rName !== bName && lName === bName) ? rName : (lName || rName);
+
+      var lTop = localItem.top ? 1 : 0;
+      var rTop = remoteItem.top ? 1 : 0;
+      var bTop = baseItem.top ? 1 : 0;
+      if (rTop !== bTop && lTop === bTop) out.top = rTop;
+      else if (lTop !== bTop && rTop === bTop) out.top = lTop;
+      else if (localItem.top !== undefined) out.top = lTop;
+      else if (remoteItem.top !== undefined) out.top = rTop;
+
+      var lOpen = localItem.open ? 1 : 0;
+      var rOpen = remoteItem.open ? 1 : 0;
+      var bOpen = baseItem.open ? 1 : 0;
+      if (rOpen !== bOpen && lOpen === bOpen) out.open = rOpen;
+      else if (lOpen !== bOpen && rOpen === bOpen) out.open = lOpen;
+      else if (localItem.open !== undefined) out.open = lOpen;
+      else if (remoteItem.open !== undefined) out.open = rOpen;
+    } else {
+      out.name = String(localItem.name || remoteItem.name || "");
+      if (localItem.top !== undefined) out.top = localItem.top ? 1 : 0;
+      else if (remoteItem.top !== undefined) out.top = remoteItem.top ? 1 : 0;
+      if (localItem.open !== undefined) out.open = localItem.open ? 1 : 0;
+      else if (remoteItem.open !== undefined) out.open = remoteItem.open ? 1 : 0;
+    }
+    return out;
+  }
+  /**
+   * Field-level 3-way merge of weather snapshots `{list, unit}` against an
+   * optional last-synced `baseData`. Preserves orthogonal unit changes and
+   * added/deleted/pinned cities without overwriting the other device.
+   */
+  function mergeWeather(localData, remoteData, baseData) {
+    var lUnit = (localData && localData.unit !== undefined && localData.unit !== null) ? String(localData.unit) : undefined;
+    var rUnit = (remoteData && remoteData.unit !== undefined && remoteData.unit !== null) ? String(remoteData.unit) : undefined;
+    var bUnit = (baseData && baseData.unit !== undefined && baseData.unit !== null) ? String(baseData.unit) : undefined;
+    var unit;
+    if (bUnit !== undefined) {
+      var lUnitChanged = lUnit !== undefined && lUnit !== bUnit;
+      var rUnitChanged = rUnit !== undefined && rUnit !== bUnit;
+      if (rUnitChanged && !lUnitChanged) unit = rUnit;
+      else if (lUnitChanged && !rUnitChanged) unit = lUnit;
+      else if (lUnitChanged && rUnitChanged) unit = lUnit;
+      else unit = lUnit !== undefined ? lUnit : (rUnit !== undefined ? rUnit : bUnit);
+    } else {
+      unit = lUnit !== undefined ? lUnit : (rUnit !== undefined ? rUnit : "celsius");
+    }
+
+    var localList = (localData && Array.isArray(localData.list)) ? localData.list : [];
+    var remoteList = (remoteData && Array.isArray(remoteData.list)) ? remoteData.list : [];
+    var hasBase = !!(baseData && Array.isArray(baseData.list));
+    var baseList = hasBase ? baseData.list : [];
+    var baseByCid = {};
+    baseList.forEach(function (c) {
+      if (!c || typeof c !== "object" || !c.cid) return;
+      baseByCid[String(c.cid)] = c;
+    });
+    var remoteByCid = {};
+    remoteList.forEach(function (c) {
+      if (!c || typeof c !== "object" || !c.cid) return;
+      var cid = String(c.cid);
+      if (!remoteByCid[cid] || weatherForecastScore(c) > weatherForecastScore(remoteByCid[cid])) {
+        remoteByCid[cid] = c;
+      }
+    });
+
+    var merged = [];
+    var seen = {};
+    localList.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (!item.cid) {
+        merged.push(plain(item));
+        return;
+      }
+      var cid = String(item.cid);
+      if (seen[cid]) return;
+      seen[cid] = true;
+      var r = remoteByCid[cid];
+      var b = hasBase ? baseByCid[cid] : null;
+      if (!r) {
+        if (!b || weatherCityMetaChanged(item, b)) {
+          merged.push(plain(item));
+        }
+        return;
+      }
+      merged.push(mergeWeatherCity(item, r, b));
+    });
+    remoteList.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (!item.cid) {
+        merged.push(plain(item));
+        return;
+      }
+      var cid = String(item.cid);
+      if (seen[cid]) return;
+      seen[cid] = true;
+      var r = remoteByCid[cid] || item;
+      var b = hasBase ? baseByCid[cid] : null;
+      if (!b || weatherCityMetaChanged(r, b)) {
+        merged.push(plain(r));
+      }
+    });
+
+    if (hasBase && merged.length > 1) {
+      var baseOrder = baseList.filter(function (c) { return c && c.cid; }).map(function (c) { return String(c.cid); });
+      var localOrder = localList.filter(function (c) { return c && c.cid; }).map(function (c) { return String(c.cid); });
+      var remoteOrder = remoteList.filter(function (c) { return c && c.cid; }).map(function (c) { return String(c.cid); });
+      if (deepEqual(localOrder, baseOrder) && !deepEqual(remoteOrder, baseOrder)) {
+        var rIdx = {};
+        remoteOrder.forEach(function (cid, i) { rIdx[cid] = i; });
+        merged.sort(function (a, b) {
+          var ai = (a && a.cid && Object.prototype.hasOwnProperty.call(rIdx, String(a.cid))) ? rIdx[String(a.cid)] : 1e9;
+          var bi = (b && b.cid && Object.prototype.hasOwnProperty.call(rIdx, String(b.cid))) ? rIdx[String(b.cid)] : 1e9;
+          return ai - bi;
+        });
+      }
+      var newlyPinned = merged.filter(function (c) {
+        if (!c || !c.cid || !c.top) return false;
+        var b = baseByCid[String(c.cid)];
+        return !b || !b.top;
+      });
+      if (newlyPinned.length) {
+        var keepCid = String(newlyPinned[0].cid);
+        merged.forEach(function (c) {
+          if (c && c.cid && String(c.cid) !== keepCid && c.top) c.top = 0;
+        });
+        merged = merged.filter(function (c) { return c && c.top; })
+          .concat(merged.filter(function (c) { return !c || !c.top; }));
+      }
+    }
+    return { list: merged, unit: unit };
+  }
+  function mergePlainObjects3Way(localVal, remoteVal, baseVal) {
+    if (!isPlainObject(localVal) || !isPlainObject(remoteVal)) {
+      if (baseVal !== undefined) {
+        var lChanged = !deepEqual(localVal, baseVal);
+        var rChanged = !deepEqual(remoteVal, baseVal);
+        if (rChanged && !lChanged) return plain(remoteVal);
+        return plain(localVal);
+      }
+      return plain(localVal !== undefined ? localVal : remoteVal);
+    }
+    var hasBaseObj = isPlainObject(baseVal);
+    var keysMap = {};
+    Object.keys(localVal).forEach(function (k) { keysMap[k] = true; });
+    Object.keys(remoteVal).forEach(function (k) { keysMap[k] = true; });
+    if (hasBaseObj) Object.keys(baseVal).forEach(function (k) { keysMap[k] = true; });
+    var out = {};
+    Object.keys(keysMap).forEach(function (k) {
+      var hasL = Object.prototype.hasOwnProperty.call(localVal, k);
+      var hasR = Object.prototype.hasOwnProperty.call(remoteVal, k);
+      var hasB = hasBaseObj && Object.prototype.hasOwnProperty.call(baseVal, k);
+      var l = hasL ? localVal[k] : undefined;
+      var r = hasR ? remoteVal[k] : undefined;
+      var b = hasB ? baseVal[k] : undefined;
+      if (hasL && hasR) {
+        if (isPlainObject(l) && isPlainObject(r)) {
+          out[k] = mergePlainObjects3Way(l, r, isPlainObject(b) ? b : undefined);
+        } else if (hasBaseObj) {
+          var lc = !hasB || !deepEqual(l, b);
+          var rc = !hasB || !deepEqual(r, b);
+          out[k] = (rc && !lc) ? plain(r) : plain(l);
+        } else {
+          out[k] = plain(l);
+        }
+      } else if (hasL && !hasR) {
+        if (!hasBaseObj || !hasB || !deepEqual(l, b)) out[k] = plain(l);
+      } else if (!hasL && hasR) {
+        if (!hasBaseObj || !hasB || !deepEqual(r, b)) out[k] = plain(r);
+      }
+    });
+    return out;
+  }
+  /**
+   * Recursive key-level 3-way merge of setting snapshots `{setting}` against an
+   * optional last-synced `baseData`. Orthogonal toggles on different devices
+   * both survive; true same-key conflicts prefer local.
+   */
+  function mergeSetting(localData, remoteData, baseData) {
+    var lSet = (localData && isPlainObject(localData.setting)) ? localData.setting : (isPlainObject(localData) ? localData : {});
+    var rSet = (remoteData && isPlainObject(remoteData.setting)) ? remoteData.setting : (isPlainObject(remoteData) ? remoteData : {});
+    var bSet = (baseData && isPlainObject(baseData.setting)) ? baseData.setting : (isPlainObject(baseData) ? baseData : undefined);
+    return { setting: mergePlainObjects3Way(lSet, rSet, bSet) };
+  }
   function normalizeStoreRevs(revs) {
     if (!revs || typeof revs !== "object" || Array.isArray(revs)) return null;
     var out = {};
@@ -785,6 +1098,49 @@
       return "";
     }
   }
+  function resetSessionSyncMemory(syncStore) {
+    serverStoreRevs = null;
+    serverFreshRevs = null;
+    pipeKeyTs = {};
+    pipeKeyExpectedRev = {};
+    lastUploadedAttemptTs = {};
+    pendingPreAttachPipe = {};
+    conflictForceMergeKeys = null;
+    conflictKnownAutoIds = null;
+    requeued = {};
+    requeueRetries = 0;
+    clearWatchdogTimers();
+    watchdog.uid = "";
+    watchdog.recAttempt = 0;
+    watchdog.emptyAttempt = 0;
+    watchdog.pipeAttempt = 0;
+    if (stalePullTimer && typeof root.clearTimeout === "function") {
+      root.clearTimeout(stalePullTimer);
+      stalePullTimer = 0;
+    }
+    if (onlineTimer && typeof root.clearTimeout === "function") {
+      root.clearTimeout(onlineTimer);
+      onlineTimer = 0;
+    }
+    var s = syncStore || (syncDeps && syncDeps.sync);
+    if (s) {
+      s._serverStoreRevs = null;
+      s._serverFreshRevs = null;
+    }
+  }
+  function trackActiveUid(uid, syncStore) {
+    if (!uid) return "";
+    var sUid = String(uid);
+    if (lastSyncUid && lastSyncUid !== sUid) {
+      resetSessionSyncMemory(syncStore);
+    }
+    lastSyncUid = sUid;
+    return sUid;
+  }
+  function activeUid(syncStore) {
+    var u = currentUid(false);
+    return u ? trackActiveUid(u, syncStore) : "";
+  }
   function readLocalStoreRevs(uid) {
     if (!uid) return {};
     try {
@@ -802,14 +1158,303 @@
       }
     } catch (e) { /* storage unavailable */ }
   }
+  function readLocalFreshRevs(uid) {
+    if (!uid) return {};
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(FRESH_REVS_PREFIX + uid);
+      return raw ? (normalizeStoreRevs(JSON.parse(raw)) || {}) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function writeLocalFreshRevs(uid, revs) {
+    if (!uid) return;
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(FRESH_REVS_PREFIX + uid, JSON.stringify(normalizeStoreRevs(revs) || {}));
+      }
+    } catch (e) { /* storage unavailable */ }
+  }
+  function effectiveLocalFreshRevs(uid) {
+    var store = readLocalStoreRevs(uid);
+    var fresh = readLocalFreshRevs(uid);
+    return Object.assign({}, store, fresh);
+  }
+  function currentExpectedRev(uid, key) {
+    if (!uid || !key) return "";
+    var s = readLocalStoreRevs(uid);
+    return s[key] ? String(s[key]) : "";
+  }
+  function staleDownloadKeys(uid, onlyKeys) {
+    if (serverFreshRevs) {
+      return staleStoreKeys(effectiveLocalFreshRevs(uid), serverFreshRevs, onlyKeys);
+    }
+    return staleStoreKeys(readLocalStoreRevs(uid), serverStoreRevs, onlyKeys);
+  }
+  function readDirtyKeys(uid) {
+    if (!uid) return {};
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(DIRTY_KEYS_PREFIX + uid);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      var out = {};
+      Object.keys(parsed).forEach(function (k) {
+        var v = Number(parsed[k]);
+        if (k && isFinite(v) && v > 0) out[k] = v;
+      });
+      return out;
+    } catch (e) {
+      return {};
+    }
+  }
+  function writeDirtyKeys(uid, map) {
+    if (!uid || !root.localStorage) return;
+    try {
+      var clean = {};
+      Object.keys(map || {}).forEach(function (k) {
+        var v = Number(map[k]);
+        if (k && isFinite(v) && v > 0) clean[k] = v;
+      });
+      if (!Object.keys(clean).length) {
+        root.localStorage.removeItem(DIRTY_KEYS_PREFIX + uid);
+      } else {
+        root.localStorage.setItem(DIRTY_KEYS_PREFIX + uid, JSON.stringify(clean));
+      }
+    } catch (e) { /* storage unavailable */ }
+  }
+  function markDirtyKey(uid, key, ts) {
+    if (!uid || !key) return;
+    var map = readDirtyKeys(uid);
+    var stamp = Math.max(Number(ts) || Date.now(), map[key] || 0);
+    map[key] = stamp;
+    writeDirtyKeys(uid, map);
+  }
+  function clearDirtyKey(uid, key, maxTs) {
+    if (!uid || !key) return;
+    var map = readDirtyKeys(uid);
+    if (!Object.prototype.hasOwnProperty.call(map, key)) return;
+    if (maxTs && map[key] > maxTs) return;
+    delete map[key];
+    writeDirtyKeys(uid, map);
+  }
+  function storeSnapshot(store, key) {
+    if (!store || !key) return null;
+    if (key === "note") return { list: plain(toJS(store.list || [])), checkedId: store.checkedId || "" };
+    if (key === "todo") return { todoList: plain(toJS(store.todoList || [])) };
+    if (key === "weather") return { list: plain(toJS(store.list || [])), unit: store.unit || "celsius" };
+    if (key === "setting") return { setting: plain(toJS(store.setting || {})) };
+    if (Array.isArray(store.backupValueKeys) && store.backupValueKeys.length) {
+      var out = {};
+      store.backupValueKeys.forEach(function (bk) { out[bk] = plain(toJS(store[bk])); });
+      return out;
+    }
+    return null;
+  }
+  function storeDiffersFromBase(store, key, uid) {
+    if (!store || !key || !uid || store.firstSync === false || !isBaseTrackedKey(key)) return false;
+    var base = readSyncBaseStore(uid, key);
+    if (!base) return false;
+    if (key === "note") {
+      if (!Array.isArray(base.list)) return false;
+      var lList = toJS(store.list || []).filter(function (n) { return n && typeof n === "object" && n.id; });
+      if (lList.length !== base.list.length) return true;
+      for (var i = 0; i < lList.length; i++) {
+        if (String(lList[i].id) !== String(base.list[i].id)) return true;
+        if (noteChangedSinceBase(lList[i], base.list[i])) return true;
+      }
+      return false;
+    }
+    if (key === "todo") {
+      if (!Array.isArray(base.todoList)) return false;
+      var tList = toJS(store.todoList || []).filter(function (t) { return t && typeof t === "object" && t.todoId; });
+      if (tList.length !== base.todoList.length) return true;
+      for (var j = 0; j < tList.length; j++) {
+        if (String(tList[j].todoId) !== String(base.todoList[j].todoId)) return true;
+        if (todoChangedSinceBase(tList[j], base.todoList[j])) return true;
+      }
+      return false;
+    }
+    if (key === "weather") {
+      var curW = compactWeatherForBase({ list: toJS(store.list || []), unit: store.unit });
+      var baseW = compactWeatherForBase(base);
+      return !deepEqual(curW, baseW);
+    }
+    if (key === "setting") {
+      if (!isPlainObject(base.setting)) return false;
+      return !deepEqual(plain(toJS(store.setting || {})), base.setting);
+    }
+    return false;
+  }
+  function pushBackup(key, data) {
+    try {
+      if (!key || typeof key !== "string") return false;
+      var snap = plain(toJS(data));
+      if (!syncDeps || !syncDeps.sync) {
+        pendingPreAttachPipe[key] = { data: snap, ts: Date.now() };
+        return true;
+      }
+      if (!signedInAndSyncing()) return true;
+      var uid = activeUid(syncDeps.sync);
+      var ts = Date.now();
+      if (uid) {
+        markDirtyKey(uid, key, ts);
+      }
+      var pushed = {};
+      pushed[key] = snap;
+      if (typeof syncDeps.sync.pushAutoBackupPipe === "function") {
+        syncDeps.sync.pushAutoBackupPipe(pushed);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+  function flushPreAttachPipe(syncStore) {
+    try {
+      var s = syncStore || (syncDeps && syncDeps.sync);
+      if (!s || s.firstSync === false) return;
+      if (!signedInAndSyncing()) {
+        pendingPreAttachPipe = {};
+        return;
+      }
+      var uid = activeUid(s);
+      var keys = Object.keys(pendingPreAttachPipe);
+      if (!keys.length) return;
+      var pushed = {};
+      keys.forEach(function (k) {
+        var entry = pendingPreAttachPipe[k];
+        if (!entry) return;
+        pushed[k] = entry.data;
+        if (uid) markDirtyKey(uid, k, entry.ts || Date.now());
+      });
+      pendingPreAttachPipe = {};
+      if (Object.keys(pushed).length && typeof s.pushAutoBackupPipe === "function") {
+        s.pushAutoBackupPipe(pushed);
+      }
+    } catch (e) { /* regular sync is unaffected */ }
+  }
+  function rehydrateDirtyKeys(syncStore) {
+    try {
+      var s = syncStore || (syncDeps && syncDeps.sync);
+      if (!s || !signedInAndSyncing() || !s.isRecovered || s.waitMergeId) return Promise.resolve(false);
+      flushPreAttachPipe(s);
+      var uid = activeUid(s);
+      if (!uid) return Promise.resolve(false);
+      var dirtyMap = readDirtyKeys(uid);
+      var stores = (syncDeps && Array.isArray(syncDeps.stores)) ? syncDeps.stores : [];
+      var pipe = s.autoBackupPipe || { data: {}, websocketKeys: [] };
+      var pipeKeys = Array.isArray(pipe.websocketKeys) ? pipe.websocketKeys : [];
+      var pipeData = pipe.data || {};
+      var toEnqueue = [];
+      stores.forEach(function (st) {
+        var key = st && st.backupFileKey;
+        if (!key || st.firstSync === false) return;
+        var alreadyInPipe = pipeKeys.indexOf(key) >= 0 && Object.prototype.hasOwnProperty.call(pipeData, key);
+        if (alreadyInPipe) return;
+        if (Object.prototype.hasOwnProperty.call(dirtyMap, key) || storeDiffersFromBase(st, key, uid)) {
+          toEnqueue.push(st);
+        }
+      });
+      if (!toEnqueue.length) return Promise.resolve(pipeKeys.length > 0);
+      return Promise.all(toEnqueue.map(function (st) {
+        var key = st.backupFileKey;
+        var reader = typeof st.getBackupData === "function"
+          ? Promise.resolve(st.getBackupData()).then(function (d) { return d !== undefined ? plain(toJS(d)) : storeSnapshot(st, key); }, function () { return storeSnapshot(st, key); })
+          : Promise.resolve(storeSnapshot(st, key));
+        return reader.then(function (snap) {
+          if (snap == null) return;
+          markDirtyKey(uid, key, dirtyMap[key] || Date.now());
+          if (typeof s.pushAutoBackupPipe === "function") {
+            var p = {};
+            p[key] = snap;
+            s.pushAutoBackupPipe(p);
+          } else {
+            keepInPipe(s, key, snap);
+          }
+        });
+      })).then(function () { return true; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+  function seedCleanSyncBases(syncStore, latestId) {
+    try {
+      var s = syncStore || (syncDeps && syncDeps.sync);
+      if (!s || !signedInAndSyncing() || !s.isRecovered || s.waitMergeId) return Promise.resolve();
+      var uid = activeUid(s);
+      if (!uid) return Promise.resolve();
+      var stores = (syncDeps && Array.isArray(syncDeps.stores)) ? syncDeps.stores : [];
+      var needsWait = stores.some(function (st) {
+        return st && isBaseTrackedKey(st.backupFileKey) && st.firstSync === false;
+      });
+      var readyP = needsWait ? waitForStoresLoaded(3000) : Promise.resolve(true);
+      return readyP.then(function () {
+        if (!signedInAndSyncing() || !s.isRecovered || s.waitMergeId || activeUid(s) !== uid) return;
+        var localRevs = readLocalStoreRevs(uid);
+        var dirtyMap = readDirtyKeys(uid);
+        var effectiveLatest = latestId
+          || (Array.isArray(s.autosSyncList) && s.autosSyncList[0] && String(s.autosSyncList[0].id || s.autosSyncList[0]._id || ""))
+          || "";
+        stores.forEach(function (st) {
+          var key = st && st.backupFileKey;
+          if (!key || !isBaseTrackedKey(key) || st.firstSync === false) return;
+          if (readSyncBaseStore(uid, key)) return;
+          if (Object.prototype.hasOwnProperty.call(dirtyMap, key) || isStoreDirty(s, key)) return;
+          var localRev = localRevs[key] || "";
+          var remoteRev = (serverStoreRevs && serverStoreRevs[key]) ? String(serverStoreRevs[key]) : "";
+          var cleanMatch = (localRev && remoteRev && localRev === remoteRev)
+            || (!remoteRev && s.syncId && effectiveLatest && String(s.syncId) === String(effectiveLatest));
+          if (!cleanMatch) return;
+          var snap = storeSnapshot(st, key);
+          if (snap) writeSyncBaseStore(uid, key, snap);
+        });
+      });
+    } catch (e) {
+      return Promise.resolve();
+    }
+  }
+  function fetchHistoricalBase(syncStore, uid, key) {
+    try {
+      if (!uid || !key || !syncDeps || !syncDeps.api || typeof syncDeps.api.getSyncDetail !== "function") {
+        return Promise.resolve(null);
+      }
+      var baseRecordId = currentExpectedRev(uid, key) || (syncStore && syncStore.syncId ? String(syncStore.syncId) : "");
+      if (!baseRecordId) return Promise.resolve(null);
+      var remoteRev = (serverStoreRevs && serverStoreRevs[key]) ? String(serverStoreRevs[key]) : "";
+      if (remoteRev && String(baseRecordId) === String(remoteRev)) return Promise.resolve(null);
+      var autos = Array.isArray(syncStore && syncStore.autosSyncList) ? syncStore.autosSyncList : [];
+      var knownIds = autos.map(function (rec) { return rec ? String(rec.id || rec._id || "") : ""; }).filter(Boolean);
+      if (Array.isArray(conflictKnownAutoIds) && conflictKnownAutoIds.length) {
+        conflictKnownAutoIds.forEach(function (id) {
+          if (id && knownIds.indexOf(id) === -1) knownIds.push(id);
+        });
+      }
+      if (!knownIds.length || knownIds.indexOf(String(baseRecordId)) === -1) {
+        return Promise.resolve(null);
+      }
+      return Promise.resolve(syncDeps.api.getSyncDetail(String(baseRecordId), "auto", key, "")).then(function (res) {
+        if (res && !res.error && res.data && res.data[key]) return res.data[key];
+        return null;
+      }, function () {
+        return null;
+      });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+  function resolveBaseForMerge(syncStore, uid, key) {
+    var base = readSyncBaseStore(uid, key);
+    if (base) return Promise.resolve(base);
+    return fetchHistoricalBase(syncStore, uid, key);
+  }
   var initLockOwned = {};
   function markSessionRecovered(uid) {
     try {
       if (!syncDeps || !signedInAndSyncing()) return;
       if (syncDeps.sync && syncDeps.sync.waitMergeId) return;
-      var targetUid = uid ? String(uid) : currentUid(false);
+      var targetUid = uid ? trackActiveUid(uid, syncDeps.sync) : activeUid(syncDeps.sync);
       if (!targetUid) return;
-      lastSyncUid = targetUid;
       if (root.localStorage) root.localStorage.setItem(RECOVERED_PREFIX + targetUid, "1");
     } catch (e) { /* storage unavailable */ }
   }
@@ -823,9 +1468,8 @@
     try {
       if (!syncDeps || !signedInAndSyncing()) return false;
       if (syncDeps.sync && syncDeps.sync.waitMergeId) return false;
-      var uid = currentUid(false);
+      var uid = activeUid(syncDeps.sync);
       if (!uid) return false;
-      lastSyncUid = uid;
       return !!(root.localStorage && root.localStorage.getItem(RECOVERED_PREFIX + uid) === "1");
     } catch (e) {
       return false;
@@ -835,7 +1479,7 @@
     try {
       if (isRec) {
         if (signedInAndSyncing() && !(syncStore && syncStore.waitMergeId)) {
-          var uid = currentUid(false);
+          var uid = activeUid(syncStore);
           if (uid) markSessionRecovered(uid);
         }
       } else if (!signedInAndSyncing()) {
@@ -854,7 +1498,7 @@
       if (incoming.isRecovered === false && isSessionRecovered()) {
         incoming.isRecovered = true;
       } else if (incoming.isRecovered === true && incoming.isOpenSync !== false && !incoming.waitMergeId) {
-        var uid = currentUid(false);
+        var uid = activeUid(store);
         if (uid) markSessionRecovered(uid);
       }
     } catch (e) { /* regular sync is unaffected */ }
@@ -870,7 +1514,7 @@
           act(function () { store.isRecovered = true; });
         }
       } else if (payload.isRecovered === true && payload.isOpenSync !== false && !payload.waitMergeId && signedInAndSyncing()) {
-        var uid = currentUid(false);
+        var uid = activeUid(store);
         if (uid) markSessionRecovered(uid);
       }
     } catch (e) { /* regular sync is unaffected */ }
@@ -939,12 +1583,11 @@
   }
   function onEmptyCloud(syncStore) {
     if (!syncStore || !signedInAndSyncing()) return Promise.resolve();
-    var uid = currentUid(false);
+    var uid = activeUid(syncStore);
     if (!uid) {
       if (typeof syncStore.tiggerBackup === "function") syncStore.tiggerBackup();
       return Promise.resolve();
     }
-    lastSyncUid = uid;
     var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
     var profileWait = Promise.resolve();
     if (user && user.userProfilePromise && typeof user.userProfilePromise.then === "function") {
@@ -1010,9 +1653,8 @@
         clearWatchdogTimers();
         return;
       }
-      var uid = currentUid(false);
+      var uid = activeUid(s);
       if (!uid) return;
-      lastSyncUid = uid;
       if (watchdog.uid !== uid) {
         clearWatchdogTimers();
         watchdog.uid = uid;
@@ -1119,22 +1761,30 @@
       }
       watchdog.emptyAttempt = 0;
 
+      if (!hasPendingPipe && navigatorOnline()) {
+        rehydrateDirtyKeys(s).then(function (enqueued) {
+          if (enqueued && signedInAndSyncing() && s.isRecovered && !s.waitMergeId && !s.downloading && !s.backuping) {
+            triggerBackupNow(s);
+          }
+        });
+      }
       if (hasPendingPipe) {
         if (!watchdog.pipeTimer && watchdog.pipeAttempt < 2 && typeof root.setTimeout === "function") {
           watchdog.pipeTimer = root.setTimeout(function () {
             watchdog.pipeTimer = 0;
-            watchdog.pipeAttempt += 1;
             if (!signedInAndSyncing() || !s.isRecovered || s.waitMergeId) return;
+            if (!navigatorOnline()) return;
+            watchdog.pipeAttempt += 1;
             var curPipe = s.autoBackupPipe;
             if (!curPipe || !Array.isArray(curPipe.websocketKeys) || !curPipe.websocketKeys.length) return;
-            if (!s.downloading && !s.backuping && navigatorOnline() && (Date.now() - Number(curPipe.timestamp || 0)) >= 5500) {
+            if (!s.downloading && !s.backuping && (Date.now() - Number(curPipe.timestamp || 0)) >= 5500) {
               try {
                 var bLock = Number(root.localStorage && root.localStorage.getItem("lock-auto-backup")) || 0;
                 if (!bLock || Date.now() - bLock >= 4000) {
                   if (root.localStorage) root.localStorage.removeItem("lock-auto-backup");
                 }
               } catch (e) {}
-              if (typeof s.tiggerBackup === "function") s.tiggerBackup();
+              triggerBackupNow(s);
             }
           }, 6500);
         }
@@ -1148,19 +1798,7 @@
     } catch (e) { /* regular sync is unaffected */ }
   }
   function clearStoreRevs(explicitUid) {
-    serverStoreRevs = null;
-    pipeKeyTs = {};
-    lastUploadedAttemptTs = {};
-    conflictForceMergeKeys = null;
-    clearWatchdogTimers();
-    watchdog.uid = "";
-    watchdog.recAttempt = 0;
-    watchdog.emptyAttempt = 0;
-    watchdog.pipeAttempt = 0;
-    if (stalePullTimer && typeof root.clearTimeout === "function") {
-      root.clearTimeout(stalePullTimer);
-      stalePullTimer = 0;
-    }
+    resetSessionSyncMemory();
     var uids = {};
     [explicitUid, lastSyncUid, currentUid(false), currentUid(true)].forEach(function (u) {
       if (u) uids[String(u)] = true;
@@ -1169,6 +1807,8 @@
       if (root.localStorage) {
         Object.keys(uids).forEach(function (u) {
           root.localStorage.removeItem(STORE_REVS_PREFIX + u);
+          root.localStorage.removeItem(FRESH_REVS_PREFIX + u);
+          root.localStorage.removeItem(DIRTY_KEYS_PREFIX + u);
           root.localStorage.removeItem(SYNC_BASE_PREFIX + u);
           root.localStorage.removeItem(RECOVERED_PREFIX + u);
           root.localStorage.removeItem(INIT_LOCK_PREFIX + u);
@@ -1176,49 +1816,73 @@
       }
     } catch (e) { /* storage unavailable */ }
     lastSyncUid = "";
-    if (syncDeps && syncDeps.sync) syncDeps.sync._serverStoreRevs = null;
   }
   function buildExpectedRevs(keysArg) {
     try {
       if (!syncDeps || !signedInAndSyncing()) return undefined;
-      var uid = currentUid(false);
+      var uid = activeUid(syncDeps.sync);
       if (!uid) return undefined;
-      lastSyncUid = uid;
       var keys = Array.isArray(keysArg)
         ? keysArg.map(function (k) { return String(k || "").trim(); }).filter(Boolean)
         : String(keysArg || "").split(",").map(function (k) { return k.trim(); }).filter(Boolean);
       if (!keys.length) return undefined;
-      var localRevs = readLocalStoreRevs(uid);
+      var localStore = readLocalStoreRevs(uid);
       var out = {};
       keys.forEach(function (k) {
-        out[k] = localRevs[k] ? String(localRevs[k]) : "";
+        out[k] = localStore[k] ? String(localStore[k]) : "";
       });
       return out;
     } catch (e) {
       return undefined;
     }
   }
+  function buildExpectedRevsForAttempt(keysArg, usePinnedPipeRev) {
+    var base = buildExpectedRevs(keysArg);
+    if (!base || !usePinnedPipeRev) return base;
+    Object.keys(base).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(pipeKeyExpectedRev, k)) {
+        base[k] = String(pipeKeyExpectedRev[k] || "");
+      }
+    });
+    return base;
+  }
   function onSyncList(data) {
     try {
-      var uid = currentUid(false);
-      if (uid) lastSyncUid = uid;
+      activeUid(syncDeps && syncDeps.sync);
       var revs = normalizeStoreRevs(data && data.store_revs);
       if (revs) {
         serverStoreRevs = revs;
       } else if (data && Array.isArray(data.auto) && data.auto.length === 0) {
         serverStoreRevs = {};
       }
-      if (syncDeps && syncDeps.sync) syncDeps.sync._serverStoreRevs = serverStoreRevs;
+      var fRevs = normalizeStoreRevs(data && data.fresh_revs);
+      if (fRevs) {
+        serverFreshRevs = fRevs;
+      } else if (data && Array.isArray(data.auto) && data.auto.length === 0) {
+        serverFreshRevs = {};
+      } else if (revs && !Object.prototype.hasOwnProperty.call(data || {}, "fresh_revs")) {
+        serverFreshRevs = null;
+      }
+      if (syncDeps && syncDeps.sync) {
+        syncDeps.sync._serverStoreRevs = serverStoreRevs;
+        syncDeps.sync._serverFreshRevs = serverFreshRevs;
+      }
       cloudMissing(data && data.missing);
+      var latestId = (data && Array.isArray(data.auto) && data.auto[0] && (data.auto[0].id || data.auto[0]._id))
+        ? String(data.auto[0].id || data.auto[0]._id) : "";
+      if (syncDeps && syncDeps.sync && syncDeps.sync.isRecovered) {
+        seedCleanSyncBases(syncDeps.sync, latestId);
+      }
     } catch (e) { /* regular sync is unaffected */ }
   }
   function onDownloadApplied(syncStore, keys, recordId, remoteMap, mergeType) {
     try {
-      var uid = currentUid(false);
+      var uid = activeUid(syncStore);
       if (!uid || !Array.isArray(keys) || !keys.length) return;
-      lastSyncUid = uid;
       var localRevs = readLocalStoreRevs(uid);
+      var localFresh = readLocalFreshRevs(uid);
       var fallback = recordId ? String(recordId) : "";
+      var stores = (syncDeps && Array.isArray(syncDeps.stores)) ? syncDeps.stores : [];
       keys.forEach(function (k) {
         if (!k) return;
         if (serverStoreRevs && serverStoreRevs[k]) {
@@ -1226,13 +1890,28 @@
         } else if (!serverStoreRevs && fallback) {
           localRevs[k] = fallback;
         }
-        // Record common-ancestor snapshot for 3-way merge of note & todo
+        if (serverFreshRevs && serverFreshRevs[k]) {
+          localFresh[k] = String(serverFreshRevs[k]);
+        } else if (!serverFreshRevs) {
+          var fVal = (serverStoreRevs && serverStoreRevs[k]) ? String(serverStoreRevs[k]) : fallback;
+          if (fVal) localFresh[k] = fVal;
+        }
+        delete pipeKeyExpectedRev[k];
+        // Record common-ancestor snapshot for 3-way merge of note, todo, weather & setting
         // (skip choice 1 = "keep local", which overwrites cloud on next upload).
-        if (mergeType !== 1 && (k === "note" || k === "todo") && remoteMap && remoteMap[k]) {
-          writeSyncBaseStore(uid, k, remoteMap[k]);
+        if (mergeType !== 1 && isBaseTrackedKey(k) && remoteMap && remoteMap[k]) {
+          if (k === "setting" && !isStoreDirty(syncStore, "setting")) {
+            var sStore = stores.find(function (x) { return x && x.backupFileKey === "setting"; });
+            writeSyncBaseStore(uid, "setting", (sStore && isPlainObject(sStore.setting))
+              ? { setting: plain(toJS(sStore.setting)) }
+              : remoteMap[k]);
+          } else {
+            writeSyncBaseStore(uid, k, remoteMap[k]);
+          }
         }
       });
       writeLocalStoreRevs(uid, localRevs);
+      writeLocalFreshRevs(uid, localFresh);
       if (syncStore && !syncStore.waitMergeId && signedInAndSyncing()) {
         markSessionRecovered(uid);
       }
@@ -1249,9 +1928,9 @@
     stalePullTimer = root.setTimeout(function () {
       stalePullTimer = 0;
       if (!signedInAndSyncing() || !syncStore.isRecovered || syncStore.waitMergeId) return;
-      var uid = currentUid(false);
+      var uid = activeUid(syncStore);
       if (!uid) return;
-      var stale = staleStoreKeys(readLocalStoreRevs(uid), serverStoreRevs);
+      var stale = staleDownloadKeys(uid);
       if (!stale || !stale.length) return;
       var lockTs = 0;
       try { lockTs = Number(root.localStorage && root.localStorage.getItem("lock-auto-recover")) || 0; } catch (e) {}
@@ -1269,11 +1948,10 @@
       });
     }, tries === 0 ? 60 : 500);
   }
-  function onAutoBackupDone(syncStore, uploadedKeys, result, uploadedPayload) {
+  function onAutoBackupDone(syncStore, uploadedKeys, result, uploadedPayload, attemptStartTs) {
     try {
-      var uid = currentUid(false);
+      var uid = activeUid(syncStore);
       if (!uid) return;
-      lastSyncUid = uid;
       markSessionRecovered(uid);
       releaseInitLock(uid);
       var remoteRevs = normalizeStoreRevs(result && result.store_revs);
@@ -1281,10 +1959,19 @@
         serverStoreRevs = remoteRevs;
         if (syncStore) syncStore._serverStoreRevs = remoteRevs;
       }
+      var remoteFreshRevs = normalizeStoreRevs(result && result.fresh_revs);
+      if (remoteFreshRevs) {
+        serverFreshRevs = remoteFreshRevs;
+        if (syncStore) syncStore._serverFreshRevs = remoteFreshRevs;
+      } else if (remoteRevs && !Object.prototype.hasOwnProperty.call(result || {}, "fresh_revs")) {
+        serverFreshRevs = null;
+        if (syncStore) syncStore._serverFreshRevs = null;
+      }
       var latestId = (result && Array.isArray(result.data) && result.data[0] && result.data[0].id)
         ? String(result.data[0].id)
         : (syncStore && syncStore.syncId ? String(syncStore.syncId) : "");
       var localRevs = readLocalStoreRevs(uid);
+      var localFresh = readLocalFreshRevs(uid);
       (Array.isArray(uploadedKeys) ? uploadedKeys : []).forEach(function (k) {
         if (!k) return;
         if (remoteRevs) {
@@ -1292,22 +1979,35 @@
         } else if (latestId) {
           localRevs[k] = latestId;
         }
-        if (k === "note" || k === "todo") {
+        if (remoteFreshRevs) {
+          if (remoteFreshRevs[k]) localFresh[k] = remoteFreshRevs[k];
+        } else if (remoteRevs && remoteRevs[k]) {
+          localFresh[k] = remoteRevs[k];
+        } else if (latestId) {
+          localFresh[k] = latestId;
+        }
+
+        var hasNewerLocalEdit = !!(attemptStartTs && Object.prototype.hasOwnProperty.call(pipeKeyTs, k) && pipeKeyTs[k] > attemptStartTs);
+        if (hasNewerLocalEdit) {
+          pipeKeyExpectedRev[k] = localRevs[k] || "";
+        } else {
+          delete pipeKeyExpectedRev[k];
+          clearDirtyKey(uid, k, attemptStartTs || Date.now());
+        }
+
+        if (isBaseTrackedKey(k)) {
           var snap = uploadedPayload && uploadedPayload[k];
           if (!snap && syncDeps && Array.isArray(syncDeps.stores)) {
             var st = syncDeps.stores.find(function (x) { return x && x.backupFileKey === k; });
-            if (st) {
-              snap = k === "note"
-                ? { list: toJS(st.list), checkedId: st.checkedId }
-                : { todoList: toJS(st.todoList) };
-            }
+            if (st) snap = storeSnapshot(st, k);
           }
           if (snap) writeSyncBaseStore(uid, k, snap);
         }
       });
       writeLocalStoreRevs(uid, localRevs);
-      if (syncStore && syncStore.isRecovered && latestId && remoteRevs) {
-        var stale = staleStoreKeys(localRevs, remoteRevs);
+      writeLocalFreshRevs(uid, localFresh);
+      if (syncStore && syncStore.isRecovered && latestId && (remoteFreshRevs || remoteRevs)) {
+        var stale = staleDownloadKeys(uid);
         if (stale && stale.length) scheduleStalePull(syncStore, latestId, 0);
       }
     } catch (e) { /* regular sync is unaffected */ }
@@ -1332,11 +2032,13 @@
     var attempt = 0;
 
     function step() {
-      var attemptStartTs = Date.now();
+      var pipeTsBefore = (syncStore.autoBackupPipe && syncStore.autoBackupPipe.timestamp) || 0;
+      var attemptStartTs = Math.max(Date.now(), pipeTsBefore);
       var prep = attempt === 0 ? Promise.resolve(payload) : refreshPayloadFromStores(payload);
       return prep.then(function (readyPayload) {
         payload = readyPayload;
-        return syncStore.toSync(true, toJS(payload), wsKeys || "");
+        var expectedRevs = buildExpectedRevsForAttempt(Object.keys(payload || {}), attempt === 0);
+        return syncStore.toSync(true, toJS(payload), wsKeys || "", expectedRevs);
       }).then(function (res) {
         if (!res || !res.error) {
           var uploadedKeys = Object.keys(payload || {});
@@ -1344,7 +2046,7 @@
             lastUploadedAttemptTs[k] = Math.max(lastUploadedAttemptTs[k] || 0, attemptStartTs);
           });
           if (typeof setAutoList === "function") setAutoList(res && res.data);
-          onAutoBackupDone(syncStore, uploadedKeys, res, payload);
+          onAutoBackupDone(syncStore, uploadedKeys, res, payload, attemptStartTs);
           return res;
         }
         var err = res.error;
@@ -1360,14 +2062,23 @@
             serverStoreRevs = remoteRevs;
             syncStore._serverStoreRevs = remoteRevs;
           }
-          var meta0 = Array.isArray(err.meta) && err.meta[0];
+          var remoteFreshRevs = normalizeStoreRevs(errData.fresh_revs);
+          if (remoteFreshRevs) {
+            serverFreshRevs = remoteFreshRevs;
+            syncStore._serverFreshRevs = remoteFreshRevs;
+          }
+          var metaList = Array.isArray(err.meta) ? err.meta : [];
+          conflictKnownAutoIds = metaList.map(function (m) { return m ? String(m.id || m._id || "") : ""; }).filter(Boolean);
+          var meta0 = metaList[0];
           var latestId = (meta0 && (meta0.id || meta0._id)) ? String(meta0.id || meta0._id) : "";
-          if (!latestId && remoteRevs) {
-            Object.keys(remoteRevs).forEach(function (k) {
-              if (!latestId || remoteRevs[k] > latestId) latestId = remoteRevs[k];
+          var revsForLatest = remoteRevs || remoteFreshRevs;
+          if (!latestId && revsForLatest) {
+            Object.keys(revsForLatest).forEach(function (k) {
+              if (!latestId || revsForLatest[k] > latestId) latestId = revsForLatest[k];
             });
           }
           if (!conflictKeys.length || !latestId || typeof syncStore.getDetail !== "function") {
+            conflictKnownAutoIds = null;
             return res;
           }
           var forceMap = {};
@@ -1380,9 +2091,12 @@
             return syncStore.getDetail(latestId, "auto", conflictKeys.join(","), false, true);
           }).then(function () {
             conflictForceMergeKeys = null;
+            conflictKnownAutoIds = null;
+            conflictKeys.forEach(function (k) { delete pipeKeyExpectedRev[k]; });
             return step();
           }, function (pullErr) {
             conflictForceMergeKeys = null;
+            conflictKnownAutoIds = null;
             return { error: pullErr || err };
           });
         }
@@ -1402,34 +2116,55 @@
       if (latestId === String(syncStore.syncId || "") || (pre && latestId === pre)) return Promise.resolve();
       return Promise.resolve(syncStore.getDetail(latestId, "auto", requestedKeys || "all", false, true));
     }
-    var uid = currentUid(false);
-    if (uid) lastSyncUid = uid;
+    var uid = activeUid(syncStore);
     var onlyKeys = (requestedKeys && requestedKeys !== "all")
       ? String(requestedKeys).split(",").map(function (s) { return s.trim(); }).filter(Boolean)
       : null;
-    var stale = staleStoreKeys(readLocalStoreRevs(uid), serverStoreRevs, onlyKeys);
-    if (stale !== null) {
-      if (!stale.length) {
-        if (!onlyKeys && String(syncStore.syncId || "") !== latestId) {
-          act(function () { syncStore.syncId = latestId; });
+    return rehydrateDirtyKeys(syncStore).then(function () {
+      return seedCleanSyncBases(syncStore, latestId);
+    }).then(function () {
+      var stale = staleDownloadKeys(uid, onlyKeys);
+      if (stale !== null) {
+        if (!stale.length) {
+          if (!onlyKeys && String(syncStore.syncId || "") !== latestId) {
+            act(function () { syncStore.syncId = latestId; });
+          }
+          var pipe = syncStore.autoBackupPipe;
+          if (pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length) {
+            triggerBackupNow(syncStore);
+          }
+          return null;
         }
-        var pipe = syncStore.autoBackupPipe;
-        if (pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length && typeof syncStore.tiggerBackup === "function") {
-          syncStore.tiggerBackup();
-        }
-        return Promise.resolve();
+        return syncStore.getDetail(latestId, "auto", stale.join(","), false, true);
       }
-      return Promise.resolve(syncStore.getDetail(latestId, "auto", stale.join(","), false, true));
-    }
-    if (latestId === String(syncStore.syncId || "") || (pre && latestId === pre)) return Promise.resolve();
-    return Promise.resolve(syncStore.getDetail(latestId, "auto", requestedKeys || "all", false, true));
+      if (latestId === String(syncStore.syncId || "") || (pre && latestId === pre)) {
+        var curPipe = syncStore.autoBackupPipe;
+        if (curPipe && Array.isArray(curPipe.websocketKeys) && curPipe.websocketKeys.length) {
+          triggerBackupNow(syncStore);
+        }
+        return null;
+      }
+      return syncStore.getDetail(latestId, "auto", requestedKeys || "all", false, true);
+    });
   }
   function isStoreDirty(syncStore, key) {
+    if (!key) return false;
     if (conflictForceMergeKeys && conflictForceMergeKeys[key]) return true;
     var pipe = syncStore && syncStore.autoBackupPipe;
-    if (!pipe || !key) return false;
-    if (Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.indexOf(key) >= 0) return true;
-    return !!(pipe.data && Object.prototype.hasOwnProperty.call(pipe.data, key));
+    if (pipe) {
+      if (Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.indexOf(key) >= 0) return true;
+      if (pipe.data && Object.prototype.hasOwnProperty.call(pipe.data, key)) return true;
+    }
+    var uid = activeUid(syncStore);
+    if (uid) {
+      var dirtyMap = readDirtyKeys(uid);
+      if (Object.prototype.hasOwnProperty.call(dirtyMap, key)) return true;
+      if (isBaseTrackedKey(key) && syncDeps && Array.isArray(syncDeps.stores)) {
+        var st = syncDeps.stores.find(function (x) { return x && x.backupFileKey === key; });
+        if (st && storeDiffersFromBase(st, key, uid)) return true;
+      }
+    }
+    return false;
   }
   function keepInPipe(syncStore, key, data) {
     if (!syncStore || !key) return;
@@ -1439,18 +2174,30 @@
       if (data !== undefined) nextData[key] = plain(data);
       var nextKeys = Array.isArray(cur.websocketKeys) ? toJS(cur.websocketKeys).slice() : [];
       if (nextKeys.indexOf(key) === -1) nextKeys.push(key);
+      var uid = activeUid(syncStore);
       var now = Math.max(Date.now(), (cur.timestamp || 0) + 1);
       pipeKeyTs[key] = now;
+      if (uid) markDirtyKey(uid, key, now);
       syncStore.autoBackupPipe = { data: nextData, websocketKeys: nextKeys, timestamp: now };
     });
   }
   function recordPipePush(syncStore, pushed) {
     if (!syncStore || !pushed || typeof pushed !== "object") return;
     var ts = (syncStore.autoBackupPipe && syncStore.autoBackupPipe.timestamp) || Date.now();
-    Object.keys(pushed).forEach(function (k) { pipeKeyTs[k] = ts; });
+    var uid = activeUid(syncStore);
+    Object.keys(pushed).forEach(function (k) {
+      pipeKeyTs[k] = ts;
+      if (uid) {
+        if (!Object.prototype.hasOwnProperty.call(pipeKeyExpectedRev, k)) {
+          pipeKeyExpectedRev[k] = currentExpectedRev(uid, k);
+        }
+        markDirtyKey(uid, k, ts);
+      }
+    });
   }
   function cleanupPipe(syncStore, snapTs, uploadedKeys) {
     if (!syncStore || !syncStore.autoBackupPipe) return;
+    var uid = activeUid(syncStore);
     var uploaded = {};
     (Array.isArray(uploadedKeys) ? uploadedKeys : []).forEach(function (k) { if (k) uploaded[k] = true; });
     var cur = syncStore.autoBackupPipe;
@@ -1468,7 +2215,9 @@
       var canDrop = !!uploaded[k] && (curTs === snapTs || keyTs <= effectiveSnapTs);
       if (canDrop) {
         delete pipeKeyTs[k];
+        delete pipeKeyExpectedRev[k];
         delete lastUploadedAttemptTs[k];
+        if (uid) clearDirtyKey(uid, k, effectiveSnapTs);
         return;
       }
       if (curKeys.indexOf(k) >= 0) remainKeys.push(k);
@@ -1486,14 +2235,20 @@
   function applyRemoteStore(syncStore, store, remoteData) {
     if (!store || !remoteData) return Promise.resolve();
     var key = store.backupFileKey;
-    var uid = currentUid(false);
+    var uid = activeUid(syncStore);
     if (!isStoreDirty(syncStore, key)) {
       if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
       return Promise.resolve().then(function () {
         return store.mergeRemote(remoteData, true);
       }).then(function () {
         if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
-        if (uid && (key === "note" || key === "todo")) writeSyncBaseStore(uid, key, remoteData);
+        if (uid && isBaseTrackedKey(key)) {
+          if (key === "setting" && isPlainObject(store.setting)) {
+            writeSyncBaseStore(uid, "setting", { setting: plain(toJS(store.setting)) });
+          } else {
+            writeSyncBaseStore(uid, key, remoteData);
+          }
+        }
       }, function () {
         if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
       });
@@ -1505,43 +2260,85 @@
       return Promise.resolve();
     }
     if (key === "note") {
-      var pipe = syncStore && syncStore.autoBackupPipe;
-      var localNote = (store.firstSync === false && pipe && pipe.data && pipe.data.note)
-        ? toJS(pipe.data.note)
-        : { list: toJS(store.list), checkedId: store.checkedId };
-      var baseNote = readSyncBaseStore(uid, "note");
-      var merged = mergeNotes(localNote, remoteData, baseNote);
-      if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
-      try {
-        act(function () {
-          store.list = merged.list;
-          store.checkedId = merged.checkedId;
-        });
-      } finally {
-        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
-      }
-      if (uid) writeSyncBaseStore(uid, "note", remoteData);
-      keepInPipe(syncStore, "note", merged);
-      return Promise.resolve();
+      return resolveBaseForMerge(syncStore, uid, "note").then(function (baseNote) {
+        var pipe = syncStore && syncStore.autoBackupPipe;
+        var localNote = (store.firstSync === false && pipe && pipe.data && pipe.data.note)
+          ? toJS(pipe.data.note)
+          : { list: toJS(store.list), checkedId: store.checkedId };
+        var merged = mergeNotes(localNote, remoteData, baseNote);
+        if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+        try {
+          act(function () {
+            store.list = merged.list;
+            store.checkedId = merged.checkedId;
+          });
+        } finally {
+          if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        }
+        if (uid) writeSyncBaseStore(uid, "note", remoteData);
+        keepInPipe(syncStore, "note", merged);
+      });
     }
     if (key === "todo") {
-      var tPipe = syncStore && syncStore.autoBackupPipe;
-      var localTodo = (store.firstSync === false && tPipe && tPipe.data && tPipe.data.todo)
-        ? toJS(tPipe.data.todo)
-        : { todoList: toJS(store.todoList) };
-      var baseTodo = readSyncBaseStore(uid, "todo");
-      var mergedTodo = mergeTodos(localTodo, remoteData, baseTodo);
-      if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
-      try {
-        act(function () {
-          store.todoList = mergedTodo.todoList;
-        });
-      } finally {
-        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
-      }
-      if (uid) writeSyncBaseStore(uid, "todo", remoteData);
-      keepInPipe(syncStore, "todo", mergedTodo);
-      return Promise.resolve();
+      return resolveBaseForMerge(syncStore, uid, "todo").then(function (baseTodo) {
+        var tPipe = syncStore && syncStore.autoBackupPipe;
+        var localTodo = (store.firstSync === false && tPipe && tPipe.data && tPipe.data.todo)
+          ? toJS(tPipe.data.todo)
+          : { todoList: toJS(store.todoList) };
+        var mergedTodo = mergeTodos(localTodo, remoteData, baseTodo);
+        if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+        try {
+          act(function () {
+            store.todoList = mergedTodo.todoList;
+          });
+        } finally {
+          if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        }
+        if (uid) writeSyncBaseStore(uid, "todo", remoteData);
+        keepInPipe(syncStore, "todo", mergedTodo);
+      });
+    }
+    if (key === "weather") {
+      return resolveBaseForMerge(syncStore, uid, "weather").then(function (baseWeather) {
+        var wPipe = syncStore && syncStore.autoBackupPipe;
+        var localWeather = (store.firstSync === false && wPipe && wPipe.data && wPipe.data.weather)
+          ? toJS(wPipe.data.weather)
+          : { list: toJS(store.list), unit: store.unit };
+        var mergedWeather = mergeWeather(localWeather, remoteData, baseWeather);
+        if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+        try {
+          act(function () {
+            store.unit = mergedWeather.unit;
+            store.list = mergedWeather.list;
+            var ts = weatherLastUpdated(store.list, store.lastUpdated);
+            if (typeof ts === "number" && isFinite(ts)) store.lastUpdated = ts;
+          });
+        } finally {
+          if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        }
+        if (uid) writeSyncBaseStore(uid, "weather", remoteData);
+        keepInPipe(syncStore, "weather", mergedWeather);
+      });
+    }
+    if (key === "setting") {
+      return resolveBaseForMerge(syncStore, uid, "setting").then(function (baseSetting) {
+        var sPipe = syncStore && syncStore.autoBackupPipe;
+        var localSetting = (store.firstSync === false && sPipe && sPipe.data && sPipe.data.setting)
+          ? toJS(sPipe.data.setting)
+          : { setting: toJS(store.setting) };
+        var mergedSetting = mergeSetting(localSetting, remoteData, baseSetting);
+        if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+        try {
+          act(function () {
+            store.setting = mergedSetting.setting;
+            store.updatetime = Date.now();
+          });
+        } finally {
+          if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        }
+        if (uid) writeSyncBaseStore(uid, "setting", remoteData);
+        keepInPipe(syncStore, "setting", mergedSetting);
+      });
     }
     if (key === "site") {
       if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
@@ -1557,7 +2354,7 @@
         keepInPipe(syncStore, key, fresh);
       });
     }
-    // Scalar stores (setting, wallpaper, weather, searcher): preserve pending local edits.
+    // Scalar stores (wallpaper, searcher): preserve pending local edits.
     return Promise.resolve();
   }
   /**
@@ -1567,8 +2364,6 @@
    * client is in step with the cloud, queue its own copy of each such
    * store for the next backup, the same way "keep my local data" does.
    */
-  var requeued = {};
-  var requeueRetries = 0;
   function cloudMissing(keys) {
     try {
       if (!Array.isArray(keys) || !keys.length || !syncDeps) return;
@@ -2287,6 +3082,42 @@
       panel.editBox.innerHTML = storeContent || "<p><br></p>";
     }
   }
+  function discardUploadedImage(key, url) {
+    try {
+      if (!key && !url) return Promise.resolve();
+      var body = {};
+      if (key) body.key = String(key);
+      if (url) body.url = String(url);
+      if (apiTransport.http && typeof apiTransport.http.post === "function" && apiTransport.apiBase) {
+        return Promise.resolve(apiTransport.http.post(apiTransport.apiBase + "/upload/discard", body, { _auth: true }))
+          .then(function () {}, function () {});
+      }
+      if (typeof root.fetch !== "function") return Promise.resolve();
+      var endpoint = "";
+      if (apiTransport.apiBase) {
+        endpoint = apiTransport.apiBase.replace(/\/+$/, "") + "/upload/discard";
+      } else if (url && /^https?:\/\//i.test(String(url))) {
+        var mOrigin = /^https?:\/\/[^\/]+/i.exec(String(url));
+        if (mOrigin) endpoint = mOrigin[0] + "/v2/upload/discard";
+      } else {
+        endpoint = "/v2/upload/discard";
+      }
+      if (!endpoint) return Promise.resolve();
+      var headers = { "Content-Type": "application/json" };
+      try {
+        var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
+        var tok = user && user.token;
+        if (tok && typeof tok === "string") headers.Authorization = "Bearer " + tok;
+      } catch (e) {}
+      return Promise.resolve(root.fetch(endpoint, {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify(body),
+      })).then(function () {}, function () {});
+    } catch (e) {
+      return Promise.resolve();
+    }
+  }
   /**
    * Safe replacement for SideNotes.handleInsertImg (covers paste, drop, and
    * toolbar button): preserves selected content if upload fails or tab closes,
@@ -2406,7 +3237,7 @@
       revoke();
       if (currentEntry && currentEntry.canceled) {
         if (targetNoteId && !hasPendingUploadsForNote(targetNoteId)) delete switchedDraftHtml[targetNoteId];
-        return null;
+        return discardUploadedImage(data.key, url).then(function () { return null; });
       }
       if (isSameNote()) {
         var box = panel.editBox;
@@ -2420,12 +3251,15 @@
         }
         if (currentEntry && currentEntry.insertedInDom) {
           // User explicitly deleted the uploading placeholder while on the note.
-          return null;
+          return discardUploadedImage(data.key, url).then(function () { return null; });
         }
         appendImageNodeToContainer(box, finishedHtml);
         return Promise.resolve(panel.updateContent({ content: box.innerHTML }));
       }
-      if (!targetNoteId) return null;
+      if (!targetNoteId || !findNoteById(panel.store, targetNoteId)) {
+        if (targetNoteId && !hasPendingUploadsForNote(targetNoteId)) delete switchedDraftHtml[targetNoteId];
+        return discardUploadedImage(data.key, url).then(function () { return null; });
+      }
       if (switchedDraftHtml[targetNoteId] !== undefined) {
         var draftDiv = root.document.createElement("div");
         draftDiv.innerHTML = switchedDraftHtml[targetNoteId];
@@ -2435,7 +3269,7 @@
           finalizePlaceholder(draftExisting, picName, url);
         } else if (currentEntry && currentEntry.insertedInDom) {
           if (!hasPendingUploadsForNote(targetNoteId)) delete switchedDraftHtml[targetNoteId];
-          return null;
+          return discardUploadedImage(data.key, url).then(function () { return null; });
         } else {
           appendImageNodeToContainer(draftDiv, finishedHtml);
         }
@@ -2448,6 +3282,7 @@
         var cleanHtml = sanitizeNoteContent(updatedDraft);
         return updateTargetNoteInStore(panel.store, targetNoteId, function () { return cleanHtml; });
       }
+      var discardedInStore = false;
       return updateTargetNoteInStore(panel.store, targetNoteId, function (html) {
         var div = root.document.createElement("div");
         div.innerHTML = html;
@@ -2456,11 +3291,15 @@
         if (existing) {
           finalizePlaceholder(existing, picName, url);
         } else if (currentEntry && currentEntry.insertedInDom) {
+          discardedInStore = true;
           return null;
         } else {
           appendImageNodeToContainer(div, finishedHtml);
         }
         return sanitizeNoteContent(div.innerHTML);
+      }).then(function (r) {
+        if (discardedInStore) return discardUploadedImage(data.key, url).then(function () { return null; });
+        return r;
       });
     }).then(null, function () {
       var currentEntry = pendingNoteUploads[placeholderName] || entry;
@@ -2751,7 +3590,9 @@
     t: t,
     isGarden: isGarden,
     attach: attach,
+    attachApi: attachApi,
     attachSync: attachSync,
+    pushBackup: pushBackup,
     cloudMissing: cloudMissing,
     onSyncList: onSyncList,
     onAutoBackupDone: onAutoBackupDone,
@@ -2774,6 +3615,9 @@
     clearStoreRevs: clearStoreRevs,
     mergeNotes: mergeNotes,
     mergeTodos: mergeTodos,
+    mergeWeather: mergeWeather,
+    mergeSetting: mergeSetting,
+    discardUploadedImage: discardUploadedImage,
     adoptGarden: adoptGarden,
     normalize: normalize,
     beforeMerge: beforeMerge,
@@ -2809,13 +3653,26 @@
       isPicture: isPicture,
       mergeNotes: mergeNotes,
       mergeTodos: mergeTodos,
+      mergeWeather: mergeWeather,
+      mergeSetting: mergeSetting,
       normalizeStoreRevs: normalizeStoreRevs,
       staleStoreKeys: staleStoreKeys,
       readLocalStoreRevs: readLocalStoreRevs,
       writeLocalStoreRevs: writeLocalStoreRevs,
+      readLocalFreshRevs: readLocalFreshRevs,
+      writeLocalFreshRevs: writeLocalFreshRevs,
+      readDirtyKeys: readDirtyKeys,
+      writeDirtyKeys: writeDirtyKeys,
+      storeDiffersFromBase: storeDiffersFromBase,
+      seedCleanSyncBases: seedCleanSyncBases,
+      rehydrateDirtyKeys: rehydrateDirtyKeys,
+      fetchHistoricalBase: fetchHistoricalBase,
       readSyncBaseStore: readSyncBaseStore,
       writeSyncBaseStore: writeSyncBaseStore,
       serverStoreRevs: function () { return serverStoreRevs; },
+      serverFreshRevs: function () { return serverFreshRevs; },
+      pipeKeyExpectedRev: function () { return pipeKeyExpectedRev; },
+      apiTransport: function () { return apiTransport; },
       pendingNoteUploads: function () { return pendingNoteUploads; },
       switchedDraftHtml: function () { return switchedDraftHtml; },
       insertPictures: insertPictures,

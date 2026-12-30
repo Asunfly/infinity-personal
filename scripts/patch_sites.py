@@ -137,12 +137,15 @@ def patch_sync_store(text, label):
     mobx_found = re.findall(r'Object\((\w+)\.i\)\(\(\)=>\{this\.autosSyncList=\w+\.auto,this\.manualSyncList=\w+\.manual\}\)', text)
     if len(mobx_found) != 1:
         raise SystemExit("ERROR: %s: expected 1 match, found %d" % (w("mobx"), len(mobx_found)))
+    api_found = re.findall(r'await (\w+\.\w+)\.getSyncList\(\)', text)
+    if len(api_found) != 1:
+        raise SystemExit("ERROR: %s: expected 1 match, found %d" % (w("syncApi"), len(api_found)))
     text = _sub(
         text,
         r'(\w+)\.initSyncStore\(\w+\.\w,\["autoBackupPipe","syncId","lastSyncTime","isOpenSync","isRecovered",'
         r'"recoverErrorTimes","prerender","waitMergeData","waitMergeId","manualSyncList","autosSyncList"\],'
         r'void 0,50\);(?=.{0,400}?\b(\w+)\.userStore\b)',
-        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore,%s,%s);' % (found[0], mobx_found[0]),
+        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore,%s,%s,%s);' % (found[0], mobx_found[0], api_found[0]),
         w("attach"))
     # /v2/sync/list: pass missing + store_revs through to the helper.
     text = _sub(
@@ -244,6 +247,14 @@ def patch_sync_store(text, label):
         r'return \3.error||(Object(\4.i)(()=>{this.autosSyncList=\3.data}),'
         r'window.__IPS&&window.__IPS.onAutoBackupDone&&window.__IPS.onAutoBackupDone(this,Object.keys(\1||{}),\3,\1)),\3}',
         w("autoBackup"))
+    # toSync: accept explicit per-call expectedRevs captured before upload starts.
+    text = _sub(
+        text,
+        r'async toSync\((\w+)=!1,(\w+)=\{\},(\w+)=""\)\{var (\w+),(\w+);let (\w+);'
+        r'if\(this\.master=!0,\1\)this\.isBackup=!0,this\.backuping=!0,\6=await (\w+\.\w+)\.autoBackup\(\2,\3\);',
+        r'async toSync(\1=!1,\2={},\3="",__ipE){var \4,\5;let \6;'
+        r'if(this.master=!0,\1)this.isBackup=!0,this.backuping=!0,\6=await \7.autoBackup(\2,\3,__ipE);',
+        w("toSync"))
     # getDetail: record local storeRevs + sync base for downloaded stores on auto sync.
     text = _sub(
         text,
@@ -545,9 +556,16 @@ def patch_upload_token(text):
     sites changed.
     """
     text, n = re.subn(
-        r'await (\w+\.a)\.get\((\w+\.y\+"/upload/token"),(\{type:\w+\})\)',
-        r'await(self.__IPS&&self.__IPS.uploadToken?self.__IPS.uploadToken(\1,\2,\3)'
-        r':\1.get(\2,\3,{_auth:!0}))', text)
+        r'await (\w+\.a)\.get\((\w+\.y)\+"/upload/token",(\{type:\w+\})\)',
+        r'await(self.__IPS&&self.__IPS.uploadToken?self.__IPS.uploadToken(\1,\2+"/upload/token",\3)'
+        r':\1.get(\2+"/upload/token",\3,{_auth:!0}))', text)
+    if n:
+        text, a_n = re.subn(
+            r'await (\w+\.a)\.get\((\w+\.y)\+"/upload/public_private_token",(\{type:\w+\}),\{_auth:!0\}\)',
+            r'(self.__IPS&&self.__IPS.attachApi&&self.__IPS.attachApi(\1,\2),'
+            r'await \1.get(\2+"/upload/public_private_token",\3,{_auth:!0}))', text)
+        if a_n != n:
+            raise SystemExit("ERROR: upload public_private_token attachApi: expected %d match(es), found %d" % (n, a_n))
     if n:
         text, m = re.subn(
             r'(return\{data:\{url:\w+,key:\w+\}\}\}catch\((\w+)\)\{return\{error:)\2\}\}',
@@ -584,23 +602,38 @@ def patch_sync_base(text):
     text, calls = re.subn(
         r'\.getSyncDetail\((\w+)\?"latest":(\w+),(\w+),(\w+)\)',
         r'.getSyncDetail(\1?"latest":\2,\3,\4,\1&&this.isRecovered?this.syncId:"")', text)
-    # The list of backups: pass the server's `missing` hint and `store_revs` through.
+    # The list of backups: attach API transport and pass `missing`, `store_revs`, and `fresh_revs` through.
     text, lists = re.subn(
-        r'return (\w+)\.auto=(\w+)\.meta\.auto\.map\((\w+)\),\1\.manual=(\w+)\(\2\.meta\.manual\.map\(\3\)\),'
-        r'\{data:\1\}',
-        r'return \1.auto=\2.meta.auto.map(\3),\1.manual=\4(\2.meta.manual.map(\3)),'
-        r'\1.missing=\2.meta.missing,\1.store_revs=\2.meta.store_revs,{data:\1}', text)
+        r'(const (\w+)=await (\w+\.a)\.get\((\w+\.y)\+"/sync/list",void 0,\{_auth:!0,_proxy:!0\}\);'
+        r'if\(0!==\2\.code\)return\{error:\2\};const (\w+)=\{\};)'
+        r'return \5\.auto=\2\.meta\.auto\.map\((\w+)\),\5\.manual=(\w+)\(\2\.meta\.manual\.map\(\6\)\),'
+        r'\{data:\5\}',
+        r'self.__IPS&&self.__IPS.attachApi&&self.__IPS.attachApi(\3,\4);\1'
+        r'return \5.auto=\2.meta.auto.map(\6),\5.manual=\7(\2.meta.manual.map(\6)),'
+        r'\5.missing=\2.meta.missing,\5.store_revs=\2.meta.store_revs,\5.fresh_revs=\2.meta.fresh_revs,{data:\5}',
+        text)
     if lists != defs:
         raise SystemExit("ERROR: sync list API: expected %d match(es), found %d" % (defs, lists))
-    # Auto backup commit (/sync/done): attach expected_revs CAS guard and pass
-    # `data.store_revs` alongside `meta`.
+    # Auto backup API: capture expected_revs BEFORE /sync/token and /oss-upload
+    # (preferring the explicit per-call snapshot passed from runAutoBackup),
+    # and forward both `store_revs` and `fresh_revs` from /sync/done.
+    text, ab_heads = re.subn(
+        r'(\w+=async\((\w+),(\w+)=""\))(=>\{const (\w+)=Object\.keys\(\2\)\.join\(","\);)'
+        r'(?=try\{const \w+=await \w+\.a\.get\(\w+\.y\+"/sync/token",\{type:"auto",keys:\5\})',
+        lambda m: (
+            m.group(1)[:-1] + ',__ipE)' + m.group(4)[:-1] +
+            ',__ipExp=void 0!==__ipE?__ipE:(self.__IPS&&self.__IPS.buildExpectedRevs?self.__IPS.buildExpectedRevs(' +
+            m.group(5) + '):void 0);'
+        ),
+        text)
+    if ab_heads != defs:
+        raise SystemExit("ERROR: sync autoBackup head: expected %d match(es), found %d" % (defs, ab_heads))
     text, dones = re.subn(
         r'const (\w+)=await (\w+\.a)\.post\((\w+\.y\+"/sync/done"),'
         r'(\{type:"auto",websocketkeys:\w+,keys:(\w+),record_time:\w+\[0\]\.timestamp\}),'
         r'\{_auth:!0\}\);return 0!==\1\.code\?\{error:\1\}:\{data:\1\.meta\.map\((\w+)\)\}',
-        r'const __ipE=self.__IPS&&self.__IPS.buildExpectedRevs?self.__IPS.buildExpectedRevs(\5):void 0;'
-        r'const \1=await \2.post(\3,__ipE?Object.assign(\4,{expected_revs:__ipE}):\4,{_auth:!0});'
-        r'return 0!==\1.code?{error:\1}:{data:\1.meta.map(\6),store_revs:\1.data&&\1.data.store_revs}',
+        r'const \1=await \2.post(\3,__ipExp?Object.assign(\4,{expected_revs:__ipExp}):\4,{_auth:!0});'
+        r'return 0!==\1.code?{error:\1}:{data:\1.meta.map(\6),store_revs:\1.data&&\1.data.store_revs,fresh_revs:\1.data&&\1.data.fresh_revs}',
         text)
     if dones != defs:
         raise SystemExit("ERROR: sync done API: expected %d match(es), found %d" % (defs, dones))
@@ -625,6 +658,27 @@ def patch_local_sync(text):
         pat,
         r'\1window.__IPS&&window.__IPS.guardStoreRollback&&window.__IPS.guardStoreRollback(this,\5,\10);\3'
         r'window.__IPS&&window.__IPS.guardStoreWrite&&window.__IPS.guardStoreWrite(this,\7,\10),\8',
+        text)
+
+
+def patch_restart_backup(text):
+    """Register local store changes into SyncStore's autoBackupPipe synchronously
+    via window.__IPS.pushBackup instead of lazy-loading chunk 8 over the network.
+
+    Without this, an offline edit on a cold/uncached web page fails `i.e(8)` and
+    is silently swallowed, leaving `autoBackupPipe` empty. Falls back to the
+    upstream dynamic import only when the helper is absent or declines."""
+    pat = (
+        r'(restartAutoBackupReaction\(\w+=!1\)\{this\.stopAutoBackupReaction\(\),'
+        r'this\.stopAutoBackupReaction=Object\((\w+)\.h\)\(\(\)=>\{const \w+=\{\};'
+        r'return this\.backupValueKeys\.forEach\(\w+=>\{\w+\[\w+\]=Object\(\2\.j\)\(this\[\w+\]\)\}\),\w+\},'
+        r'(\w+)=>\{)'
+        r'(\(async\(\w+,\w+\)=>\{try\{const\{syncStore:\w+\}=await Promise\.all\(\[\w+\.e\(\d+\),\w+\.e\(\d+\)\]\)\.then\(\w+\.bind\(null,\d+\)\);'
+        r'\w+\.pushAutoBackupPipe\(\{\[\w+\]:\w+\}\)\}catch\(\w+\)\{\}\}\)\(this\.backupFileKey,\3\)\.catch\(\))'
+    )
+    return re.subn(
+        pat,
+        r'\1if("object"==typeof window&&window.__IPS&&window.__IPS.pushBackup&&window.__IPS.pushBackup(this.backupFileKey,\3))return;\4',
         text)
 
 
@@ -764,7 +818,7 @@ def patch_all_js(root, exts=(".js",)):
     and weather forecast metadata across every bundle under `root`."""
     counts = {
         "uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0,
-        "local_sync": 0, "weather_api": 0, "weather_sw": 0,
+        "local_sync": 0, "restart_backup": 0, "weather_api": 0, "weather_sw": 0,
     }
     for base, _dirs, files in os.walk(root):
         for name in files:
@@ -776,6 +830,7 @@ def patch_all_js(root, exts=(".js",)):
             new, d = patch_default_settings(new)
             new, sd, sc = patch_sync_base(new)
             new, ls = patch_local_sync(new)
+            new, rb = patch_restart_backup(new)
             new, wa = patch_weather_api(new)
             new, wsw = patch_weather_sw(new)
             if new != text:
@@ -785,6 +840,7 @@ def patch_all_js(root, exts=(".js",)):
             counts["sync_defs"] += sd
             counts["sync_calls"] += sc
             counts["local_sync"] += ls
+            counts["restart_backup"] += rb
             counts["weather_api"] += wa
             counts["weather_sw"] += wsw
     if counts["weather_api"] != counts["uploads"]:
@@ -796,6 +852,12 @@ def patch_all_js(root, exts=(".js",)):
         raise SystemExit(
             "ERROR: %s: expected 2 weather_sw patch site(s), found %d"
             % (root, counts["weather_sw"])
+        )
+    want_rb = 8 if counts["sync_defs"] == 7 else (3 if counts["sync_defs"] == 2 else 0)
+    if want_rb and counts["restart_backup"] != want_rb:
+        raise SystemExit(
+            "ERROR: %s: expected %d restart_backup patch site(s), found %d"
+            % (root, want_rb, counts["restart_backup"])
         )
     return counts
 

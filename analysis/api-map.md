@@ -201,17 +201,22 @@ _.jsonp(url, params, opts)
   否则未变化的 key 会随旧记录被清理而从云端消失。`backups.keys_json` 记录快照里的全部 key，
   `backups.fresh_json` 记录当次真正上传的 key。
 - 记录按提交顺序（行 id）排序，`meta[0]` 永远是刚提交的那条——客户端把它当作自己的 `syncId`。
-- **持久变更历史与按 store 版本（2026-12-30 升级）**：磁盘快照与 `backups` 表继续只保留最新 3 条（维持 UI 与磁盘占用不变），同时在 SQLite 新增 `sync_events`（每个 `(uid, type)` 保留最近 500 次提交的 `record_id` 与 `fresh_json`）和 `sync_store_revs`（每个 `(uid, type, store_key)` 仅在 key 属于 `fresh` 时更新最新 `record_id`，不计入结转 key 或缺失 store 补传）。旧库在首次读/写/清理时自动从既有 `backups` 回填，`deleteUser` 同步清理两张表。
+- **持久变更历史与写/读分离版本（2026-12-30 Wave 4A / Wave 5）**：磁盘快照与 `backups` 表继续只保留最新 3 条（维持 UI 与磁盘占用不变），同时在 SQLite 维护三张元数据表（`deleteUser` 同步清理，旧库首次读/写/清理时自动回填）：
+  - `sync_events`：每个 `(uid, type)` 保留最近 500 次提交的 `record_id`、`fresh_json` 与 `note_hash`（`note.list` 规范化 SHA-256，忽略 `checkedId`）。
+  - `sync_store_revs`（写 CAS 版本，`store_revs`）：记录每个 store 最近一次实际上传提交的 `record_id`——**包含缺失 store 补回**，不包含结转 key；用于 `POST /v2/sync/done` 的 `expected_revs` 并发比对，防止老账号补回缺失模块时两个并发写入互相覆盖。
+  - `sync_fresh_revs`（下载触发版本，`fresh_revs`）：仅在 key 属于 `fresh` 时更新（排除缺失 store 补回与结转 key），与 `sync_events.fresh_json` 语义完全一致；客户端用于 `staleStoreKeys` 决定是否拉取远端覆盖本地。
 - `/sync/download_url?id=latest` 增加可选参数 `base`（客户端补丁 `patch_sync_base`：已完成首次同步的客户端传自己的 `syncId`）：
-  - 若请求显式指定了 `keys` 子集（非空且不为 `all`），直接按 `keys` 返回目标 store，不被 `base` 过滤掉（便于客户端按 `store_revs` 精准拉取落后 store）。
+  - 若请求显式指定了 `keys` 子集（非空且不为 `all`），直接按 `keys` 返回目标 store，不被 `base` 过滤掉（便于客户端按 `fresh_revs`/`store_revs` 精准拉取落后 store）。
   - 若 `keys` 为 `all` 或省略且带 `base`：在 `sync_events`（回退 `backups`）中查找 `base`——即使 `base` 已超出 3 快照上限，只要仍在 500 次提交窗口内，仍只返回其后各条记录 `fresh_json` 的并集；`base` 已是最新记录时返回空数组 `[]`；仅当 `base` 缺失或不在窗口内时才回退返回完整快照。
 - `id=<记录 id>` 返回该条记录的全部 key（“恢复到此节点”）。
-- `/sync/list` 的 `meta` 包含 `missing`（云端没有任何副本的 key）与 `store_revs`（`auto` 各 store 的最新 `record_id` 映射，无备份时为 `{}`）；`/sync/done` 保持 `meta` 为备份列表数组不变，并在 `data` 中返回 `{ store_revs }`。
+- `/sync/list` 的 `meta` 包含 `missing`（云端没有任何副本的 key）、`store_revs`（写 CAS 映射）与 `fresh_revs`（下载触发映射，无备份时均为 `{}`）；`/sync/done` 保持 `meta` 为备份列表数组不变，并在 `data` 中返回 `{ store_revs, fresh_revs }`。
   客户端补丁 `patch_sync_store` 在完成首次同步后对 `missing` 中的 store 调 `restartAutoBackupReaction(true)` 重新入队上传；
-  服务端在 `/sync/done` 里把“已有云端快照时此前没有副本的 key”记为非 fresh（首次全量备份的 key 均记为 fresh），所以带 `base` 的设备不会被补传覆盖，也不会推进该 store 的 `store_revs`。
-- **乐观并发控制 `expected_revs`（2026-12-30 Wave 4A）**：`POST /v2/sync/done` 在 `type === "auto"` 时将冲突检查与提交包裹在 SQLite `BEGIN IMMEDIATE` 原子事务中（兼容内部 `SAVEPOINT`）。
-  - 若请求体提供合法对象 `expected_revs`（`""` 表示客户端认为云端尚无该 store 副本），仅对实际已上传的 `uploaded` 中出现在 `expected_revs` 自有属性的 store 逐一比对 `currentRevs[k]`；存在 `cur && cur !== exp` 的 store 时全部记入 `conflict_keys`，回滚事务（不写入 `backups`/`sync_events`/`sync_store_revs`）、删除本次被拒的上传目录 `sync/<uid>/auto/<record_time>`，并返回 HTTP 200 `{ code: 4009, message: "sync conflict", data: { conflict_keys, store_revs }, meta }`。
-  - 幂等重试：同一 `record_time` 若已提交（`findBackup` 命中），不判冲突、不重复写行、不删目录，直接返回 `code: 0`。省略或传入非对象 `expected_revs` 保持 100% 旧客户端兼容。
+  服务端在 `/sync/done` 里把“已有云端快照时此前没有副本的 key”记为非 fresh（首次全量备份的 key 均记为 fresh），所以带 `base` 的设备不会被补传覆盖、也不会推进 `fresh_revs`，但 `store_revs` 会记录该次写入以阻止并发补回覆盖。
+- **快照结转严格完整性与存储错误区分（2026-12-30 Wave 5）**：`carryForward` 结转未上传模块时先尝试 `fs.linkSync`，失败回退 `fs.copyFileSync` 并校验目标文件存在；若任一模块结转失败，或 `statFileStrict` 遇到非 `ENOENT`/`ENOTDIR` 的 I/O/权限错误，立即在事务内中止提交（不写入 `backups`、不清理旧记录）、删除未完成的本次目录并返回 HTTP 500 `{ code: 5000, message: "backup snapshot incomplete" | "backup storage error", data: null }`，保证已有完整快照与历史记录不受损。
+- **乐观并发控制 `expected_revs` 与旧扩展点击覆盖保护（2026-12-30 Wave 4A / Wave 5）**：`POST /v2/sync/done` 在 `type === "auto"` 时将冲突检查、结转与提交包裹在 SQLite `BEGIN IMMEDIATE` 原子事务中（兼容内部 `SAVEPOINT`）。
+  - 若请求体提供合法对象 `expected_revs`（`""` 表示客户端认为云端尚无该 store 副本），仅对实际已上传的 `uploaded` 中出现在 `expected_revs` 自有属性的 store 逐一比对 `store_revs[k]`；存在 `cur && cur !== exp` 的 store 时全部记入 `conflict_keys`，回滚事务、删除本次被拒的上传目录 `sync/<uid>/auto/<record_time>`，并返回 HTTP 200 `{ code: 4009, message: "sync conflict", data: { conflict_keys, store_revs, fresh_revs }, meta }`。
+  - 幂等重试：同一 `record_time` 若已提交（`findBackup` 命中），不判冲突、不重复写行、不删目录，直接返回 `code: 0`。
+  - 旧客户端兼容与陈旧 `note` 点击防护：省略或传入非对象 `expected_revs` 时仍允许真正的旧版编辑；但当 `uploaded` 含 `note` 且云端已有 `note` 时，服务端对比 `note.list`（忽略 `checkedId`）的规范化哈希——若与最新快照不同且命中任意历史快照（保留备份文件或 `sync_events.note_hash`），判定为旧扩展 `checkedId` 点击触发的陈旧覆盖：仅含 `note` 时回滚并删目录返回 `4009`（`conflict_keys: ["note"]`），混有其他模块（如 `setting`）时丢弃陈旧 `note` 并保留云端最新 `note` 结转；若与最新快照完全一致则不轮换历史直接返回 `code: 0`。
 
 ### 3.4 壁纸与收藏（核心）
 
@@ -266,6 +271,7 @@ _.jsonp(url, params, opts)
 | GET | V2 `/upload/token` | 取 OSS 上传凭证（通用桶，图标用） | query `{type: <桶名>}`；**无 `_auth` 标记** | `code===0` 且 `data.token` 存在；`data.{token, prefix, host, expires}`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 `uploads/<type>/`；上传端验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
 | GET | V2 `/upload/public_private_token` [A] | 取 OSS 上传凭证（公开/私有桶） | query `{type}`；仅当 `type` 为 `infinity-notes-img` 或 `custom-wallpaper-library` 时走这个接口 | 同上（真实签名 token，前缀 `uploads/<type>/`） |
 | POST | `{data.host}` | 上传文件到 OSS | `FormData{token, key: <prefix + 文件名>, file}` | 返回 `{key, url}`；笔记编辑器读 `key` 的第三段当文件名（见上，笔记图片的 `key` 为 `infinity-notes-img/<uid>/<文件名>`），其余类型返回存储 key；**token 无效/过期/前缀不匹配时返回 HTTP 403 `{code: 4001, message: "invalid or expired upload token"}`**（客户端 HTTP 层会把非 2xx 当作上传失败） |
+| POST | V2 `/upload/discard` [A] | 释放已取消/未引用的本账号上传文件（如取消的笔记插图） | JSON `{ key?, url?, keys?, urls? }`（支持短笔记 key `infinity-notes-img/<uid>/...`、规范 key 或 `/files/...` / 完整 URL） | `code===0` 时 `data: { unlinked, kept, deferred }`。严格校验归属 `uploads/<type>/<uid>/` 或 `wallpapers/<uid>/`（拒绝 `_anon`、`avatars/`、`sync/`、跨用户、符号链接），并对壁纸库、头像及已提交/进行中快照做 fail-closed 三方引用扫描：无引用则立即删文件并清空 `usageCache` 释放配额；仍被备份引用或扫描遇错时入 `pending_upload_deletes` 延迟回收 |
 
 凭证客户端缓存：`expires` 秒后减 600 秒作为本地过期时间（`endTime = Date.now() + 1000 * (expires - 600)`），过期前复用。
 

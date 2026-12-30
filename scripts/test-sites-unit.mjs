@@ -1194,3 +1194,544 @@ test("throwaway: rejects occupied explicit port without hitting foreign /health 
     foreign.closeAllConnections();
   }
 });
+
+test("Wave 5 #1: runAutoBackup captures expected_revs BEFORE upload starts (in-flight & queued races)", async () => {
+  const storage = new Map();
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => { storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  const ips = load({ localStorage });
+  const mobx = { i: (fn) => fn(), j: (v) => JSON.parse(JSON.stringify(v)) };
+  const noteStore = {
+    backupFileKey: "note",
+    firstSync: true,
+    list: [
+      { id: "nA", title: "A", content: "<p>A ALPHA</p>", time: 100, updatetime: 110 },
+      { id: "nB", title: "B", content: "<p>B</p>", time: 100, updatetime: 100 },
+    ],
+    checkedId: "nA",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    async getBackupData() { return { list: this.list, checkedId: this.checkedId }; },
+  };
+  const seenExpected = [];
+  let releaseFirstUpload = null;
+  let callNum = 0;
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    autosSyncList: [{ id: "100" }],
+    autoBackupPipe: { data: {}, websocketKeys: [], timestamp: 0 },
+    pushAutoBackupPipe(pushed) {
+      Object.keys(pushed).forEach((k) => {
+        this.autoBackupPipe.data[k] = pushed[k];
+        if (!this.autoBackupPipe.websocketKeys.includes(k)) this.autoBackupPipe.websocketKeys.push(k);
+      });
+      this.autoBackupPipe.timestamp = Date.now();
+      ips.recordPipePush(this, pushed);
+    },
+    async toSync(_auto, payload, _ws, expectedRevs) {
+      callNum += 1;
+      seenExpected.push(Object.assign({}, expectedRevs));
+      if (callNum === 1) {
+        // Simulate Tab B committing rev 200 to shared localStorage WHILE Tab A upload is in flight!
+        await new Promise((ok) => { releaseFirstUpload = ok; });
+        return {
+          error: {
+            code: 4009,
+            data: { conflict_keys: ["note"], store_revs: { note: "200" }, fresh_revs: { note: "200" } },
+            meta: [{ id: "200" }, { id: "100" }],
+          },
+        };
+      }
+      return {
+        data: [{ id: "300" }, { id: "200" }, { id: "100" }],
+        store_revs: { note: "300" },
+        fresh_revs: { note: "300" },
+      };
+    },
+    async getDetail(id, _type, _keys) {
+      const remote = {
+        list: [
+          { id: "nA", title: "A", content: "<p>A ALPHA</p>", time: 100, updatetime: 110 },
+          { id: "nB", title: "B", content: "<p>B BRAVO</p>", time: 100, updatetime: 120 },
+        ],
+        checkedId: "nB",
+      };
+      await ips.applyRemoteStore(this, noteStore, remote);
+      ips.onDownloadApplied(this, ["note"], id, { note: remote });
+    },
+  };
+  ips.attachSync(sync, () => ({ isLogin: true, userInfo: { uid: "u1" } }), [noteStore], mobx);
+  ips._.writeLocalStoreRevs("u1", { note: "100" });
+  ips._.writeSyncBaseStore("u1", "note", {
+    list: [
+      { id: "nA", title: "A", content: "<p>A</p>", time: 100, updatetime: 100 },
+      { id: "nB", title: "B", content: "<p>B</p>", time: 100, updatetime: 100 },
+    ],
+  });
+
+  // Scenario A: in-flight race — shared localStorage moves to 200 mid-upload
+  const p = ips.runAutoBackup(sync, { note: { list: noteStore.list, checkedId: "nA" } }, "note");
+  await new Promise((r) => setTimeout(r, 10));
+  ips._.writeLocalStoreRevs("u1", { note: "200" }); // Tab B commits while Tab A is in flight
+  releaseFirstUpload();
+  const res = await p;
+  assert.equal(res.error, undefined);
+  assert.deepEqual(seenExpected, [{ note: "100" }, { note: "200" }]);
+  assert.equal(noteStore.list.find((n) => n.id === "nA").content, "<p>A ALPHA</p>");
+  assert.equal(noteStore.list.find((n) => n.id === "nB").content, "<p>B BRAVO</p>");
+
+  // Scenario B: queued-before-send race — pushBackup pins rev 300 before Tab B bumps localStorage to 400
+  ips.pushBackup("note", { list: noteStore.list, checkedId: "nA" });
+  ips._.writeLocalStoreRevs("u1", { note: "400" });
+  const queuedExpected = [];
+  sync.toSync = async (_auto, _payload, _ws, expectedRevs) => {
+    queuedExpected.push(Object.assign({}, expectedRevs));
+    return { data: [{ id: "500" }], store_revs: { note: "500" }, fresh_revs: { note: "500" } };
+  };
+  await ips.runAutoBackup(sync, { note: { list: noteStore.list, checkedId: "nA" } }, "note");
+  assert.deepEqual(queuedExpected, [{ note: "300" }]);
+});
+
+test("Wave 5 #2: synchronous pushBackup, pre-attach buffer, ips-dirty-keys & base-diff rehydration", async () => {
+  const storage = new Map();
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => { storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  const ips = load({ localStorage });
+  const mobx = { i: (fn) => fn(), j: (v) => JSON.parse(JSON.stringify(v)) };
+
+  // Pre-attach call buffers synchronously without needing chunk 8
+  assert.equal(ips.pushBackup("note", { list: [{ id: "n0", title: "early", content: "<p>early</p>" }], checkedId: "n0" }), true);
+
+  const noteStore = {
+    backupFileKey: "note",
+    firstSync: true,
+    list: [{ id: "n1", title: "old", content: "<p>old OFFLINE-EDIT</p>", updatetime: 200 }],
+    checkedId: "n1",
+    async getBackupData() { return { list: this.list, checkedId: this.checkedId }; },
+  };
+  const pushedLog = [];
+  const sync = {
+    firstSync: true,
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    autosSyncList: [{ id: "100" }],
+    autoBackupPipe: { data: {}, websocketKeys: [], timestamp: 0 },
+    pushAutoBackupPipe(pushed) {
+      pushedLog.push(Object.keys(pushed));
+      Object.keys(pushed).forEach((k) => {
+        this.autoBackupPipe.data[k] = pushed[k];
+        if (!this.autoBackupPipe.websocketKeys.includes(k)) this.autoBackupPipe.websocketKeys.push(k);
+      });
+      this.autoBackupPipe.timestamp = Math.max(Date.now(), this.autoBackupPipe.timestamp + 1);
+      ips.recordPipePush(this, pushed);
+    },
+  };
+
+  ips.attachSync(sync, () => ({ isLogin: true, userInfo: { uid: "u1" } }), [noteStore], mobx);
+  // Pre-attach edit flushed synchronously into pipe
+  assert.deepEqual(pushedLog, [["note"]]);
+  assert.equal(sync.autoBackupPipe.websocketKeys.includes("note"), true);
+  assert.ok(ips._.readDirtyKeys("u1").note > 0);
+
+  // Clear pipe (simulating interrupted IndexedDB write before tab close); ips-dirty-keys still triggers rehydration!
+  sync.autoBackupPipe = { data: {}, websocketKeys: [], timestamp: 0 };
+  const hydrated = await ips._.rehydrateDirtyKeys(sync);
+  assert.equal(hydrated, true);
+  assert.deepEqual(sync.autoBackupPipe.websocketKeys, ["note"]);
+  assert.equal(sync.autoBackupPipe.data.note.list[0].content, "<p>old OFFLINE-EDIT</p>");
+
+  // Even if ips-dirty-keys were absent, base diff still flags dirty & rehydrates for solo upload
+  ips.cleanupPipe(sync, sync.autoBackupPipe.timestamp, ["note"]);
+  assert.deepEqual(ips._.readDirtyKeys("u1"), {});
+  ips._.writeSyncBaseStore("u1", "note", { list: [{ id: "n1", title: "old", content: "<p>old</p>", updatetime: 100 }] });
+  assert.equal(ips._.storeDiffersFromBase(noteStore, "note", "u1"), true);
+  const hydratedByBase = await ips._.rehydrateDirtyKeys(sync);
+  assert.equal(hydratedByBase, true);
+  assert.deepEqual(sync.autoBackupPipe.websocketKeys, ["note"]);
+});
+
+test("Wave 5 #5 (Option B): fresh_revs gates downloads while store_revs gates write CAS", async () => {
+  const storage = new Map();
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => { storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  const ips = load({ localStorage });
+  const mobx = { i: (fn) => fn(), j: (v) => v };
+  const downloaded = [];
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    autosSyncList: [{ id: "200" }, { id: "100" }],
+    autoBackupPipe: { data: {}, websocketKeys: [], timestamp: 0 },
+    async getDetail(id, _type, keys) { downloaded.push({ id, keys }); },
+    tiggerBackup() {},
+  };
+  ips.attachSync(sync, () => ({ isLogin: true, userInfo: { uid: "u1" } }), [], mobx);
+  ips._.writeLocalStoreRevs("u1", { setting: "100" });
+  ips._.writeLocalFreshRevs("u1", { setting: "100" });
+
+  // Server reports Device A restored missing "note" at 200: store_revs has note:200, fresh_revs still only has setting:100
+  ips.onSyncList({ auto: [{ id: "200" }, { id: "100" }], store_revs: { setting: "100", note: "200" }, fresh_revs: { setting: "100" } });
+  await ips.pullAutoLatest(sync, { id: "200" }, "all");
+  assert.deepEqual(downloaded, []);
+  // Write CAS still uses local store_revs (""), so concurrent note upload triggers 4009 instead of overwriting A
+  assert.deepEqual(ips.buildExpectedRevs(["note", "setting"]), { note: "", setting: "100" });
+
+  // Once a real fresh note edit lands (fresh_revs.note = 300), pullAutoLatest downloads note
+  ips.onSyncList({ auto: [{ id: "300" }, { id: "200" }], store_revs: { setting: "100", note: "300" }, fresh_revs: { setting: "100", note: "300" } });
+  await ips.pullAutoLatest(sync, { id: "300" }, "all");
+  assert.deepEqual(downloaded, [{ id: "300", keys: "note" }]);
+});
+
+test("Wave 5 #6: clean online base seeding and historical base fetch on post-upgrade divergence", async () => {
+  const storage = new Map();
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => { storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  const ips = load({ localStorage });
+  const mobx = { i: (fn) => fn(), j: (v) => JSON.parse(JSON.stringify(v)) };
+  const noteStore = {
+    backupFileKey: "note",
+    firstSync: true,
+    list: [{ id: "n1", title: "old-saved", content: "<p>old-saved</p>", updatetime: 100 }],
+    checkedId: "n1",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+  };
+  const fetchedHistory = [];
+  const syncApi = {
+    async getSyncDetail(id, type, keys, base) {
+      fetchedHistory.push({ id, type, keys, base });
+      if (id === "100" && keys === "note") {
+        return { data: { note: { list: [{ id: "n1", title: "old-saved", content: "<p>old-saved</p>", updatetime: 100 }], checkedId: "n1" } } };
+      }
+      return { data: {} };
+    },
+  };
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    autosSyncList: [{ id: "100" }],
+    autoBackupPipe: { data: {}, websocketKeys: [], timestamp: 0 },
+    async getDetail() {},
+    tiggerBackup() {},
+  };
+  ips.attachSync(sync, () => ({ isLogin: true, userInfo: { uid: "u1" } }), [noteStore], mobx, syncApi);
+  ips._.writeLocalStoreRevs("u1", { note: "100" });
+  ips.onSyncList({ auto: [{ id: "100" }], store_revs: { note: "100" }, fresh_revs: { note: "100" } });
+
+  // Part A: clean online seed writes ips-sync-base immediately when localRev === remoteRev and store is clean
+  await ips.pullAutoLatest(sync, { id: "100" }, "all");
+  const seeded = ips._.readSyncBaseStore("u1", "note");
+  assert.ok(seeded && Array.isArray(seeded.list));
+  assert.deepEqual(seeded.list.map((n) => n.title), ["old-saved"]);
+
+  // Part B: simulate missing ips-sync-base after upgrade + offline draft + remote delete of old-saved
+  storage.delete("ips-sync-base:u1");
+  noteStore.list = [
+    { id: "n2", title: "draft", content: "<p>draft</p>", updatetime: 200 },
+    { id: "n1", title: "old-saved", content: "<p>old-saved</p>", updatetime: 100 },
+  ];
+  sync.autoBackupPipe = { data: { note: { list: noteStore.list, checkedId: "n2" } }, websocketKeys: ["note"], timestamp: 200 };
+  sync.autosSyncList = [{ id: "200" }, { id: "100" }];
+  ips.onSyncList({ auto: [{ id: "200" }, { id: "100" }], store_revs: { note: "200" }, fresh_revs: { note: "200" } });
+  await ips.applyRemoteStore(sync, noteStore, { list: [], checkedId: "" });
+  assert.deepEqual(fetchedHistory, [{ id: "100", type: "auto", keys: "note", base: "" }]);
+  // old-saved deletion is honored while offline draft is preserved!
+  assert.deepEqual(noteStore.list.map((n) => n.title), ["draft"]);
+});
+
+test("Wave 5 #7: mergeWeather and mergeSetting perform field-level 3-way merge and wire into applyRemoteStore", async () => {
+  const storage = new Map();
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => { storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  const ips = load({ localStorage });
+
+  // mergeWeather: A adds Shenzhen while B toggles celsius -> fahrenheit
+  const baseW = { unit: "celsius", list: [{ cid: "101020100", name: "上海", top: 0, open: 0, items: [{ time: "2026-12-30" }], updatedAt: 100 }] };
+  const remoteW = {
+    unit: "celsius",
+    list: [
+      { cid: "101020100", name: "上海", top: 0, open: 0, items: [{ time: "2026-12-30" }], updatedAt: 200 },
+      { cid: "101280601", name: "深圳", top: 0, open: 0, items: [{ time: "2026-12-30" }], updatedAt: 200 },
+    ],
+  };
+  const localW = { unit: "fahrenheit", list: [{ cid: "101020100", name: "上海", top: 0, open: 0, items: [{ time: "2026-12-30" }], updatedAt: 100 }] };
+  const mergedW = ips.mergeWeather(localW, remoteW, baseW);
+  assert.equal(mergedW.unit, "fahrenheit");
+  assert.deepEqual(mergedW.list.map((c) => c.name), ["上海", "深圳"]);
+  assert.equal(mergedW.list[0].updatedAt, 200);
+
+  // mergeWeather: remote city delete is honored when base had city and local didn't modify it
+  const mergedDel = ips.mergeWeather(
+    { unit: "fahrenheit", list: remoteW.list },
+    { unit: "celsius", list: [remoteW.list[0]] },
+    remoteW,
+  );
+  assert.equal(mergedDel.unit, "fahrenheit");
+  assert.deepEqual(mergedDel.list.map((c) => c.name), ["上海"]);
+
+  // mergeSetting: A hides windmill while B enables pagin; nested objects & arrays preserved
+  const baseS = { setting: { view: { windmill: true, pagin: false, secretGarden: false }, layout: { col: 5, row: 3, customItem: [3, 5] } } };
+  const remoteS = { setting: { view: { windmill: false, pagin: false, secretGarden: false }, layout: { col: 5, row: 3, customItem: [3, 5] } } };
+  const localS = { setting: { view: { windmill: true, pagin: true, secretGarden: false }, layout: { col: 6, row: 3, customItem: [3, 6] } } };
+  const mergedS = ips.mergeSetting(localS, remoteS, baseS);
+  assert.equal(mergedS.setting.view.windmill, false);
+  assert.equal(mergedS.setting.view.pagin, true);
+  assert.equal(mergedS.setting.layout.col, 6);
+  assert.deepEqual(mergedS.setting.layout.customItem, [3, 6]);
+
+  // Wired through applyRemoteStore for dirty weather & setting
+  const mobx = { i: (fn) => fn(), j: (v) => JSON.parse(JSON.stringify(v)) };
+  const weatherStore = {
+    backupFileKey: "weather",
+    firstSync: true,
+    unit: "fahrenheit",
+    list: localW.list,
+    lastUpdated: 100,
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+  };
+  const settingStore = {
+    backupFileKey: "setting",
+    firstSync: true,
+    setting: localS.setting,
+    updatetime: 100,
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+  };
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    autosSyncList: [{ id: "200" }],
+    autoBackupPipe: { data: { weather: localW, setting: localS }, websocketKeys: ["weather", "setting"], timestamp: 150 },
+  };
+  ips.attachSync(sync, () => ({ isLogin: true, userInfo: { uid: "u1" } }), [weatherStore, settingStore], mobx);
+  ips._.writeLocalStoreRevs("u1", { weather: "100", setting: "100" });
+  ips._.writeSyncBaseStore("u1", "weather", baseW);
+  ips._.writeSyncBaseStore("u1", "setting", baseS);
+  ips.onSyncList({ auto: [{ id: "200" }], store_revs: { weather: "200", setting: "200" }, fresh_revs: { weather: "200", setting: "200" } });
+
+  await ips.applyRemoteStore(sync, weatherStore, remoteW);
+  assert.equal(weatherStore.unit, "fahrenheit");
+  assert.deepEqual(weatherStore.list.map((c) => c.name), ["上海", "深圳"]);
+  assert.deepEqual(sync.autoBackupPipe.data.weather.list.map((c) => c.name), ["上海", "深圳"]);
+
+  await ips.applyRemoteStore(sync, settingStore, remoteS);
+  assert.equal(settingStore.setting.view.windmill, false);
+  assert.equal(settingStore.setting.view.pagin, true);
+  assert.equal(sync.autoBackupPipe.data.setting.setting.view.windmill, false);
+  assert.equal(sync.autoBackupPipe.data.setting.setting.view.pagin, true);
+});
+
+test("Wave 5 #8: cancelled note image upload fires authenticated POST /v2/upload/discard", async () => {
+  let boxDeletedPlaceholder = false;
+  const discardPosts = [];
+  const placeholder = {
+    classList: { remove() {} },
+    setAttribute() {},
+    querySelector() { return null; },
+  };
+  const fakeBox = {
+    innerHTML: "<p>just text</p>",
+    contains(n) { return n === fakeBox || (!boxDeletedPlaceholder && n === placeholder); },
+    querySelector() { return boxDeletedPlaceholder ? null : placeholder; },
+    appendChild() { throw new Error("must not append cancelled image"); },
+  };
+  const fakeRange = {
+    collapsed: true,
+    commonAncestorContainer: fakeBox,
+    insertNode() {},
+    cloneRange() { return { setStartAfter() {}, collapse() {} }; },
+  };
+  const fakeDoc = {
+    createElement() {
+      let child = placeholder;
+      return {
+        set innerHTML(_) {},
+        get firstChild() { const c = child; child = null; return c; },
+      };
+    },
+    createDocumentFragment() {
+      return { appendChild(c) { return c; } };
+    },
+  };
+  const ips = load({
+    document: fakeDoc,
+    URL: { createObjectURL() { return "blob:discard-1"; }, revokeObjectURL() {} },
+    Image: class { set src(_) { this.width = 100; this.height = 50; queueMicrotask(() => this.onload && this.onload()); } },
+    getSelection() { return { rangeCount: 1, getRangeAt() { return fakeRange; }, removeAllRanges() {}, addRange() {} }; },
+  });
+  ips.attachApi({
+    async post(url, body, opts) {
+      discardPosts.push({ url, body, opts });
+      return { code: 0, data: { unlinked: [body.key] } };
+    },
+  }, "http://127.0.0.1:17841/v2");
+
+  const panel = {
+    editBox: fakeBox,
+    store: {
+      checkedNote: { id: "n1", content: "<p>just text</p>" },
+      list: [{ id: "n1", content: "<p>just text</p>" }],
+      async upload() {
+        boxDeletedPlaceholder = true;
+        return {
+          data: {
+            url: "http://127.0.0.1:17841/files/uploads/infinity-notes-img/u1/note-1.png",
+            key: "uploads/infinity-notes-img/u1/note-1.png",
+          },
+        };
+      },
+    },
+    async reStorePosition() {},
+    updateContent() { throw new Error("must not save cancelled image"); },
+  };
+  await ips.handleInsertImg(panel, { file: { size: 404 } }, {
+    randomId: () => "note-discard-1",
+    message: { error() {} },
+    i18n: (k) => k,
+    loadingSrc: "",
+  });
+  assert.equal(discardPosts.length, 1);
+  assert.equal(discardPosts[0].url, "http://127.0.0.1:17841/v2/upload/discard");
+  assert.deepEqual(discardPosts[0].body, {
+    key: "uploads/infinity-notes-img/u1/note-1.png",
+    url: "http://127.0.0.1:17841/files/uploads/infinity-notes-img/u1/note-1.png",
+  });
+  assert.deepEqual(discardPosts[0].opts, { _auth: true });
+
+  // Also test fetch fallback when attachApi was not called
+  const fetchCalls = [];
+  const ipsFallback = load({
+    fetch: async (url, opts) => {
+      fetchCalls.push({ url, opts });
+      return { ok: true, json: async () => ({ code: 0 }) };
+    },
+  });
+  ipsFallback.attachSync({ isOpenSync: true }, () => ({ isLogin: true, token: "jwt-123", userInfo: { uid: "u1" } }), []);
+  await ipsFallback.discardUploadedImage(
+    "uploads/infinity-notes-img/u1/note-2.png",
+    "http://127.0.0.1:18888/files/uploads/infinity-notes-img/u1/note-2.png",
+  );
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].url, "http://127.0.0.1:18888/v2/upload/discard");
+  assert.equal(fetchCalls[0].opts.headers.Authorization, "Bearer jwt-123");
+});
+
+test("Wave 5 hygiene: logout/!isOpenSync clears all sync keys (even after recordPipePush-only) and u1->u2 switch resets in-memory sync state", async () => {
+  const storage = new Map();
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => { storage.set(k, String(v)); },
+    removeItem: (k) => { storage.delete(k); },
+  };
+  const ips = load({ localStorage });
+  const mobx = { i: (fn) => fn(), j: (v) => JSON.parse(JSON.stringify(v)) };
+  const user = { isLogin: true, userInfo: { uid: "u1" } };
+  const sync = {
+    firstSync: true,
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    autosSyncList: [{ id: "100" }],
+    autoBackupPipe: { data: {}, websocketKeys: [], timestamp: 0 },
+    async toSync(_auto, _payload, _ws, expectedRevs) {
+      return { data: [{ id: "999" }], store_revs: { note: "999" }, fresh_revs: { note: "999" }, _seenExpected: expectedRevs };
+    },
+    async getDetail() {},
+    tiggerBackup() {},
+  };
+  ips.attachSync(sync, () => user, [], mobx);
+
+  // Part A: ONLY recordPipePush runs before logout wipes userInfo -> clearStoreRevs must still clear u1's ips-dirty-keys!
+  ips._.writeLocalStoreRevs("u1", { note: "100" });
+  ips._.writeLocalFreshRevs("u1", { note: "100" });
+  ips._.writeSyncBaseStore("u1", "note", { list: [{ id: "n1", title: "A", content: "<p>A</p>" }] });
+  sync.autoBackupPipe = { data: { note: { list: [] } }, websocketKeys: ["note"], timestamp: 123 };
+  ips.recordPipePush(sync, { note: { list: [] } });
+  assert.ok(storage.has("ips-dirty-keys:u1"));
+  assert.equal(ips._.pipeKeyExpectedRev().note, "100");
+
+  // Simulate logout clearing userInfo before clearStoreRevs runs
+  user.isLogin = false;
+  user.userInfo = {};
+  ips.clearStoreRevs();
+  assert.equal(storage.has("ips-store-revs:u1"), false);
+  assert.equal(storage.has("ips-fresh-revs:u1"), false);
+  assert.equal(storage.has("ips-dirty-keys:u1"), false);
+  assert.equal(storage.has("ips-sync-base:u1"), false);
+  assert.deepEqual(ips._.pipeKeyExpectedRev(), {});
+  assert.equal(ips._.serverStoreRevs(), null);
+  assert.equal(ips._.serverFreshRevs(), null);
+
+  // Part B: Direct u1 -> u2 account switch (isLogin stays true, clearStoreRevs does NOT run)
+  user.isLogin = true;
+  user.userInfo = { uid: "u1" };
+  ips._.writeLocalStoreRevs("u1", { note: "100" });
+  ips._.writeLocalFreshRevs("u1", { note: "100" });
+  ips.onSyncList({ auto: [{ id: "100" }], store_revs: { note: "100" }, fresh_revs: { note: "100" } });
+  ips.recordPipePush(sync, { note: { list: [{ id: "n-u1", title: "u1" }] } });
+  assert.equal(ips._.pipeKeyExpectedRev().note, "100");
+  assert.deepEqual(ips._.serverStoreRevs(), { note: "100" });
+  assert.deepEqual(ips._.serverFreshRevs(), { note: "100" });
+
+  // Pre-seed u2's persisted localStorage to verify u2's localStorage is preserved on switch
+  ips._.writeLocalStoreRevs("u2", { note: "200" });
+  ips._.writeLocalFreshRevs("u2", { note: "200" });
+  ips._.writeSyncBaseStore("u2", "note", { list: [{ id: "n-u2", title: "u2", content: "<p>u2</p>" }] });
+
+  // Switch directly u1 -> u2 (e.g. cross-tab store-user rollback)
+  user.userInfo = { uid: "u2" };
+  // recordPipePush for u2 must reset u1's in-memory state first and pin u2's rev ("200"), NOT u1's ("100")!
+  ips.recordPipePush(sync, { note: { list: [{ id: "n-u2", title: "u2-edit" }] } });
+  assert.equal(ips._.pipeKeyExpectedRev().note, "200");
+  assert.equal(ips._.serverStoreRevs(), null);
+  assert.equal(ips._.serverFreshRevs(), null);
+  assert.equal(sync._serverStoreRevs, null);
+  assert.equal(sync._serverFreshRevs, null);
+  // u2's persisted localStorage was preserved intact
+  assert.deepEqual(ips._.readLocalStoreRevs("u2"), { note: "200" });
+  assert.deepEqual(ips._.readLocalFreshRevs("u2"), { note: "200" });
+  assert.ok(ips._.readSyncBaseStore("u2", "note"));
+
+  // runAutoBackup for u2 must send u2's expected_revs ("200"), never u1's ("100")
+  const seen = [];
+  sync.toSync = async (_auto, _payload, _ws, expectedRevs) => {
+    seen.push(Object.assign({}, expectedRevs));
+    return { data: [{ id: "250" }], store_revs: { note: "250" }, fresh_revs: { note: "250" } };
+  };
+  await ips.runAutoBackup(sync, { note: { list: [{ id: "n-u2", title: "u2-edit" }] } }, "note");
+  assert.deepEqual(seen, [{ note: "200" }]);
+
+  // Also test direct u2 -> u3 switch before recordPipePush (e.g. pullAutoLatest / buildExpectedRevs)
+  ips.onSyncList({ auto: [{ id: "250" }], store_revs: { note: "250" }, fresh_revs: { note: "250" } });
+  ips.recordPipePush(sync, { note: { list: [] } });
+  assert.equal(ips._.pipeKeyExpectedRev().note, "250");
+  user.userInfo = { uid: "u3" };
+  ips._.writeLocalStoreRevs("u3", { note: "300" });
+  // buildExpectedRevs triggers switch reset so u2's pinned rev & serverStoreRevs are cleared
+  assert.deepEqual(ips.buildExpectedRevs(["note"]), { note: "300" });
+  assert.deepEqual(ips._.pipeKeyExpectedRev(), {});
+  assert.equal(ips._.serverStoreRevs(), null);
+  assert.equal(ips._.serverFreshRevs(), null);
+});

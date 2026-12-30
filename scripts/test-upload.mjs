@@ -609,6 +609,70 @@ async function main() {
     check("quota is immediately freed after unlink_error retry succeeds (200)",
       (await s.upload(wpTokRet.data.token, `${wpTokRet.data.prefix}__wp_library__RET/again.png`, png(1090), "again.png")).status === 200);
   }
+  // Finding #8: POST /v2/upload/discard — immediate quota reclaim for canceled note images,
+  // fail-closed backup reference protection, and cross-user isolation.
+  console.log("== POST /v2/upload/discard: canceled note image quota reclaim, backup ref guard & isolation ==");
+  const unauthDiscard = await postJson("/v2/upload/discard", { key: "infinity-notes-img/nobody/x.png" });
+  check("unauthenticated POST /v2/upload/discard is rejected (3010)", unauthDiscard.code === 3010, unauthDiscard);
+
+  const noteUserA = await s.register(`note-discard-a-${Date.now()}@example.com`);
+  const noteAuthA = { Authorization: `Bearer ${noteUserA.token}` };
+  const noteTokA = await s.get("/v2/upload/public_private_token?type=infinity-notes-img", noteAuthA);
+  check("note image upload token granted", noteTokA.code === 0 && noteTokA.data.prefix === `uploads/infinity-notes-img/${noteUserA.user.uid}/`);
+  const noteImg1 = await s.upload(noteTokA.data.token, `${noteTokA.data.prefix}cancel1.png`, png(1090), "cancel1.png");
+  check("first note image upload succeeds (200)", noteImg1.status === 200 && noteImg1.json.key === `infinity-notes-img/${noteUserA.user.uid}/cancel1.png`, noteImg1);
+  const noteImgBlocked = await s.upload(noteTokA.data.token, `${noteTokA.data.prefix}blocked.png`, png(1090), "blocked.png");
+  check("second note image hits quota (413) before discard", noteImgBlocked.status === 413, noteImgBlocked);
+
+  const discard1 = await postJson("/v2/upload/discard", { key: noteImg1.json.key, url: noteImg1.json.url }, noteAuthA);
+  check("POST /v2/upload/discard unlinks unreferenced note image immediately",
+    discard1.code === 0 && discard1.data &&
+    discard1.data.unlinked.length === 1 &&
+    discard1.data.unlinked[0] === `uploads/infinity-notes-img/${noteUserA.user.uid}/cancel1.png` &&
+    discard1.data.kept.length === 0 && discard1.data.deferred.length === 0, discard1);
+  check("discarded note image returns 404", (await fetch(noteImg1.json.url)).status === 404);
+  const noteImg2 = await s.upload(noteTokA.data.token, `${noteTokA.data.prefix}retry2.png`, png(1090), "retry2.png");
+  check("same-size note image immediately succeeds after discard (usageCache invalidated, 200)", noteImg2.status === 200, noteImg2);
+
+  // Discard refusal when referenced in a retained backup + delayed reclaim after pruning.
+  await doBackup(noteAuthA, {
+    note: { list: [{ id: "n1", title: "pic", content: `<p><img src="${noteImg2.json.url}"></p>` }], checkedId: "n1" },
+  });
+  const discardRef = await postJson("/v2/upload/discard", { keys: [noteImg2.json.key] }, noteAuthA);
+  check("POST /v2/upload/discard defers file still referenced in a backup",
+    discardRef.code === 0 && discardRef.data.unlinked.length === 0 &&
+    discardRef.data.deferred.includes(`uploads/infinity-notes-img/${noteUserA.user.uid}/retry2.png`), discardRef);
+  check("backup-referenced note image survives discard (200)", (await fetch(noteImg2.json.url)).status === 200);
+  check("quota remains held while backup references discarded note image (413)",
+    (await s.upload(noteTokA.data.token, `${noteTokA.data.prefix}still-full.png`, png(1090), "still-full.png")).status === 413);
+  await doBackup(noteAuthA, { note: { list: [{ id: "n1", title: "text1", content: "<p>just text 1</p>" }], checkedId: "n1" } });
+  await doBackup(noteAuthA, { note: { list: [{ id: "n1", title: "text2", content: "<p>just text 2</p>" }], checkedId: "n1" } });
+  await doBackup(noteAuthA, { note: { list: [{ id: "n1", title: "text3", content: "<p>just text 3</p>" }], checkedId: "n1" } });
+  check("deferred discarded note image is reclaimed after backup pruning (404)", (await fetch(noteImg2.json.url)).status === 404);
+  check("quota freed after deferred discarded note image is reclaimed (200)",
+    (await s.upload(noteTokA.data.token, `${noteTokA.data.prefix}after-prune.png`, png(1090), "after-prune.png")).status === 200);
+
+  // Cross-user isolation & non-owned namespace refusal.
+  const noteUserB = await s.register(`note-discard-b-${Date.now()}@example.com`);
+  const noteAuthB = { Authorization: `Bearer ${noteUserB.token}` };
+  const noteTokB = await s.get("/v2/upload/public_private_token?type=infinity-notes-img", noteAuthB);
+  const noteImgB = await s.upload(noteTokB.data.token, `${noteTokB.data.prefix}bob-note.png`, png(1090), "bob-note.png");
+  check("User B uploads own note image (200)", noteImgB.status === 200, noteImgB);
+  const crossDiscard = await postJson("/v2/upload/discard", {
+    key: noteImgB.json.key,
+    url: noteImgB.json.url,
+    keys: [
+      `uploads/custom-icon/_anon/anon.png`,
+      `avatars/${noteUserA.user.uid}/a.png`,
+      `sync/${noteUserA.user.uid}/auto/1/note.json`,
+      `uploads/infinity-notes-img/${noteUserA.user.uid}/../${noteUserB.user.uid}/bob-note.png`,
+    ],
+  }, noteAuthA);
+  check("cross-user and non-owned keys are refused cleanly by POST /v2/upload/discard",
+    crossDiscard.code === 0 && crossDiscard.data.unlinked.length === 0 &&
+    crossDiscard.data.kept.length === 0 && crossDiscard.data.deferred.length === 0, crossDiscard);
+  check("User B's note image survives User A's POST /v2/upload/discard (200)", (await fetch(noteImgB.json.url)).status === 200);
+
   await s.stop();
 
   console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);
