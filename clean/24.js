@@ -933,13 +933,21 @@
     },
     getForecastWeather = async (t) => {
       try {
+        const __ipR = await httpClient.a.get(config.A + "/forecast", {
+          lang: config.C.lang,
+          cid: t
+        }, {
+          timeout: 1e4
+        });
+        const __ipF = "object" == typeof self && self.__IPS && self.__IPS.normalizeWeatherForecast ? self.__IPS.normalizeWeatherForecast(__ipR, t) : __ipR && __ipR.forecast && Array.isArray(__ipR.forecast.items) && __ipR.forecast.items.length ? Object.assign({}, __ipR.forecast, __ipR.forecast.cid ? {} : {
+          cid: t
+        }, "number" == typeof __ipR.updatedAt && isFinite(__ipR.updatedAt) ? {
+          updatedAt: __ipR.updatedAt
+        } : {}, "boolean" == typeof __ipR.stale ? {
+          stale: __ipR.stale
+        } : {}) : null;
         return {
-          data: (await httpClient.a.get(config.A + "/forecast", {
-            lang: config.C.lang,
-            cid: t
-          }, {
-            timeout: 1e4
-          })).forecast
+          data: __ipF
         };
       } catch (t) {
         return {

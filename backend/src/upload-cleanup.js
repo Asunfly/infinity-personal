@@ -17,6 +17,7 @@ const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const RECORD_ID_RE = /^\d{1,16}$/;
 const MAX_BACKUP_SCAN_BYTES = 64 * 1024 * 1024;
 const NOTE_IMAGE_PREFIX = "infinity-notes-img/";
+const RETRYABLE_UNLINK_REASONS = new Set(["unlink_error", "stat_error", "realpath_error"]);
 
 function isValidOwnerUid(uid) {
   const s = String(uid || "");
@@ -155,17 +156,30 @@ function markReferencedInText(text, uid, candidates, targetSet) {
 /**
  * Determine which candidate upload keys owned by `uid` are still referenced in:
  *  - `inLibraries`: any remaining wallpaper library row of `uid`,
- *  - `elsewhere`: `me.avatar` or any retained `auto`/`manual` backup snapshot file of `uid`.
+ *  - `elsewhere`: `me.avatar` or any retained or in-flight `auto`/`manual` backup
+ *    snapshot file of `uid`,
+ *  - `uncertain`: remaining unconfirmed keys when backup scanning hit any I/O,
+ *    permission, symlink, or oversize error (fail-closed: defer instead of delete).
  */
 function findReferencedKeys(uid, candidates, deps) {
   const inLibraries = new Set();
   const elsewhere = new Set();
+  const uncertain = new Set();
   if (!candidates || !candidates.size || !isValidOwnerUid(uid)) {
-    return { inLibraries, elsewhere };
+    return { inLibraries, elsewhere, uncertain };
   }
 
+  let scanUncertain = false;
+
   // 1. Remaining wallpaper libraries owned by `uid`.
-  const libs = typeof deps.listLibraries === "function" ? deps.listLibraries(uid) : [];
+  let libs = [];
+  if (typeof deps.listLibraries === "function") {
+    try {
+      libs = deps.listLibraries(uid);
+    } catch (e) {
+      scanUncertain = true;
+    }
+  }
   for (const lib of Array.isArray(libs) ? libs : []) {
     const wps = lib && Array.isArray(lib.wallpapers) ? lib.wallpapers : [];
     for (const w of wps) {
@@ -173,55 +187,149 @@ function findReferencedKeys(uid, candidates, deps) {
         if (candidates.has(k)) inLibraries.add(k);
       }
       if (hasUnmarked(candidates, inLibraries)) {
-        try { markReferencedInText(JSON.stringify(w), uid, candidates, inLibraries); } catch (e) { /* ignore */ }
+        try { markReferencedInText(JSON.stringify(w), uid, candidates, inLibraries); } catch (e) { scanUncertain = true; }
       }
     }
   }
 
   // 2. User avatar (fresh lookup if available, else passed user).
-  const user = (typeof deps.findUserByUid === "function" ? deps.findUserByUid(uid) : null) || deps.user || null;
+  let user = deps.user || null;
+  if (typeof deps.findUserByUid === "function") {
+    try {
+      user = deps.findUserByUid(uid) || user;
+    } catch (e) {
+      scanUncertain = true;
+    }
+  }
   if (user && typeof user.avatar === "string" && user.avatar) {
     const ak = extractOwnedUploadKey(user.avatar, uid);
     if (ak && candidates.has(ak)) elsewhere.add(ak);
     markReferencedInText(user.avatar, uid, candidates, elsewhere);
   }
 
-  // 3. Retained auto & manual backup snapshots on disk for `uid`.
+  // 3. Retained AND in-flight (unconfirmed on-disk) auto & manual backup snapshots for `uid`.
   const remaining = new Set();
   for (const k of candidates) {
     if (!inLibraries.has(k) && !elsewhere.has(k)) remaining.add(k);
   }
-  if (remaining.size && typeof deps.syncTypeDir === "function" && typeof deps.listBackupRecordIds === "function") {
-    for (const type of ["auto", "manual"]) {
-      if (!hasUnmarked(remaining, elsewhere)) break;
-      const base = deps.syncTypeDir(uid, type);
-      if (!base) continue;
-      const recordIds = deps.listBackupRecordIds(uid, type) || [];
-      for (const recordId of recordIds) {
+  const maxScanBytes = Number.isFinite(deps.maxBackupScanBytes) && deps.maxBackupScanBytes > 0
+    ? deps.maxBackupScanBytes
+    : MAX_BACKUP_SCAN_BYTES;
+
+  if (remaining.size) {
+    if (typeof deps.syncTypeDir !== "function") {
+      scanUncertain = true;
+    } else {
+      for (const type of ["auto", "manual"]) {
         if (!hasUnmarked(remaining, elsewhere)) break;
-        const rid = String(recordId || "");
-        if (!RECORD_ID_RE.test(rid)) continue;
-        const dir = safeJoin(base, rid);
-        if (!dir) continue;
-        let names;
-        try { names = fs.readdirSync(dir); } catch (e) { continue; }
-        for (const name of names) {
-          if (!hasUnmarked(remaining, elsewhere)) break;
-          if (!name.endsWith(".json")) continue;
-          const fp = safeJoin(dir, name);
-          if (!fp) continue;
+        const base = deps.syncTypeDir(uid, type);
+        if (!base) {
+          scanUncertain = true;
+          continue;
+        }
+
+        const committedIds = new Set();
+        if (typeof deps.listBackupRecordIds === "function") {
           try {
-            const st = fs.lstatSync(fp);
-            if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_BACKUP_SCAN_BYTES) continue;
-            const raw = fs.readFileSync(fp, "utf8");
-            markReferencedInText(raw, uid, remaining, elsewhere);
-          } catch (e) { /* unreadable or raced */ }
+            const ids = deps.listBackupRecordIds(uid, type) || [];
+            for (const rawId of ids) {
+              const rid = String(rawId || "");
+              if (!RECORD_ID_RE.test(rid)) {
+                scanUncertain = true;
+                continue;
+              }
+              committedIds.add(rid);
+            }
+          } catch (e) {
+            scanUncertain = true;
+          }
+        }
+
+        // Union committed DB record IDs with every numeric directory physically
+        // present under sync/<uid>/<type>/ so in-flight /oss-upload backups are
+        // protected before /v2/sync/done commits.
+        const recordIds = new Set(committedIds);
+        try {
+          const baseStat = fs.lstatSync(base);
+          if (baseStat.isSymbolicLink() || !baseStat.isDirectory()) {
+            scanUncertain = true;
+            continue;
+          }
+          const diskEntries = fs.readdirSync(base);
+          for (const entry of diskEntries) {
+            if (RECORD_ID_RE.test(entry)) recordIds.add(entry);
+          }
+        } catch (e) {
+          if (e && e.code === "ENOENT") {
+            if (committedIds.size > 0) scanUncertain = true;
+            continue;
+          }
+          scanUncertain = true;
+        }
+
+        for (const rid of recordIds) {
+          if (!hasUnmarked(remaining, elsewhere)) break;
+          const dir = safeJoin(base, rid);
+          if (!dir) {
+            scanUncertain = true;
+            continue;
+          }
+          let dirStat;
+          try {
+            dirStat = fs.lstatSync(dir);
+          } catch (e) {
+            scanUncertain = true;
+            continue;
+          }
+          if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+            scanUncertain = true;
+            continue;
+          }
+          let names;
+          try {
+            names = fs.readdirSync(dir);
+          } catch (e) {
+            scanUncertain = true;
+            continue;
+          }
+          for (const name of names) {
+            if (!hasUnmarked(remaining, elsewhere)) break;
+            const isJson = name.endsWith(".json");
+            const isTmpJson = /\.json\..+\.tmp$/.test(name);
+            if (!isJson && !isTmpJson) continue;
+            const fp = safeJoin(dir, name);
+            if (!fp) {
+              scanUncertain = true;
+              continue;
+            }
+            if (isTmpJson) {
+              scanUncertain = true;
+              continue;
+            }
+            try {
+              const st = fs.lstatSync(fp);
+              if (!st.isFile() || st.isSymbolicLink() || st.size > maxScanBytes) {
+                scanUncertain = true;
+                continue;
+              }
+              const raw = fs.readFileSync(fp, "utf8");
+              markReferencedInText(raw, uid, remaining, elsewhere);
+            } catch (e) {
+              scanUncertain = true;
+            }
+          }
         }
       }
     }
   }
 
-  return { inLibraries, elsewhere };
+  if (scanUncertain) {
+    for (const k of remaining) {
+      if (!elsewhere.has(k)) uncertain.add(k);
+    }
+  }
+
+  return { inLibraries, elsewhere, uncertain };
 }
 
 /**
@@ -314,20 +422,25 @@ function cleanupRemovedWallpaperUploads(uid, removedItems, deps) {
   const res = { unlinked: [], kept: [], deferred: [] };
   if (!candidates.size) return res;
 
-  const { inLibraries, elsewhere } = findReferencedKeys(uid, candidates, deps);
+  const { inLibraries, elsewhere, uncertain } = findReferencedKeys(uid, candidates, deps);
   for (const key of candidates) {
     if (inLibraries.has(key)) {
       res.kept.push(key);
       if (typeof deps.removePendingUploadDelete === "function") deps.removePendingUploadDelete(uid, key);
       continue;
     }
-    if (elsewhere.has(key)) {
+    if (elsewhere.has(key) || uncertain.has(key)) {
       res.deferred.push(key);
       if (typeof deps.addPendingUploadDelete === "function") deps.addPendingUploadDelete(uid, key);
       continue;
     }
     const r = safeUnlinkOwnedUpload(deps.uploadDir, uid, key);
-    if (typeof deps.removePendingUploadDelete === "function") deps.removePendingUploadDelete(uid, key);
+    if (r.unlinked || r.reason === "missing") {
+      if (typeof deps.removePendingUploadDelete === "function") deps.removePendingUploadDelete(uid, key);
+    } else if (RETRYABLE_UNLINK_REASONS.has(r.reason)) {
+      res.deferred.push(key);
+      if (typeof deps.addPendingUploadDelete === "function") deps.addPendingUploadDelete(uid, key);
+    }
     if (r.unlinked) res.unlinked.push(key);
   }
   if (res.unlinked.length && typeof deps.onUnlinked === "function") {
@@ -357,20 +470,22 @@ function reclaimPendingUploads(uid, deps) {
   }
   if (!valid.size) return res;
 
-  const { inLibraries, elsewhere } = findReferencedKeys(uid, valid, deps);
+  const { inLibraries, elsewhere, uncertain } = findReferencedKeys(uid, valid, deps);
   for (const key of valid) {
     if (inLibraries.has(key)) {
       if (typeof deps.removePendingUploadDelete === "function") deps.removePendingUploadDelete(uid, key);
       res.kept.push(key);
       continue;
     }
-    if (elsewhere.has(key)) {
+    if (elsewhere.has(key) || uncertain.has(key)) {
       res.kept.push(key);
       continue;
     }
     const r = safeUnlinkOwnedUpload(deps.uploadDir, uid, key);
     if (r.unlinked || r.reason === "missing") {
       if (typeof deps.removePendingUploadDelete === "function") deps.removePendingUploadDelete(uid, key);
+    } else {
+      res.kept.push(key);
     }
     if (r.unlinked) res.unlinked.push(key);
   }

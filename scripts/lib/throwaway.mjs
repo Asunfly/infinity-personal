@@ -12,6 +12,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,49 +21,139 @@ const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.ur
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const md5 = (s) => crypto.createHash("md5").update(s).digest("hex");
 
+function probeFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === "object" ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+function childExited(child) {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+async function stopChild(child) {
+  if (!child || childExited(child)) return;
+  await new Promise((resolve) => {
+    let settled = false;
+    let killTimer = null;
+    let giveUpTimer = null;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      if (killTimer) clearTimeout(killTimer);
+      if (giveUpTimer) clearTimeout(giveUpTimer);
+      child.off("exit", done);
+      child.off("error", done);
+      resolve();
+    };
+    child.once("exit", done);
+    child.once("error", done);
+    if (childExited(child)) return done();
+    try { child.kill("SIGTERM"); } catch (e) { return done(); }
+    killTimer = setTimeout(() => {
+      if (!childExited(child)) {
+        try { child.kill("SIGKILL"); } catch (e) { done(); }
+      }
+    }, 800);
+    if (killTimer.unref) killTimer.unref();
+    giveUpTimer = setTimeout(done, 2500);
+    if (giveUpTimer.unref) giveUpTimer.unref();
+  });
+}
+
 /** Start a backend. `env` goes on top of settings that keep it self-contained. */
 export async function startBackend(env = {}) {
-  const port = 19300 + Math.floor(Math.random() * 500);
-  const base = `http://127.0.0.1:${port}`;
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), "inf-e2e-"));
-  // BACKEND_DIR runs another checkout's backend (e.g. the previous release,
-  // to see a test fail against it) with this tree's clients.
-  const child = spawn(process.execPath, ["server.js"], {
-    cwd: process.env.BACKEND_DIR || path.join(ROOT, "backend"),
-    env: Object.assign({}, process.env, {
-      PORT: String(port), HOST: "127.0.0.1", DATA_DIR: data, PUBLIC_BASE_URL: base,
-      WALLPAPER_UPSTREAM: "off", ALLOW_REGISTER: "", MOCK_OAUTH: "", TRUST_PROXY: "", JWT_SECRET: "",
-      ANON_UPLOAD: "", ANON_UPLOAD_QUOTA_MB: "", ANON_UPLOAD_MAX_KB: "", EXTENSION_KEY: "",
-      WEB_DIR: path.join(ROOT, "web"), REBUILD_DIR: path.join(ROOT, "rebuild"),
-    }, env),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let log = "";
-  child.stdout.on("data", (d) => { log += d; });
-  child.stderr.on("data", (d) => { log += d; });
-  let up = false;
-  for (let i = 0; i < 80 && !up; i++) {
-    try { up = (await fetch(`${base}/health`)).ok; } catch (e) { await sleep(150); }
+  const explicitPort = env && env.PORT !== undefined && String(env.PORT).trim() !== ""
+    ? Number(env.PORT)
+    : null;
+  const maxAttempts = explicitPort ? 1 : 4;
+  let lastError = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const port = explicitPort || await probeFreePort();
+    const base = `http://127.0.0.1:${port}`;
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), "inf-e2e-"));
+    // BACKEND_DIR runs another checkout's backend (e.g. the previous release,
+    // to see a test fail against it) with this tree's clients.
+    const child = spawn(process.execPath, ["server.js"], {
+      cwd: process.env.BACKEND_DIR || path.join(ROOT, "backend"),
+      env: Object.assign({}, process.env, {
+        PORT: String(port), HOST: "127.0.0.1", DATA_DIR: data, PUBLIC_BASE_URL: base,
+        WALLPAPER_UPSTREAM: "off", ALLOW_REGISTER: "", MOCK_OAUTH: "", TRUST_PROXY: "", JWT_SECRET: "",
+        ANON_UPLOAD: "", ANON_UPLOAD_QUOTA_MB: "", ANON_UPLOAD_MAX_KB: "", EXTENSION_KEY: "",
+        WEB_DIR: path.join(ROOT, "web"), REBUILD_DIR: path.join(ROOT, "rebuild"),
+      }, env),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let log = "";
+    let spawnErr = null;
+    child.stdout.on("data", (d) => { log += d; });
+    child.stderr.on("data", (d) => { log += d; });
+    child.once("error", (err) => { spawnErr = err; });
+
+    const listenMarker = `backend listening on 127.0.0.1:${port}`;
+    const dataMarker = `data dir: ${data}`;
+    let up = false;
+    for (let i = 0; i < 80 && !up; i++) {
+      if (spawnErr || childExited(child)) {
+        await sleep(30);
+        break;
+      }
+      if (log.includes(listenMarker) && log.includes(dataMarker)) {
+        try {
+          const r = await fetch(`${base}/health`);
+          if (r.ok && !childExited(child)) {
+            const j = await r.json().catch(() => null);
+            if (j && j.ok === true) {
+              up = true;
+              break;
+            }
+          }
+        } catch (e) { /* retry until listening or exited */ }
+      }
+      await sleep(100);
+    }
+
+    if (up && !childExited(child)) {
+      return {
+        base, data,
+        log: () => log,
+        /** Requests the server answered, as "METHOD /path -> status" lines. */
+        requests: () => log.split("\n").map((l) => (/\] (\w+ \S+ -> \d+)/.exec(l) || [])[1]).filter(Boolean),
+        async register(email, password = "Test1234") {
+          const r = await fetch(`${base}/v2/user/register`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password: md5(password) }),
+          }).then((x) => x.json());
+          if (!r || r.code !== 0) throw new Error(`register ${email} failed: ${JSON.stringify(r)}`);
+          return r.data;
+        },
+        async stop() {
+          await stopChild(child);
+          try { fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (e) { /* best effort */ }
+        },
+      };
+    }
+
+    await stopChild(child);
+    try { fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (e) { /* best effort */ }
+    const detail = spawnErr ? String(spawnErr.message || spawnErr) : log.slice(-2000);
+    const inUse = /EADDRINUSE|address already in use/i.test(detail);
+    lastError = new Error(
+      inUse
+        ? `backend port ${port} already in use (EADDRINUSE):\n${detail}`
+        : `backend did not start (exit=${child.exitCode}, signal=${child.signalCode}):\n${detail}`
+    );
+    if (!inUse || explicitPort) break;
   }
-  if (!up) { child.kill(); throw new Error(`backend did not start:\n${log.slice(-2000)}`); }
-  return {
-    base, data,
-    log: () => log,
-    /** Requests the server answered, as "METHOD /path -> status" lines. */
-    requests: () => log.split("\n").map((l) => (/\] (\w+ \S+ -> \d+)/.exec(l) || [])[1]).filter(Boolean),
-    async register(email, password = "Test1234") {
-      const r = await fetch(`${base}/v2/user/register`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: md5(password) }),
-      }).then((x) => x.json());
-      if (!r || r.code !== 0) throw new Error(`register ${email} failed: ${JSON.stringify(r)}`);
-      return r.data;
-    },
-    async stop() {
-      await new Promise((resolve) => { child.once("exit", resolve); child.kill(); });
-      try { fs.rmSync(data, { recursive: true, force: true }); } catch (e) { /* best effort */ }
-    },
-  };
+  throw lastError || new Error("backend did not start");
 }
 
 /** The same handle for a backend that is already running, e.g. a deployment

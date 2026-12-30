@@ -1063,3 +1063,134 @@ test("note image safety: sanitizeNoteContent strips uploading blob: and restores
   });
   assert.equal(updateCalls, 0);
 });
+
+test("weather helpers: normalizeWeatherForecast preserves cid, updatedAt, stale", () => {
+  const ips = load();
+  const ts = Date.now() - 2 * 3600 * 1000;
+  const fresh = ips.normalizeWeatherForecast({
+    forecast: { items: [{ time: "2026-12-30", tmpMax: 20 }] },
+    stale: false,
+    updatedAt: ts + 3600 * 1000,
+  }, "101280601");
+  assert.equal(fresh.cid, "101280601");
+  assert.equal(fresh.stale, false);
+  assert.equal(fresh.updatedAt, ts + 3600 * 1000);
+  assert.equal(fresh.items.length, 1);
+
+  const stale = ips.normalizeWeatherForecast({
+    forecast: { cid: "101280601", items: [{ time: "2026-12-30", tmpMax: 19 }] },
+    stale: true,
+    updatedAt: ts,
+  }, "101280601");
+  assert.equal(stale.cid, "101280601");
+  assert.equal(stale.stale, true);
+  assert.equal(stale.updatedAt, ts);
+
+  assert.equal(ips.normalizeWeatherForecast({ forecast: null, unavailable: true }, "101280601"), null);
+  assert.equal(ips.normalizeWeatherForecast({ forecast: { items: [] } }, "101280601"), null);
+  assert.equal(ips.normalizeWeatherForecast(null, "101280601"), null);
+});
+
+test("weather helpers: mergeWeatherEntry preserves city on outage and clears stale on recovery", () => {
+  const ips = load();
+  const oldTs = Date.now() - 2 * 3600 * 1000;
+  const newTs = Date.now();
+  const existing = {
+    cid: "101280601",
+    name: "深圳",
+    top: 1,
+    items: [{ time: "2026-12-30", tmpMax: 18 }],
+    updatedAt: oldTs,
+  };
+
+  // Outage (fetched is null): retains city with cid, name, items, top, and stale=true
+  const duringOutage = ips.mergeWeatherEntry(existing, null, "101280601", "深圳");
+  assert.equal(duringOutage.cid, "101280601");
+  assert.equal(duringOutage.name, "深圳");
+  assert.equal(duringOutage.top, 1);
+  assert.equal(duringOutage.stale, true);
+  assert.equal(duringOutage.updatedAt, oldTs);
+  assert.equal(duringOutage.items[0].tmpMax, 18);
+
+  // Older server without cid or stale field: restores cid/name and clears prior stale flag
+  const legacyServer = ips.mergeWeatherEntry(duringOutage, {
+    items: [{ time: "2026-12-30", tmpMax: 21 }],
+  }, "101280601", "深圳");
+  assert.equal(legacyServer.cid, "101280601");
+  assert.equal(legacyServer.name, "深圳");
+  assert.equal(legacyServer.top, 1);
+  assert.equal("stale" in legacyServer, false);
+  assert.equal(legacyServer.items[0].tmpMax, 21);
+
+  // Fresh modern server response
+  const recovered = ips.mergeWeatherEntry(duringOutage, {
+    cid: "101280601",
+    items: [{ time: "2026-12-30", tmpMax: 22 }],
+    stale: false,
+    updatedAt: newTs,
+  }, "101280601", "深圳");
+  assert.equal(recovered.stale, false);
+  assert.equal(recovered.updatedAt, newTs);
+  assert.equal(recovered.items[0].tmpMax, 22);
+});
+
+test("weather helpers: weatherLastUpdated reports oldest stale timestamp and stale i18n text", () => {
+  const ips = load({ navigator: { language: "zh-CN" } });
+  const ipsEn = load({ navigator: { language: "en-US" } });
+  const tOld = Date.now() - 2 * 3600 * 1000;
+  const tMid = Date.now() - 3600 * 1000;
+  const tNew = Date.now() - 60 * 1000;
+
+  assert.equal(
+    ips.weatherLastUpdated([
+      { cid: "1", updatedAt: tNew, stale: false },
+      { cid: "2", updatedAt: tOld, stale: true },
+      { cid: "3", updatedAt: tMid, stale: true },
+    ]),
+    tOld
+  );
+  assert.equal(
+    ips.weatherLastUpdated([
+      { cid: "1", updatedAt: tMid, stale: false },
+      { cid: "2", updatedAt: tNew, stale: false },
+    ]),
+    tNew
+  );
+  assert.equal(ips.weatherLastUpdated([{ cid: "1" }], 12345), 12345);
+  assert.ok(ips.t("weatherStale").includes("缓存"));
+  assert.ok(ipsEn.t("weatherStale").includes("cached"));
+});
+
+test("throwaway: rejects occupied explicit port without hitting foreign /health and avoids collisions by default", async () => {
+  const http = await import("node:http");
+  const { startBackend } = await import("./lib/throwaway.mjs");
+  let foreignHits = 0;
+  const foreign = http.createServer((req, res) => {
+    if (req.url === "/health") foreignHits++;
+    res.writeHead(200);
+    res.end("foreign");
+  });
+  await new Promise((resolve, reject) => foreign.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const occupiedPort = foreign.address().port;
+  try {
+    await assert.rejects(
+      () => startBackend({ PORT: String(occupiedPort), WEATHER_UPSTREAM: "off" }),
+      /EADDRINUSE|already in use/i
+    );
+    assert.equal(foreignHits, 0);
+
+    const own = await startBackend({ WEATHER_UPSTREAM: "off" });
+    try {
+      assert.ok(own.log().includes("backend listening"));
+      assert.ok(own.log().includes("data dir: " + own.data));
+      assert.notEqual(new URL(own.base).port, String(occupiedPort));
+    } finally {
+      await own.stop();
+    }
+    // Calling stop() twice on an already-exited backend must resolve immediately
+    await own.stop();
+  } finally {
+    foreign.close();
+    foreign.closeAllConnections();
+  }
+});

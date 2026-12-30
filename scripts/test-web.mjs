@@ -188,6 +188,17 @@ async function main() {
     report("home: search rendered", home.tags.includes("newtab-search"));
     const dlEntry = await evalJs(`!!document.getElementById('infinity-download-ext')`);
     report("home: no floating download entry", !dlEntry, String(dlEntry));
+    const versionedScripts = await evalJs(`Array.from(document.querySelectorAll('script[src]')).map((s) => s.getAttribute('src'))`);
+    const hashedScriptsOk = Array.isArray(versionedScripts) &&
+      versionedScripts.some((s) => /\/private-sites\.js\?v=\d+\.\d+\.\d+-[0-9a-f]{8}$/.test(s)) &&
+      versionedScripts.some((s) => /\/newtab\/newtab\.[0-9a-f]+\.js\?v=\d+\.\d+\.\d+-[0-9a-f]{8}$/.test(s)) &&
+      versionedScripts.some((s) => /\/private-web\.js\?v=\d+\.\d+\.\d+-[0-9a-f]{8}$/.test(s));
+    report("home: web scripts use content-hash cache busting", hashedScriptsOk, JSON.stringify(versionedScripts));
+    const resourceNames = await evalJs(`performance.getEntriesByType('resource').map((e) => e.name)`);
+    const loadedHashedChunk = Array.isArray(resourceNames)
+      ? resourceNames.filter((n) => /\/level\.[0-9a-f]+\.js\?v=\d+\.\d+\.\d+-[0-9a-f]{8}$/.test(n))
+      : [];
+    report("home: lazy webpack chunks use content-hash cache busting", loadedHashedChunk.length > 0, JSON.stringify(loadedHashedChunk));
     const homeExceptions = events.slice(markHome).filter((e) => e.method === "Runtime.exceptionThrown").length;
     report("home: no console exception", homeExceptions === 0, String(homeExceptions));
     report("home: no failed request", failed.length === 0, String(failed.length));

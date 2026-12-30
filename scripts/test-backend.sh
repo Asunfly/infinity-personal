@@ -437,4 +437,3 @@ curl -sSf "$B/v2/get_user_wallpaper_library_items_by_id?libraryItemsId=mock-wp-1
   | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d['data'], list), d; print('library items by_id shape OK')"
 
 echo "ALL DONE"
-

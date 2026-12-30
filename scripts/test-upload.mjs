@@ -506,6 +506,109 @@ async function main() {
   }, wpAuth);
   await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__EVIL2" }, wpAuth);
   check("User B's file survives User A's remove_wallpaper_library (200)", (await fetch(bobImg.json.url)).status === 200);
+
+  const stageBackup = async (headers, payloadMap, type = "auto") => {
+    const keys = Object.keys(payloadMap);
+    const tok = await s.get(`/v2/sync/token?type=${type}&keys=${keys.join(",")}`, headers);
+    if (tok.code !== 0) throw new Error(`sync/token failed: ${JSON.stringify(tok)}`);
+    const recordTime = tok.data[0].timestamp;
+    for (const item of tok.data) {
+      const fd = new FormData();
+      fd.append("token", item.token);
+      fd.append("key", item.url);
+      fd.append("file", new Blob([JSON.stringify(payloadMap[item.key])], { type: "application/json" }), `${item.key}.json`);
+      const ur = await fetch(item.host, { method: "POST", body: fd });
+      if (!ur.ok) throw new Error(`sync upload failed: HTTP ${ur.status}`);
+    }
+    return { recordTime, keys, type };
+  };
+  const commitBackup = async (headers, staged) => {
+    const done = await postJson("/v2/sync/done", { type: staged.type, record_time: staged.recordTime, keys: staged.keys }, headers);
+    if (done.code !== 0) throw new Error(`sync/done failed: ${JSON.stringify(done)}`);
+    return String(staged.recordTime);
+  };
+
+  // Reference safety 4 (Finding #5): in-flight unconfirmed backup protects image before /v2/sync/done commits.
+  const wpUserInf = await s.register(`wp-inflight-${Date.now()}@example.com`);
+  const wpAuthInf = { Authorization: `Bearer ${wpUserInf.token}` };
+  const wpTokInf = await s.get("/v2/upload/public_private_token?type=custom-wallpaper-library", wpAuthInf);
+  const infImg = await s.upload(wpTokInf.data.token, `${wpTokInf.data.prefix}__wp_library__INF/inf.png`, png(1090), "inf.png");
+  check("in-flight test upload succeeds", infImg.status === 200, infImg);
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__INF",
+    libraryName: "Lib INF",
+    wallpapers: [{ id: "__wp_library_item__inf", key: infImg.json.key, url: infImg.json.url, libraryId: "__wp_library__INF" }],
+  }, wpAuthInf);
+  const stagedInf = await stageBackup(wpAuthInf, { wallpaper: { url: infImg.json.url, rawUrl: infImg.json.url } });
+  await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__INF" }, wpAuthInf);
+  await commitBackup(wpAuthInf, stagedInf);
+  check("file referenced by in-flight unconfirmed backup survives library deletion (200)", (await fetch(infImg.json.url)).status === 200);
+  check("quota stays held while committed in-flight backup still references image (413)",
+    (await s.upload(wpTokInf.data.token, `${wpTokInf.data.prefix}__wp_library__INF/rep.png`, png(1090), "rep.png")).status === 413);
+  await doBackup(wpAuthInf, { wallpaper: { url: "https://example.invalid/inf-clean-1.jpg" } });
+  await doBackup(wpAuthInf, { wallpaper: { url: "https://example.invalid/inf-clean-2.jpg" } });
+  await doBackup(wpAuthInf, { wallpaper: { url: "https://example.invalid/inf-clean-3.jpg" } });
+  check("in-flight-protected file is reclaimed once 3 newer backups prune it (404)", (await fetch(infImg.json.url)).status === 404);
+  check("quota freed after pruning previously in-flight backup (200)",
+    (await s.upload(wpTokInf.data.token, `${wpTokInf.data.prefix}__wp_library__INF/after.png`, png(1090), "after.png")).status === 200);
+
+  if (typeof process.getuid === "function" && process.getuid() !== 0) {
+    // Reference safety 5 (Finding #5): unreadable backup file fails closed (defers delete instead of breaking backup).
+    const wpUserUnr = await s.register(`wp-unreadable-${Date.now()}@example.com`);
+    const wpAuthUnr = { Authorization: `Bearer ${wpUserUnr.token}` };
+    const wpTokUnr = await s.get("/v2/upload/public_private_token?type=custom-wallpaper-library", wpAuthUnr);
+    const unrImg = await s.upload(wpTokUnr.data.token, `${wpTokUnr.data.prefix}__wp_library__UNR/unr.png`, png(1090), "unr.png");
+    check("unreadable-backup test upload succeeds", unrImg.status === 200, unrImg);
+    await postJson("/v2/create_wallpaper_library", {
+      libraryId: "__wp_library__UNR",
+      libraryName: "Lib UNR",
+      wallpapers: [{ id: "__wp_library_item__unr", key: unrImg.json.key, url: unrImg.json.url, libraryId: "__wp_library__UNR" }],
+    }, wpAuthUnr);
+    const unrRecId = await doBackup(wpAuthUnr, { wallpaper: { url: unrImg.json.url, rawUrl: unrImg.json.url } });
+    const unrSnapFile = path.join(s.data, "uploads", "sync", wpUserUnr.user.uid, "auto", unrRecId, "wallpaper.json");
+    const origSnapMode = fs.statSync(unrSnapFile).mode & 0o777;
+    try {
+      fs.chmodSync(unrSnapFile, 0o000);
+      await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__UNR" }, wpAuthUnr);
+    } finally {
+      fs.chmodSync(unrSnapFile, origSnapMode);
+    }
+    check("file survives library deletion when backup snapshot is temporarily unreadable (200)", (await fetch(unrImg.json.url)).status === 200);
+    check("quota stays held while deferred unreadable backup still references image (413)",
+      (await s.upload(wpTokUnr.data.token, `${wpTokUnr.data.prefix}__wp_library__UNR/rep.png`, png(1090), "rep.png")).status === 413);
+    await doBackup(wpAuthUnr, { wallpaper: { url: "https://example.invalid/unr-clean-1.jpg" } });
+    await doBackup(wpAuthUnr, { wallpaper: { url: "https://example.invalid/unr-clean-2.jpg" } });
+    await doBackup(wpAuthUnr, { wallpaper: { url: "https://example.invalid/unr-clean-3.jpg" } });
+    check("deferred file from unreadable backup is reclaimed once pruned (404)", (await fetch(unrImg.json.url)).status === 404);
+    check("quota freed after pruning previously unreadable backup (200)",
+      (await s.upload(wpTokUnr.data.token, `${wpTokUnr.data.prefix}__wp_library__UNR/after.png`, png(1090), "after.png")).status === 200);
+
+    // Reference safety 6 (Finding #5): transient unlink_error stays queued and retries on regular /v2/sync/done.
+    const wpUserRet = await s.register(`wp-retry-${Date.now()}@example.com`);
+    const wpAuthRet = { Authorization: `Bearer ${wpUserRet.token}` };
+    const wpTokRet = await s.get("/v2/upload/public_private_token?type=custom-wallpaper-library", wpAuthRet);
+    const retImg = await s.upload(wpTokRet.data.token, `${wpTokRet.data.prefix}__wp_library__RET/ret.png`, png(1090), "ret.png");
+    check("unlink-retry test upload succeeds", retImg.status === 200, retImg);
+    await postJson("/v2/create_wallpaper_library", {
+      libraryId: "__wp_library__RET",
+      libraryName: "Lib RET",
+      wallpapers: [{ id: "__wp_library_item__ret", key: retImg.json.key, url: retImg.json.url, libraryId: "__wp_library__RET" }],
+    }, wpAuthRet);
+    const retDir = path.dirname(path.join(s.data, "uploads", retImg.json.key));
+    const origRetMode = fs.statSync(retDir).mode & 0o777;
+    try {
+      fs.chmodSync(retDir, 0o500);
+      await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__RET" }, wpAuthRet);
+    } finally {
+      fs.chmodSync(retDir, origRetMode);
+    }
+    check("file remains on disk right after transient unlink EACCES (200)", (await fetch(retImg.json.url)).status === 200);
+    // A single regular backup (without pruning 3 snapshots) must trigger pending reclaim.
+    await doBackup(wpAuthRet, { wallpaper: { url: "https://example.invalid/ret-regular.jpg" } });
+    check("transient unlink_error file is reclaimed on next regular /v2/sync/done (404)", (await fetch(retImg.json.url)).status === 404);
+    check("quota is immediately freed after unlink_error retry succeeds (200)",
+      (await s.upload(wpTokRet.data.token, `${wpTokRet.data.prefix}__wp_library__RET/again.png`, png(1090), "again.png")).status === 200);
+  }
   await s.stop();
 
   console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);

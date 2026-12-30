@@ -77,6 +77,7 @@
       notePictureHint: "插入图片（也可以按 {key} 粘贴，或把图片拖进笔记）",
       notePictureDrop: "松开鼠标，把图片插入笔记",
       notePictureOnly: "只能插入 PNG、JPG、GIF、WebP 图片",
+      weatherStale: "（缓存数据，可能已过期）",
     },
     "zh-TW": {
       folder: "資料夾",
@@ -87,6 +88,7 @@
       notePictureHint: "插入圖片（也可以按 {key} 貼上，或把圖片拖進筆記）",
       notePictureDrop: "放開滑鼠，把圖片插入筆記",
       notePictureOnly: "只能插入 PNG、JPG、GIF、WebP 圖片",
+      weatherStale: "（快取資料，可能已過期）",
     },
     en: {
       folder: "Folder",
@@ -97,6 +99,7 @@
       notePictureHint: "Insert a picture (or paste one with {key}, or drop it on the note)",
       notePictureDrop: "Drop to put the picture into the note",
       notePictureOnly: "Only PNG, JPG, GIF and WebP pictures can be added",
+      weatherStale: " (cached, may be outdated)",
     },
   };
   function lang() {
@@ -2663,6 +2666,70 @@
     panel.addEventListener("mouseover", hint);
   }
 
+  /* ---------------- weather ---------------- */
+  function normalizeWeatherForecast(resp, cid) {
+    var f = resp && resp.forecast;
+    if (!f || !Array.isArray(f.items) || !f.items.length) return null;
+    var out = Object.assign({}, f);
+    if (!out.cid && cid) out.cid = cid;
+    if (typeof resp.updatedAt === "number" && isFinite(resp.updatedAt)) {
+      out.updatedAt = resp.updatedAt;
+    } else if (!(typeof out.updatedAt === "number" && isFinite(out.updatedAt))) {
+      delete out.updatedAt;
+    }
+    if (typeof resp.stale === "boolean") {
+      out.stale = resp.stale;
+    } else if (typeof out.stale !== "boolean") {
+      delete out.stale;
+    }
+    return out;
+  }
+
+  function mergeWeatherEntry(existing, fetched, cid, name) {
+    var hasPrev = !!(existing && typeof existing === "object");
+    var resolvedCid = (hasPrev && existing.cid) || cid || (fetched && fetched.cid) || "";
+    var resolvedName = (hasPrev && existing.name) || name || (fetched && fetched.name) || "";
+    if (fetched && Array.isArray(fetched.items) && fetched.items.length) {
+      var merged = Object.assign({}, hasPrev ? existing : {}, fetched, {
+        cid: resolvedCid,
+        name: resolvedName,
+      });
+      if (typeof fetched.stale === "boolean") merged.stale = fetched.stale;
+      else delete merged.stale;
+      if (typeof fetched.updatedAt === "number" && isFinite(fetched.updatedAt)) {
+        merged.updatedAt = fetched.updatedAt;
+      }
+      return merged;
+    }
+    if (hasPrev && Array.isArray(existing.items) && existing.items.length) {
+      return Object.assign({}, existing, {
+        cid: resolvedCid,
+        name: resolvedName,
+        stale: true,
+      });
+    }
+    return null;
+  }
+
+  function weatherLastUpdated(list, fallback) {
+    var staleTs = [];
+    var allTs = [];
+    if (Array.isArray(list)) {
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        if (!item || typeof item !== "object") continue;
+        if (typeof item.updatedAt === "number" && isFinite(item.updatedAt)) {
+          allTs.push(item.updatedAt);
+          if (item.stale === true) staleTs.push(item.updatedAt);
+        }
+      }
+    }
+    if (staleTs.length) return Math.min.apply(null, staleTs);
+    if (allTs.length) return Math.max.apply(null, allTs);
+    if (typeof fallback === "number" && isFinite(fallback)) return fallback;
+    return Date.now();
+  }
+
   /** Snapshot for tests and debugging. */
   function state() {
     if (!deps) return { attached: false };
@@ -2724,6 +2791,9 @@
     sanitizeNoteContent: sanitizeNoteContent,
     beforeNoteSwitch: beforeNoteSwitch,
     syncNoteEditor: syncNoteEditor,
+    normalizeWeatherForecast: normalizeWeatherForecast,
+    mergeWeatherEntry: mergeWeatherEntry,
+    weatherLastUpdated: weatherLastUpdated,
     state: state,
     // exported for tests
     _: {

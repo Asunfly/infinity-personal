@@ -29,6 +29,7 @@ Shared assets are not duplicated: `web/` relies on the backend serving
 `/images/*`, `/icon/*` and `/_locales/*` from `rebuild/` when the file is not
 present under `web/`. Hashed filenames are identical in both builds.
 """
+import hashlib
 import json
 import os
 import re
@@ -620,47 +621,75 @@ def _patch_sites_features(level, chunk8):
     ps.expect_counts(counts, {"uploads": 2, "defaults": 2, "sync_defs": 2, "sync_calls": 2}, "web/")
     ps.install_helper(OUT)
     ps.add_script_tag(os.path.join(OUT, "index.html"),
-                      '<script src="/newtab/newtab.fddd9784.js"></script>', version=VERSION)
+                      '<script src="/newtab/newtab.fddd9784.js"></script>')
     print("  sites: folder field on add/edit forms, secret garden switch, icon upload tokens via the helper, sync base")
 
 
+def _file_hash8(path):
+    """Deterministic 8-hex SHA-256 prefix of a built asset file."""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:8]
+
+
+def _tree_js_hash8(root):
+    """Deterministic 8-hex SHA-256 prefix over every JS file under `root`."""
+    h = hashlib.sha256()
+    paths = sorted(
+        _iter_files(root, (".js",)),
+        key=lambda p: os.path.relpath(p, root).replace(os.sep, "/"),
+    )
+    for p in paths:
+        rel = os.path.relpath(p, root).replace(os.sep, "/")
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        with open(p, "rb") as f:
+            h.update(f.read())
+        h.update(b"\0")
+    return h.hexdigest()[:8]
+
+
 def _version_assets():
-    """Make a release reach every browser at once.
+    """Make every rebuild reach browsers at once, even within the same VERSION.
 
     The bundle file names are upstream content hashes and do not change when
     this script patches the files, while the backend lets browsers cache
-    scripts for ten minutes. Right after an upgrade a browser would run the
-    new page with old cached chunks (new entry script, old lazy chunks), a
-    mix no release was ever tested as. The pages are served no-cache, so
-    putting the release version on every script URL -- the tags in the
-    pages and the chunk URLs the webpack runtime builds -- switches a
-    browser from one release to the next in a single page load.
+    scripts for ten minutes. Putting `?v=<VERSION>-<8hex>` (computed from file
+    content) on both the webpack chunk URL builders and every local script/CSS
+    tag ensures warm-cache upgrades bust stale scripts immediately while
+    staying byte-for-byte deterministic across identical rebuilds.
     """
+    chunk_token = f"{VERSION}-{_tree_js_hash8(OUT)}"
     runtimes = 0
     for path in _iter_files(OUT, (".js",)):
         text = _read(path)
-        new, n = re.subn(r'\+"\.js"\}\((\w)\)', r'+".js?v=%s"}(\1)' % VERSION, text)
+        new, n = re.subn(r'\+"\.js"\}\((\w)\)', r'+".js?v=%s"}(\1)' % chunk_token, text)
         if n:
             _write(path, new)
             runtimes += n
-    if runtimes < 1 or '".js?v=%s"' % VERSION not in _read(os.path.join(OUT, "newtab", "newtab.fddd9784.js")):
+    if runtimes < 1 or '".js?v=%s"' % chunk_token not in _read(os.path.join(OUT, "newtab", "newtab.fddd9784.js")):
         raise SystemExit("ERROR: webpack chunk URL builder not found in the web runtime")
 
     tags = 0
-    def versioned(m):
-        nonlocal tags
-        url = m.group(2)
-        if "?" in url or "//" in url:
-            return m.group(0)
-        tags += 1
-        return m.group(1) + url + "?v=" + VERSION + m.group(3)
-    for path in _iter_files(OUT, (".html",)):
-        text = _read(path)
+    for html_path in _iter_files(OUT, (".html",)):
+        text = _read(html_path)
+        html_dir = os.path.dirname(html_path)
+
+        def versioned(m):
+            nonlocal tags
+            url = m.group(2)
+            if "?" in url or "//" in url:
+                return m.group(0)
+            target = os.path.join(OUT, url.lstrip("/")) if url.startswith("/") else os.path.join(html_dir, url)
+            target = os.path.normpath(target)
+            token = f"{VERSION}-{_file_hash8(target)}" if os.path.isfile(target) else VERSION
+            tags += 1
+            return m.group(1) + url + "?v=" + token + m.group(3)
+
         new = re.sub(r'(<script[^>]*\ssrc=")([^"]+\.js)(")', versioned, text)
         new = re.sub(r'(<link[^>]*\shref=")([^"]+\.css)(")', versioned, new)
         if new != text:
-            _write(path, new)
-    print(f"  release versioning: {runtimes} chunk URL builders, {tags} script/style tags -> ?v={VERSION}")
+            _write(html_path, new)
+    print(f"  release versioning: {runtimes} chunk URL builders (?v={chunk_token}), {tags} script/style tags (content-hashed)")
 
 
 def _clean_tracking_urls():

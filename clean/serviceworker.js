@@ -8616,25 +8616,35 @@ try {
       null === this.timer && this.start();
     }
     async getWeather() {
-      const t = await fetch(`${config.m}/city/locate?lang=${config.o.lang}`),
-        e = await t.json();
-      if (!(null == e ? void 0 : e.city)) return;
-      const {
-          city: n
-        } = e,
-        o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${n.cid}`),
-        i = await o.json();
-      if (!(null == i ? void 0 : i.forecast)) return;
-      const {
-        forecast: s
-      } = i;
-      s.name = n.city;
-      const a = {
-        localData: n,
-        list: [s],
-        lastUpdated: +new Date()
-      };
-      await weatherStore.create(a), messageBus.a.sendMessage("tabs-sync", weatherStore.key);
+      try {
+        const t = await fetch(`${config.m}/city/locate?lang=${config.o.lang}`),
+          e = await t.json();
+        if (!(null == e ? void 0 : e.city)) return;
+        const {
+            city: n
+          } = e,
+          o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${n.cid}`),
+          i = await o.json();
+        const __ipF = "object" == typeof self && self.__IPS && self.__IPS.normalizeWeatherForecast ? self.__IPS.normalizeWeatherForecast(i, n.cid) : (null == i ? void 0 : i.forecast) && Array.isArray(i.forecast.items) && i.forecast.items.length ? Object.assign({}, i.forecast, i.forecast.cid ? {} : {
+          cid: n.cid
+        }, "number" == typeof i.updatedAt && isFinite(i.updatedAt) ? {
+          updatedAt: i.updatedAt
+        } : {}, "boolean" == typeof i.stale ? {
+          stale: i.stale
+        } : {}) : null;
+        if (!__ipF) return;
+        const s = Object.assign({}, __ipF, {
+          cid: __ipF.cid || n.cid,
+          name: n.city
+        });
+        const __ipTs = "object" == typeof self && self.__IPS && self.__IPS.weatherLastUpdated ? self.__IPS.weatherLastUpdated([s], s.updatedAt) : "number" == typeof s.updatedAt && isFinite(s.updatedAt) ? s.updatedAt : +new Date();
+        const a = {
+          localData: n,
+          list: [s],
+          lastUpdated: __ipTs
+        };
+        await weatherStore.create(a), messageBus.a.sendMessage("tabs-sync", weatherStore.key);
+      } catch (__ipErr) {}
     }
     async updateWeather() {
       var t;
@@ -8644,24 +8654,38 @@ try {
         n = null !== (t = null == e ? void 0 : e.list) && void 0 !== t ? t : [];
       if (!(null == n ? void 0 : n.length)) return void (await this.getWeather());
       for (const t in n) {
+        const __ipPrev = n[t];
+        if (!__ipPrev || !__ipPrev.cid) continue;
         const {
-            cid: e,
-            name: r
-          } = n[t],
-          o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${e}`),
-          i = await o.json();
-        let {
-          forecast: s
-        } = i;
-        s || (s = n[t]);
-        const a = Object.assign({}, s, {
+          cid: e,
           name: r
+        } = __ipPrev;
+        let __ipF = null;
+        try {
+          const o = await fetch(`${config.m}/forecast?lang=${config.o.lang}&cid=${e}`),
+            i = await o.json();
+          __ipF = "object" == typeof self && self.__IPS && self.__IPS.normalizeWeatherForecast ? self.__IPS.normalizeWeatherForecast(i, e) : (null == i ? void 0 : i.forecast) && Array.isArray(i.forecast.items) && i.forecast.items.length ? Object.assign({}, i.forecast, i.forecast.cid ? {} : {
+            cid: e
+          }, "number" == typeof i.updatedAt && isFinite(i.updatedAt) ? {
+            updatedAt: i.updatedAt
+          } : {}, "boolean" == typeof i.stale ? {
+            stale: i.stale
+          } : {}) : null;
+        } catch (__ipErr) {}
+        const a = "object" == typeof self && self.__IPS && self.__IPS.mergeWeatherEntry ? self.__IPS.mergeWeatherEntry(__ipPrev, __ipF, e, r) : __ipF ? Object.assign({}, __ipPrev, __ipF, {
+          cid: e,
+          name: r
+        }) : Object.assign({}, __ipPrev, {
+          cid: e,
+          name: r,
+          stale: !0
         });
-        n[t] = a;
+        if (a) n[t] = a;
       }
+      const __ipTs = "object" == typeof self && self.__IPS && self.__IPS.weatherLastUpdated ? self.__IPS.weatherLastUpdated(n, e && e.lastUpdated) : e && "number" == typeof e.lastUpdated && isFinite(e.lastUpdated) ? e.lastUpdated : +new Date();
       const o = {
           list: n,
-          lastUpdated: +new Date()
+          lastUpdated: __ipTs
         },
         i = Object.assign({}, e, o);
       await weatherStore.create(i), messageBus.a.sendMessage("tabs-sync", weatherStore.key);

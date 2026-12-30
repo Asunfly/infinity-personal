@@ -135,6 +135,77 @@ function cacheSet(key, data, ts = Date.now()) {
   try { kvSet(key, JSON.stringify({ ts, data })); } catch (e) { /* cache is best-effort */ }
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const REQUIRED_DAILY_NUM_FIELDS = [
+  "weathercode",
+  "temperature_2m_max",
+  "temperature_2m_min",
+  "windspeed_10m_max",
+  "winddirection_10m_dominant",
+];
+
+function isValidIsoDate(s) {
+  if (typeof s !== "string" || !ISO_DATE_RE.test(s)) return false;
+  const parts = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  return dt.getUTCFullYear() === parts[0] &&
+    dt.getUTCMonth() === parts[1] - 1 &&
+    dt.getUTCDate() === parts[2];
+}
+function isFiniteNumber(v) {
+  return typeof v === "number" && Number.isFinite(v);
+}
+function isValidForecastItem(it) {
+  if (!it || typeof it !== "object") return false;
+  if (!isValidIsoDate(it.time)) return false;
+  if (!isFiniteNumber(it.tmpMax) || !isFiniteNumber(it.tmpMin)) return false;
+  if (typeof it.conditionCode !== "string" || !it.conditionCode) return false;
+  if (it.tmp_max === "NaN" || it.tmp_min === "NaN") return false;
+  return true;
+}
+function withForecastCid(data, cityCid) {
+  return Object.assign({}, data, {
+    forecast: Object.assign({}, data.forecast, { cid: cityCid }),
+  });
+}
+function parseOpenMeteoDaily(j) {
+  if (!j || typeof j !== "object") throw new Error("open-meteo: invalid response");
+  const d = j.daily;
+  if (!d || typeof d !== "object" || !Array.isArray(d.time) || !d.time.length) {
+    throw new Error("open-meteo: no daily data");
+  }
+  const len = d.time.length;
+  for (const field of REQUIRED_DAILY_NUM_FIELDS) {
+    if (!Array.isArray(d[field]) || d[field].length < len) {
+      throw new Error(`open-meteo: missing or short daily.${field}`);
+    }
+  }
+  const items = [];
+  for (let i = 0; i < len; i++) {
+    const date = d.time[i];
+    if (!isValidIsoDate(date)) {
+      throw new Error(`open-meteo: invalid daily.time[${i}]`);
+    }
+    for (const field of REQUIRED_DAILY_NUM_FIELDS) {
+      if (!isFiniteNumber(d[field][i])) {
+        throw new Error(`open-meteo: non-numeric daily.${field}[${i}]`);
+      }
+    }
+    const c = wmoToCond(d.weathercode[i]);
+    const item = forecastItem(
+      date,
+      c.code,
+      Math.round(d.temperature_2m_max[i]) + 0,
+      Math.round(d.temperature_2m_min[i]) + 0,
+      beaufort(d.windspeed_10m_max[i]),
+      c.txt,
+    );
+    item.wind_dir = windDir(d.winddirection_10m_dominant[i]);
+    items.push(item);
+  }
+  return items;
+}
+
 async function getForecast(cid) {
   const city = resolveCity(cid) || defaultCity();
   // v3: timezone=auto replaces the old hardcoded Asia/Shanghai queries so
@@ -142,10 +213,12 @@ async function getForecast(cid) {
   const key = `${FORECAST_CACHE_PREFIX}${city.cid}`;
   const cached = cacheGetStale(key);
   const validCached = cached && cached.data && cached.data.forecast &&
-    Array.isArray(cached.data.forecast.items) && cached.data.forecast.items.length > 0
+    Array.isArray(cached.data.forecast.items) &&
+    cached.data.forecast.items.length > 0 &&
+    cached.data.forecast.items.every(isValidForecastItem)
     ? cached : null;
   if (validCached && Date.now() - validCached.ts <= FORECAST_TTL_MS) {
-    return Object.assign({}, validCached.data, {
+    return Object.assign(withForecastCid(validCached.data, city.cid), {
       stale: false,
       updatedAt: validCached.ts,
       source: "cache",
@@ -154,23 +227,9 @@ async function getForecast(cid) {
   try {
     if (weatherUpstreamDisabled()) throw new Error("weather upstream disabled");
     const j = await fetchJson(forecastUrl(city));
-    const d = j.daily;
-    if (!d || !Array.isArray(d.time) || !d.time.length) throw new Error("open-meteo: no daily data");
-    const items = d.time.map((date, i) => {
-      const c = wmoToCond(d.weathercode[i]);
-      const item = forecastItem(
-        date,
-        c.code,
-        Math.round(d.temperature_2m_max[i]),
-        Math.round(d.temperature_2m_min[i]),
-        beaufort(d.windspeed_10m_max[i]),
-        c.txt,
-      );
-      item.wind_dir = windDir(d.winddirection_10m_dominant[i]);
-      return item;
-    });
+    const items = parseOpenMeteoDaily(j);
     const now = Date.now();
-    const payload = { forecast: { items } };
+    const payload = { forecast: { cid: city.cid, items } };
     if (typeof j.timezone === "string" && j.timezone) payload.timezone = j.timezone;
     cacheSet(key, payload, now);
     return Object.assign({}, payload, {
@@ -180,7 +239,7 @@ async function getForecast(cid) {
     });
   } catch (e) {
     if (validCached) {
-      return Object.assign({}, validCached.data, {
+      return Object.assign(withForecastCid(validCached.data, city.cid), {
         stale: true,
         updatedAt: validCached.ts,
         source: "cache",

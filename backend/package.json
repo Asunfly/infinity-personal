@@ -11,6 +11,7 @@
     "start": "node server.js",
     "test": "node --test test/unit.test.js && node --test ../scripts/test-sites-unit.mjs && node ../scripts/audit-auth.mjs --summary --if-available && node ../scripts/test-security.mjs && node ../scripts/test-upload.mjs && node ../scripts/test-sync.mjs && node ../scripts/test-multiuser.mjs && bash ../scripts/test-backend.sh",
     "audit:auth": "node ../scripts/audit-auth.mjs",
+    "test:edge": "node ../scripts/test-review-regression.mjs --only=selection,reconnect,login-tabs,deletion,online-delete,extras,interrupted,replacement,clear-pending,weather,age",
     "test:extension": "node ../scripts/test-extension-download.mjs",
     "test:multiuser": "node ../scripts/test-multiuser.mjs",
     "test:notes": "node ../scripts/test-notes.mjs",

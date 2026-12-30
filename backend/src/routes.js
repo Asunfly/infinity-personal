@@ -522,13 +522,11 @@ function isWebRequest(p) {
   return WEB_PREFIXES.some((pre) => p.startsWith(pre));
 }
 /** Serve a file from web/, falling back to rebuild/ for shared assets. */
-function serveWeb(req, res, p) {
+function serveWeb(req, res, p, url) {
   let rel;
   try { rel = decodeURIComponent(p.replace(/^\/+/, "")); } catch (e) { return false; }
   if (!rel) rel = "index.html";
-  const isHtml = /\.html?$/i.test(rel) || rel === "index.html";
-  const isJson = /\.json$/i.test(rel);
-  const cacheControl = (isHtml || isJson) ? "no-cache" : "public, max-age=600";
+  const hasVersion = !!(url && url.searchParams && url.searchParams.get("v"));
   const bases = [cfg.webDir];
   if (rel.startsWith("images/") || rel.startsWith("icon/")) bases.push(cfg.rebuildDir);
   if (rel.startsWith("_locales/")) bases.unshift(cfg.rebuildDir);
@@ -537,9 +535,15 @@ function serveWeb(req, res, p) {
     if (!fp || !fs.existsSync(fp)) continue;
     if (fs.statSync(fp).isDirectory()) fp = safeJoin(base, rel.replace(/\/?$/, "/index.html"));
     if (fp && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+      const isHtml = /\.html?$/i.test(fp);
+      const isJson = /\.json$/i.test(fp);
+      const isScriptOrStyle = /\.(?:js|css)$/i.test(fp);
+      const cacheControl = (isHtml || isJson || rel === "serviceworker.js" || (isScriptOrStyle && !hasVersion))
+        ? "no-cache"
+        : "public, max-age=600";
       // Pages must not be framed by another site (clickjacking) and should
       // not leak full URLs to the sites the user opens from them.
-      const headers = /\.html?$/i.test(fp)
+      const headers = isHtml
         ? { "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "strict-origin-when-cross-origin" }
         : undefined;
       return serveFile(res, fp, null, { cacheControl, head: req.method === "HEAD", headers });
@@ -593,7 +597,7 @@ async function handle(req, res, url, body, raw) {
   }
   /* Web edition: /, /user-register/, chunks, vendor/, images/, locales. */
   if ((method === "GET" || method === "HEAD") && isWebRequest(p)) {
-    if (serveWeb(req, res, p)) return;
+    if (serveWeb(req, res, p, url)) return;
     return sendJson(res, 404, { code: 404, message: `web file not found: ${p}`, data: null }, req.headers.origin);
   }
   const placeholder = (jpg) => serveFile(res, path.join(cfg.assetDir, jpg ? "placeholder.jpg" : "placeholder.png"),
@@ -1280,15 +1284,13 @@ document.getElementById("ok").onclick = function(){
     // The client and its settings UI keep at most 3 auto + 3 manual
     // backup nodes. Prune legacy extra rows (and their files) on read so an
     // existing database converges without a separate migration.
-    let prunedAny = false;
     for (const t of ["auto", "manual"]) {
       for (const recordId of pruneBackups(uid, t, 3)) {
         removeBackupFiles(uid, t, recordId);
-        prunedAny = true;
       }
       pruneOrphanSyncDirs(uid, t);
     }
-    if (prunedAny) reclaimPendingUploads(uid, uploadCleanupDeps(me));
+    reclaimPendingUploads(uid, uploadCleanupDeps(me));
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     const auto = listBackups(uid, "auto");
     const have = auto.length ? latestSnapshot(uid, "auto") : null;
@@ -1386,6 +1388,7 @@ document.getElementById("ok").onclick = function(){
     if (outcome.conflict) {
       // Remove the rejected upload directory so no orphan directory stays behind.
       removeBackupFiles(uid, type, recId);
+      reclaimPendingUploads(uid, uploadCleanupDeps(me));
       return sendJson(res, 200, {
         code: 4009,
         message: "sync conflict",
@@ -1394,13 +1397,11 @@ document.getElementById("ok").onclick = function(){
       }, req.headers.origin);
     }
 
-    let pruned = false;
     for (const recordId of outcome.prunedIds) {
       removeBackupFiles(uid, type, recordId);
-      pruned = true;
     }
     pruneOrphanSyncDirs(uid, type);
-    if (pruned) reclaimPendingUploads(uid, uploadCleanupDeps(me));
+    reclaimPendingUploads(uid, uploadCleanupDeps(me));
     return sendJson(res, 200, envelope({ store_revs: outcome.store_revs }, outcome.meta), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/download_url") {

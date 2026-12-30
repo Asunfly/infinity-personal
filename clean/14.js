@@ -7638,21 +7638,34 @@ i-input {
               } = s.a.mergeArray(t, e, "cid", "updateTime");
             this.list = o;
           }
+          const __ipW = "object" == typeof window && window.__IPS && window.__IPS.weatherLastUpdated ? window.__IPS.weatherLastUpdated(this.list, this.lastUpdated) : null;
+          "number" == typeof __ipW && isFinite(__ipW) && (this.lastUpdated = __ipW);
         });
       } catch (t) {}
     }
     async getWeatherByCid(t) {
-      t = t.filter((t) => t.name && t.cid && t.items);
-      return await n.a.all(t.map(async (t) => {
+      t = t.filter((t) => t && t.name && t.cid && t.items);
+      return (await n.a.all(t.map(async (t) => {
         if (t.cid) {
           const e = await a.h.getForecastWeather(t.cid);
-          if (null == e ? void 0 : e.data) {
-            return Object.assign(Object.assign({}, e.data), {
+          const __ipD = null == e ? void 0 : e.data;
+          if ("object" == typeof window && window.__IPS && window.__IPS.mergeWeatherEntry) return window.__IPS.mergeWeatherEntry(t, __ipD, t.cid, t.name);
+          if (__ipD && Array.isArray(__ipD.items) && __ipD.items.length) {
+            const __ipO = Object.assign({}, t, __ipD, {
+              cid: t.cid,
               name: t.name
             });
+            if ("boolean" != typeof __ipD.stale) delete __ipO.stale;
+            return __ipO;
           }
+          return Object.assign({}, t, {
+            cid: t.cid,
+            name: t.name,
+            stale: !0
+          });
         }
-      }));
+        return t;
+      }))).filter(Boolean);
     }
     async initLocal() {
       const t = await a.h.getLocalCity();
@@ -7670,7 +7683,7 @@ i-input {
         this.list.push(Object.assign(Object.assign({}, i), {
           cid: t,
           name: e
-        })), this.lastUpdated = +new Date(), this.closeModal();
+        })), this.lastUpdated = "object" == typeof window && window.__IPS && window.__IPS.weatherLastUpdated ? window.__IPS.weatherLastUpdated(this.list, i.updatedAt) : "number" == typeof i.updatedAt && isFinite(i.updatedAt) ? i.updatedAt : +new Date(), this.closeModal();
       });
     }
     async searchCitys(t) {
@@ -7705,7 +7718,7 @@ i-input {
     deleteCityWeather(t) {
       let e = -1;
       for (const i in this.list) t === this.list[i].cid && (e = Number(i));
-      this.list.splice(e, 1), this.lastUpdated = +new Date();
+      this.list.splice(e, 1), this.lastUpdated = "object" == typeof window && window.__IPS && window.__IPS.weatherLastUpdated ? window.__IPS.weatherLastUpdated(this.list, +new Date()) : +new Date();
     }
     changeUnit() {
       this.unit = "celsius" === this.unit ? "fahrenheit" : "celsius", u.a.sendEvent({
@@ -23335,7 +23348,7 @@ i-dot-expanded:focus {
       </i-side2-header>
       <div class="container">
         <div class="last_time_update weather-drop" data-id="top">
-          <span>${Object(Z.i18n)("last_time_update")}: ${c.a.fmtTime(n)}</span>
+          <span>${Object(Z.i18n)("last_time_update")}: ${c.a.fmtTime(n)}${this.store && Array.isArray(this.store.list) && this.store.list.some((t) => t && t.stale) ? window.__IPS && window.__IPS.t ? window.__IPS.t("weatherStale") : " (cached)" : ""}</span>
         </div>
         <div class="global-scrollbar main-list weather-drop" id="weather-main-content" data-id="bottom">
           <div class="side-weather-list" style="position: relative;">

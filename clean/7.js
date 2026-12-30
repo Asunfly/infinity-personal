@@ -2464,21 +2464,34 @@
                 } = utilsModule.a.mergeArray(e, t, "cid", "updateTime");
               this.list = n;
             }
+            const __ipW = "object" == typeof window && window.__IPS && window.__IPS.weatherLastUpdated ? window.__IPS.weatherLastUpdated(this.list, this.lastUpdated) : null;
+            "number" == typeof __ipW && isFinite(__ipW) && (this.lastUpdated = __ipW);
           });
         } catch (e) {}
       }
       async getWeatherByCid(e) {
-        e = e.filter((e) => e.name && e.cid && e.items);
-        return await s.a.all(e.map(async (e) => {
+        e = e.filter((e) => e && e.name && e.cid && e.items);
+        return (await s.a.all(e.map(async (e) => {
           if (e.cid) {
             const t = await apiModule.h.getForecastWeather(e.cid);
-            if (null == t ? void 0 : t.data) {
-              return Object.assign(Object.assign({}, t.data), {
+            const __ipD = null == t ? void 0 : t.data;
+            if ("object" == typeof window && window.__IPS && window.__IPS.mergeWeatherEntry) return window.__IPS.mergeWeatherEntry(e, __ipD, e.cid, e.name);
+            if (__ipD && Array.isArray(__ipD.items) && __ipD.items.length) {
+              const __ipO = Object.assign({}, e, __ipD, {
+                cid: e.cid,
                 name: e.name
               });
+              if ("boolean" != typeof __ipD.stale) delete __ipO.stale;
+              return __ipO;
             }
+            return Object.assign({}, e, {
+              cid: e.cid,
+              name: e.name,
+              stale: !0
+            });
           }
-        }));
+          return e;
+        }))).filter(Boolean);
       }
       async initLocal() {
         const e = await apiModule.h.getLocalCity();
@@ -2496,7 +2509,7 @@
           this.list.push(Object.assign(Object.assign({}, i), {
             cid: e,
             name: t
-          })), this.lastUpdated = +new Date(), this.closeModal();
+          })), this.lastUpdated = "object" == typeof window && window.__IPS && window.__IPS.weatherLastUpdated ? window.__IPS.weatherLastUpdated(this.list, i.updatedAt) : "number" == typeof i.updatedAt && isFinite(i.updatedAt) ? i.updatedAt : +new Date(), this.closeModal();
         });
       }
       async searchCitys(e) {
@@ -2531,7 +2544,7 @@
       deleteCityWeather(e) {
         let t = -1;
         for (const i in this.list) e === this.list[i].cid && (t = Number(i));
-        this.list.splice(t, 1), this.lastUpdated = +new Date();
+        this.list.splice(t, 1), this.lastUpdated = "object" == typeof window && window.__IPS && window.__IPS.weatherLastUpdated ? window.__IPS.weatherLastUpdated(this.list, +new Date()) : +new Date();
       }
       changeUnit() {
         this.unit = "celsius" === this.unit ? "fahrenheit" : "celsius", analyticsModule.a.sendEvent({

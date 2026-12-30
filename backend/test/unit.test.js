@@ -376,6 +376,7 @@ test("weather: timezone=auto live fetch, stale expired-cache fallback, and hones
     assert.equal(live.source, "open-meteo");
     assert.equal(live.timezone, "America/New_York");
     assert.ok(Number.isFinite(live.updatedAt) && live.updatedAt > 0);
+    assert.equal(live.forecast.cid, nycCid);
     assert.equal(live.forecast.items.length, 7);
     assert.equal(live.forecast.items[0].time, "2026-12-29");
     assert.equal(live.forecast.items[0].tmpMax, 5);
@@ -388,6 +389,7 @@ test("weather: timezone=auto live fetch, stale expired-cache fallback, and hones
     assert.equal(freshHit.stale, false);
     assert.equal(freshHit.source, "cache");
     assert.equal(freshHit.updatedAt, live.updatedAt);
+    assert.equal(freshHit.forecast.cid, nycCid);
 
     // 3. Backdate cache past FORECAST_TTL_MS + simulate upstream failure -> stale cached real forecast.
     const oldTs = Date.now() - weather.FORECAST_TTL_MS - 10 * 60 * 1000;
@@ -1355,6 +1357,7 @@ test("routes: /weather/forecast returns HTTP 200 with stale metadata on expired 
     assert.equal(staleNyc.json.stale, true);
     assert.equal(staleNyc.json.source, "cache");
     assert.equal(staleNyc.json.updatedAt, oldTs);
+    assert.equal(staleNyc.json.forecast.cid, "geo:40.7128,-74.006");
     assert.equal(staleNyc.json.forecast.items[0].tmpMax, 4);
   } finally {
     global.fetch = origFetch;
@@ -1514,4 +1517,287 @@ test("routes: POST /v2/sync/done optimistic CAS (expected_revs), conflict cleanu
   });
   assert.equal(rBadRev.json.code, 0);
   assert.equal(rBadRev.json.data.store_revs.note, "1700000000500");
+});
+
+test("weather: forecast.cid backfill, strict upstream validation (null/short/NaN/bad-date rejected, 0C accepted), and recovery", async () => {
+  const weather = require("../src/weather");
+  const origFetch = global.fetch;
+  const origDisabled = process.env.WEATHER_UPSTREAM;
+  delete process.env.WEATHER_UPSTREAM;
+
+  const dates = ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05"];
+  const makeDaily = (overrides = {}) => Object.assign({
+    time: dates.slice(),
+    weathercode: dates.map(() => 2),
+    temperature_2m_max: dates.map(() => 19),
+    temperature_2m_min: dates.map(() => 12),
+    windspeed_10m_max: dates.map(() => 8),
+    winddirection_10m_dominant: dates.map(() => 15),
+  }, overrides);
+  const respondDaily = (daily) => async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ timezone: "Asia/Shanghai", daily }),
+  });
+
+  try {
+    db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
+
+    // 1. All-null daily numeric fields must be rejected (never cached as 0C) and recover on next valid call.
+    global.fetch = respondDaily(makeDaily({
+      weathercode: dates.map(() => null),
+      temperature_2m_max: dates.map(() => null),
+      temperature_2m_min: dates.map(() => null),
+      windspeed_10m_max: dates.map(() => null),
+      winddirection_10m_dominant: dates.map(() => null),
+    }));
+    const nullRes = await weather.getForecast("101020100");
+    assert.equal(nullRes.unavailable, true);
+    assert.equal(nullRes.forecast, null);
+    assert.equal(weather.cacheGetStale(`${weather.FORECAST_CACHE_PREFIX}101020100`), null);
+
+    global.fetch = respondDaily(makeDaily());
+    const recoveredNull = await weather.getForecast("101020100");
+    assert.equal(recoveredNull.unavailable, undefined);
+    assert.equal(recoveredNull.source, "open-meteo");
+    assert.equal(recoveredNull.forecast.cid, "101020100");
+    assert.equal(recoveredNull.forecast.items[0].tmpMax, 19);
+
+    // 2. Empty / truncated numeric arrays must be rejected (no NaN) and recover on next valid call.
+    global.fetch = respondDaily(makeDaily({
+      weathercode: [],
+      temperature_2m_max: [],
+      temperature_2m_min: [],
+      windspeed_10m_max: [],
+      winddirection_10m_dominant: [],
+    }));
+    const gapRes = await weather.getForecast("101210101");
+    assert.equal(gapRes.unavailable, true);
+    assert.equal(gapRes.forecast, null);
+    assert.equal(weather.cacheGetStale(`${weather.FORECAST_CACHE_PREFIX}101210101`), null);
+
+    global.fetch = respondDaily(makeDaily({ temperature_2m_max: [19, 20] })); // short array (< 7)
+    const shortRes = await weather.getForecast("101210101");
+    assert.equal(shortRes.unavailable, true);
+    assert.equal(shortRes.forecast, null);
+
+    global.fetch = respondDaily(makeDaily());
+    const recoveredGap = await weather.getForecast("101210101");
+    assert.equal(recoveredGap.forecast.cid, "101210101");
+    assert.equal(recoveredGap.forecast.items[0].tmpMax, 19);
+    assert.equal(recoveredGap.forecast.items[0].tmp_max, "19");
+
+    // 3. Valid numeric 0 values (0C, WMO 0, 0 km/h, 0 deg) MUST be accepted and cached.
+    global.fetch = respondDaily(makeDaily({
+      weathercode: dates.map(() => 0),
+      temperature_2m_max: dates.map(() => 0),
+      temperature_2m_min: dates.map(() => 0),
+      windspeed_10m_max: dates.map(() => 0),
+      winddirection_10m_dominant: dates.map(() => 0),
+    }));
+    const zeroRes = await weather.getForecast("101010100");
+    assert.equal(zeroRes.unavailable, undefined);
+    assert.equal(zeroRes.source, "open-meteo");
+    assert.equal(zeroRes.forecast.cid, "101010100");
+    assert.equal(zeroRes.forecast.items[0].tmpMax, 0);
+    assert.equal(zeroRes.forecast.items[0].tmpMin, 0);
+    assert.equal(zeroRes.forecast.items[0].tmp_max, "0");
+    assert.equal(zeroRes.forecast.items[0].conditionCode, "100");
+    assert.equal(zeroRes.forecast.items[0].windScale, "0级");
+    assert.equal(zeroRes.forecast.items[0].wind_dir, "北风");
+
+    // 4. Invalid calendar date / string / non-finite values fall back to valid expired stale cache without overwriting it.
+    const oldTs = Date.now() - weather.FORECAST_TTL_MS - 120_000;
+    const szKey = `${weather.FORECAST_CACHE_PREFIX}101280601`;
+    db.kvSet(szKey, JSON.stringify({
+      ts: oldTs,
+      data: {
+        timezone: "Asia/Shanghai",
+        forecast: {
+          // Legacy entry intentionally missing `cid` to verify backfill.
+          items: [{ time: "2026-12-30", date: "2026-12-30", conditionCode: "101", tmpMax: 21, tmpMin: 15, windScale: "2级" }],
+        },
+      },
+    }));
+    for (const badDaily of [
+      makeDaily({ time: ["2026-02-30", ...dates.slice(1)] }),
+      makeDaily({ temperature_2m_max: ["19", ...dates.slice(1).map(() => 19)] }),
+      makeDaily({ windspeed_10m_max: [undefined, ...dates.slice(1).map(() => 8)] }),
+      makeDaily({ winddirection_10m_dominant: [Number.POSITIVE_INFINITY, ...dates.slice(1).map(() => 15)] }),
+    ]) {
+      global.fetch = respondDaily(badDaily);
+      const staleFallback = await weather.getForecast("101280601");
+      assert.equal(staleFallback.stale, true);
+      assert.equal(staleFallback.source, "cache");
+      assert.equal(staleFallback.updatedAt, oldTs);
+      assert.equal(staleFallback.forecast.cid, "101280601");
+      assert.equal(staleFallback.forecast.items[0].tmpMax, 21);
+    }
+
+    // 5. Poisoned legacy cache entry with NaN / null tmpMax is ignored rather than served.
+    const whKey = `${weather.FORECAST_CACHE_PREFIX}101200101`;
+    db.kvSet(whKey, JSON.stringify({
+      ts: Date.now(),
+      data: {
+        forecast: {
+          items: [{ time: "2026-12-30", date: "2026-12-30", conditionCode: "101", tmpMax: null, tmpMin: null, tmp_max: "NaN" }],
+        },
+      },
+    }));
+    global.fetch = respondDaily(makeDaily({ temperature_2m_max: dates.map(() => 17) }));
+    const cleanedWh = await weather.getForecast("101200101");
+    assert.equal(cleanedWh.source, "open-meteo");
+    assert.equal(cleanedWh.forecast.cid, "101200101");
+    assert.equal(cleanedWh.forecast.items[0].tmpMax, 17);
+  } finally {
+    global.fetch = origFetch;
+    if (origDisabled !== undefined) process.env.WEATHER_UPSTREAM = origDisabled;
+    else delete process.env.WEATHER_UPSTREAM;
+    db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
+  }
+});
+
+test("upload-cleanup: fail-closed on unreadable/oversized backups, in-flight backup protection, and unlink_error retry", () => {
+  const {
+    findReferencedKeys,
+    cleanupRemovedWallpaperUploads,
+    reclaimPendingUploads,
+  } = require("../src/upload-cleanup");
+  const base = path.join(TMP, "cleanup-failclosed-test");
+  const uploadDir = path.join(base, "uploads");
+  const uid = "u_fc_1";
+  const pending = new Set();
+  const committed = { auto: [], manual: [] };
+  const makeDeps = (extra = {}) => Object.assign({
+    uploadDir,
+    listLibraries: () => [],
+    findUserByUid: () => ({ uid, avatar: "" }),
+    listBackupRecordIds: (_uid, type) => committed[type] || [],
+    syncTypeDir: (_uid, type) => path.join(uploadDir, "sync", uid, type),
+    addPendingUploadDelete: (_uid, key) => pending.add(key),
+    removePendingUploadDelete: (_uid, key) => pending.delete(key),
+    listPendingUploadDeletes: () => [...pending],
+  }, extra);
+  const putUpload = (name) => {
+    const rel = `uploads/custom-wallpaper-library/${uid}/lib1/${name}`;
+    const fp = path.join(uploadDir, rel);
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    fs.writeFileSync(fp, "img-bytes");
+    return { rel, fp, item: { key: rel, url: `http://127.0.0.1:17841/files/${rel}` } };
+  };
+
+  // 1. Oversized backup file (> maxBackupScanBytes) -> uncertain -> fail-closed deferral.
+  const fBig = putUpload("big-ref.png");
+  const bigDir = path.join(uploadDir, "sync", uid, "auto", "1700000001000");
+  fs.mkdirSync(bigDir, { recursive: true });
+  fs.writeFileSync(path.join(bigDir, "wallpaper.json"), JSON.stringify({ url: "http://127.0.0.1/other.png", pad: "x".repeat(64) }));
+  committed.auto = ["1700000001000"];
+  const refBig = findReferencedKeys(uid, new Set([fBig.rel]), makeDeps({ maxBackupScanBytes: 16 }));
+  assert.equal(refBig.uncertain.has(fBig.rel), true);
+  const cBig = cleanupRemovedWallpaperUploads(uid, [fBig.item], makeDeps({ maxBackupScanBytes: 16 }));
+  assert.deepEqual(cBig.unlinked, []);
+  assert.deepEqual(cBig.deferred, [fBig.rel]);
+  assert.equal(pending.has(fBig.rel), true);
+  assert.equal(fs.existsSync(fBig.fp), true);
+  // Once normal limit applies and backup does not reference fBig, reclaim unlinks it.
+  const rBig = reclaimPendingUploads(uid, makeDeps());
+  assert.deepEqual(rBig.unlinked, [fBig.rel]);
+  assert.equal(pending.has(fBig.rel), false);
+  assert.equal(fs.existsSync(fBig.fp), false);
+  fs.rmSync(bigDir, { recursive: true, force: true });
+  committed.auto = [];
+
+  // 2. In-flight unconfirmed backup on disk (NOT in committed DB list) protects image.
+  const fInf = putUpload("inflight.png");
+  const infDir = path.join(uploadDir, "sync", uid, "auto", "1700000002000");
+  fs.mkdirSync(infDir, { recursive: true });
+  fs.writeFileSync(path.join(infDir, "wallpaper.json"), JSON.stringify({ url: fInf.item.url }));
+  const refInf = findReferencedKeys(uid, new Set([fInf.rel]), makeDeps());
+  assert.equal(refInf.elsewhere.has(fInf.rel), true);
+  assert.equal(refInf.uncertain.size, 0);
+  const cInf = cleanupRemovedWallpaperUploads(uid, [fInf.item], makeDeps());
+  assert.deepEqual(cInf.unlinked, []);
+  assert.deepEqual(cInf.deferred, [fInf.rel]);
+  assert.equal(fs.existsSync(fInf.fp), true);
+  // Once the in-flight dir is removed (pruned or rejected), reclaim unlinks it.
+  fs.rmSync(infDir, { recursive: true, force: true });
+  const rInf = reclaimPendingUploads(uid, makeDeps());
+  assert.deepEqual(rInf.unlinked, [fInf.rel]);
+  assert.equal(fs.existsSync(fInf.fp), false);
+
+  // 3. Unreadable backup .json file & transient unlink_error (non-root POSIX permission test).
+  if (typeof process.getuid === "function" && process.getuid() !== 0) {
+    const fUnr = putUpload("unreadable.png");
+    const unrDir = path.join(uploadDir, "sync", uid, "auto", "1700000003000");
+    const unrFile = path.join(unrDir, "wallpaper.json");
+    fs.mkdirSync(unrDir, { recursive: true });
+    fs.writeFileSync(unrFile, JSON.stringify({ url: fUnr.item.url }));
+    committed.auto = ["1700000003000"];
+    const origFileMode = fs.statSync(unrFile).mode & 0o777;
+    try {
+      fs.chmodSync(unrFile, 0o000);
+      const refUnr = findReferencedKeys(uid, new Set([fUnr.rel]), makeDeps());
+      assert.equal(refUnr.uncertain.has(fUnr.rel), true);
+      const cUnr = cleanupRemovedWallpaperUploads(uid, [fUnr.item], makeDeps());
+      assert.deepEqual(cUnr.unlinked, []);
+      assert.deepEqual(cUnr.deferred, [fUnr.rel]);
+      assert.equal(pending.has(fUnr.rel), true);
+      assert.equal(fs.existsSync(fUnr.fp), true);
+    } finally {
+      fs.chmodSync(unrFile, origFileMode);
+      fs.rmSync(unrDir, { recursive: true, force: true });
+      committed.auto = [];
+    }
+    const rUnr = reclaimPendingUploads(uid, makeDeps());
+    assert.deepEqual(rUnr.unlinked, [fUnr.rel]);
+    assert.equal(fs.existsSync(fUnr.fp), false);
+
+    // 4. Transient unlink_error on upload parent dir queues pending delete and retries cleanly once writable.
+    const fRetry = putUpload("retry.png");
+    const parentDir = path.dirname(fRetry.fp);
+    const origDirMode = fs.statSync(parentDir).mode & 0o777;
+    try {
+      fs.chmodSync(parentDir, 0o500);
+      const cRetry = cleanupRemovedWallpaperUploads(uid, [fRetry.item], makeDeps());
+      assert.deepEqual(cRetry.unlinked, []);
+      assert.deepEqual(cRetry.deferred, [fRetry.rel]);
+      assert.equal(pending.has(fRetry.rel), true);
+      assert.equal(fs.existsSync(fRetry.fp), true);
+    } finally {
+      fs.chmodSync(parentDir, origDirMode);
+    }
+    const rRetry = reclaimPendingUploads(uid, makeDeps());
+    assert.deepEqual(rRetry.unlinked, [fRetry.rel]);
+    assert.equal(pending.has(fRetry.rel), false);
+    assert.equal(fs.existsSync(fRetry.fp), false);
+  }
+});
+
+test("routes: serveWeb sets no-cache for HTML/serviceworker/unversioned scripts and max-age=600 for versioned scripts", async () => {
+  const { handle } = require("../src/routes");
+  const headWeb = async (rawPath) => {
+    const req = { method: "HEAD", headers: { host: "127.0.0.1:17841" }, socket: { remoteAddress: "127.0.0.1" } };
+    const res = mockRes();
+    await handle(req, res, new URL(`http://127.0.0.1:17841${rawPath}`), {}, Buffer.alloc(0));
+    return res;
+  };
+  const rIndex = await headWeb("/");
+  assert.equal(rIndex.status, 200);
+  assert.equal(rIndex.headers["Cache-Control"], "no-cache");
+
+  const rReg = await headWeb("/user-register/");
+  assert.equal(rReg.status, 200);
+  assert.equal(rReg.headers["Cache-Control"], "no-cache");
+
+  const rSw = await headWeb("/serviceworker.js?v=0.0.5");
+  assert.equal(rSw.status, 200);
+  assert.equal(rSw.headers["Cache-Control"], "no-cache");
+
+  const rUnver = await headWeb("/private-sites.js");
+  assert.equal(rUnver.status, 200);
+  assert.equal(rUnver.headers["Cache-Control"], "no-cache");
+
+  const rVer = await headWeb("/private-sites.js?v=0.0.5-1234abcd");
+  assert.equal(rVer.status, 200);
+  assert.equal(rVer.headers["Cache-Control"], "public, max-age=600");
 });

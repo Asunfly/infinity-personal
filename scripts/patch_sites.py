@@ -318,6 +318,63 @@ def patch_sync_store(text, label):
         r'window.__IPS&&window.__IPS.adoptGarden(\2,\1[\2.backupFileKey]),\2.restartAutoBackupReaction(!0);'
         r'else if(2===\3)',
         w("first sync, keep local"))
+    text = patch_weather_store(text, label)
+    return text
+
+
+# ---------------------------------------------------------------- weather store
+def patch_weather_store(text, label):
+    """Preserve city cid/name on sync/outage and propagate forecast updatedAt/stale."""
+    w = lambda what: "%s: weather store %s" % (label, what)
+
+    text = _sub(
+        text,
+        r'async mergeRemote\((\w+),(\w+)\)\{if\(\1\.list\)try\{const (\w+)=await this\.getWeatherByCid\(\1\.list\);'
+        r'Object\((\w+)\.i\)\(\(\)=>\{if\(this\.unit=\1\.unit,\2\)this\.list=\3;else\{const \1=this\.list,\2=\3,'
+        r'\{result:(\w+)\}=(\w+)\.a\.mergeArray\(\1,\2,"cid","updateTime"\);this\.list=\5\}\}\)\}catch\(\1\)\{\}\}',
+        r'async mergeRemote(\1,\2){if(\1.list)try{const \3=await this.getWeatherByCid(\1.list);'
+        r'Object(\4.i)(()=>{if(this.unit=\1.unit,\2)this.list=\3;else{const \1=this.list,\2=\3,'
+        r'{result:\5}=\6.a.mergeArray(\1,\2,"cid","updateTime");this.list=\5}'
+        r'const __ipW="object"==typeof window&&window.__IPS&&window.__IPS.weatherLastUpdated'
+        r'?window.__IPS.weatherLastUpdated(this.list,this.lastUpdated):null;'
+        r'"number"==typeof __ipW&&isFinite(__ipW)&&(this.lastUpdated=__ipW)})}catch(\1){}}',
+        w("mergeRemote"))
+
+    text = _sub(
+        text,
+        r'async getWeatherByCid\((\w+)\)\{\1=\1\.filter\(\1=>\1\.name&&\1\.cid&&\1\.items\);'
+        r'return await (\w+)\.a\.all\(\1\.map\(async \1=>\{if\(\1\.cid\)\{const (\w+)=await (\w+)\.h\.getForecastWeather\(\1\.cid\);'
+        r'if\(null==\3\?void 0:\3\.data\)\{return Object\.assign\(Object\.assign\(\{\},\3\.data\),\{name:\1\.name\}\)\}\}\}\)\)\}',
+        r'async getWeatherByCid(\1){\1=\1.filter(\1=>\1&&\1.name&&\1.cid&&\1.items);'
+        r'return(await \2.a.all(\1.map(async \1=>{if(\1.cid){const \3=await \4.h.getForecastWeather(\1.cid);'
+        r'const __ipD=null==\3?void 0:\3.data;'
+        r'if("object"==typeof window&&window.__IPS&&window.__IPS.mergeWeatherEntry)'
+        r'return window.__IPS.mergeWeatherEntry(\1,__ipD,\1.cid,\1.name);'
+        r'if(__ipD&&Array.isArray(__ipD.items)&&__ipD.items.length){'
+        r'const __ipO=Object.assign({},\1,__ipD,{cid:\1.cid,name:\1.name});'
+        r'if("boolean"!=typeof __ipD.stale)delete __ipO.stale;return __ipO}'
+        r'return Object.assign({},\1,{cid:\1.cid,name:\1.name,stale:!0})}return \1}))).filter(Boolean)}',
+        w("getWeatherByCid"))
+
+    text = _sub(
+        text,
+        r'(async addCity\((\w+),(\w+)\)\{const\{data:(\w+)\}=await \w+\.h\.getForecastWeather\(\2\);'
+        r'if\(!\4\)throw new Error\(i18n\("no_current_city_weather_data"\)\);'
+        r'Object\(\w+\.i\)\(\(\)=>\{for\(const \3 in this\.list\)if\(this\.list\[\3\]\.cid===\2\)throw new Error\(i18n\("repeat_city"\)\);'
+        r'this\.list\.push\(Object\.assign\(Object\.assign\(\{\},\4\),\{cid:\2,name:\3\}\)\),)'
+        r'this\.lastUpdated=\+new Date,(this\.closeModal\(\)\}\)\})',
+        r'\1this.lastUpdated="object"==typeof window&&window.__IPS&&window.__IPS.weatherLastUpdated'
+        r'?window.__IPS.weatherLastUpdated(this.list,\4.updatedAt)'
+        r':("number"==typeof \4.updatedAt&&isFinite(\4.updatedAt)?\4.updatedAt:+new Date),\5',
+        w("addCity"))
+
+    text = _sub(
+        text,
+        r'(deleteCityWeather\((\w+)\)\{let (\w+)=-1;for\(const (\w+) in this\.list\)\2===this\.list\[\4\]\.cid&&\(\3=Number\(\4\)\);'
+        r'this\.list\.splice\(\3,1\),)this\.lastUpdated=\+new Date(\})',
+        r'\1this.lastUpdated="object"==typeof window&&window.__IPS&&window.__IPS.weatherLastUpdated'
+        r'?window.__IPS.weatherLastUpdated(this.list,+new Date):+new Date\5',
+        w("deleteCityWeather"))
     return text
 
 
@@ -406,6 +463,14 @@ def patch_main_chunk(text, label):
         % (detail_v, util_m, msg_m, i18n_m, loading_m)
     )
     text = text[:m.start()] + hook + text[m.start() + len(head):]
+    # Weather panel: indicate when any displayed city is using stale cached data.
+    text = _sub(
+        text,
+        r'(<div class="last_time_update weather-drop" data-id="top">\s*'
+        r'<span>\$\{Object\(\w+\.i18n\)\("last_time_update"\)\}: \$\{\w+\.a\.fmtTime\(\w+\)\})(</span>)',
+        r'\1${this.store&&Array.isArray(this.store.list)&&this.store.list.some(t=>t&&t.stale)'
+        r'?(window.__IPS&&window.__IPS.t?window.__IPS.t("weatherStale"):" (cached)"):""}\2',
+        w("weather stale label"))
     return text
 
 
@@ -604,10 +669,103 @@ def patch_popup_html(html_path):
     _write(html_path, html)
 
 
+def patch_weather_api(text):
+    """Preserve cid, updatedAt and stale metadata from /weather/forecast."""
+    pat = (
+        r'(\w+)=async (\w+)=>\{try\{return\{data:\(await (\w+)\.a\.get\('
+        r'(\w+)\.A\+("(?:/weather)?/forecast"),\{lang:\4\.C\.lang,cid:\2\},\{timeout:1e4\}\)\)\.forecast\}\}'
+        r'catch\(\2\)\{return\{error:\2\}\}\}'
+    )
+    repl = (
+        r'\1=async \2=>{try{'
+        r'const __ipR=await \3.a.get(\4.A+\5,{lang:\4.C.lang,cid:\2},{timeout:1e4});'
+        r'const __ipF="object"==typeof self&&self.__IPS&&self.__IPS.normalizeWeatherForecast'
+        r'?self.__IPS.normalizeWeatherForecast(__ipR,\2)'
+        r':(__ipR&&__ipR.forecast&&Array.isArray(__ipR.forecast.items)&&__ipR.forecast.items.length'
+        r'?Object.assign({},__ipR.forecast,__ipR.forecast.cid?{}:{cid:\2},'
+        r'"number"==typeof __ipR.updatedAt&&isFinite(__ipR.updatedAt)?{updatedAt:__ipR.updatedAt}:{},'
+        r'"boolean"==typeof __ipR.stale?{stale:__ipR.stale}:{}):null);'
+        r'return{data:__ipF}}catch(\2){return{error:\2}}}'
+    )
+    return re.subn(pat, repl, text)
+
+
+def patch_weather_sw(text):
+    """Keep city cid/name, propagate updatedAt/stale, and retain cities on outage in serviceworker.js."""
+    gw_pat = (
+        r'async getWeather\(\)\{const (\w+)=await fetch\(`\$\{(\w+)\.(\w+)\}/city/locate\?lang=\$\{\2\.(\w+)\.lang\}`\),'
+        r'(\w+)=await \1\.json\(\);if\(!\(null==\5\?void 0:\5\.city\)\)return;'
+        r'const\{city:(\w+)\}=\5,(\w+)=await fetch\(`\$\{\2\.\3\}(?:/weather)?/forecast\?lang=\$\{\2\.\4\.lang\}&cid=\$\{\6\.cid\}`\),'
+        r'(\w+)=await \7\.json\(\);if\(!\(null==\8\?void 0:\8\.forecast\)\)return;'
+        r'const\{forecast:(\w+)\}=\8;\9\.name=\6\.city;'
+        r'const (\w+)=\{localData:\6,list:\[\9\],lastUpdated:\+new Date\};'
+        r'await (\w+)\.create\(\10\),(\w+(?:\.\w+)?)\.sendMessage\("tabs-sync",\11\.key\)\}'
+    )
+    gw_repl = (
+        r'async getWeather(){try{'
+        r'const \1=await fetch(`${\2.\3}/city/locate?lang=${\2.\4.lang}`),\5=await \1.json();'
+        r'if(!(null==\5?void 0:\5.city))return;'
+        r'const{city:\6}=\5,\7=await fetch(`${\2.\3}/forecast?lang=${\2.\4.lang}&cid=${\6.cid}`),\8=await \7.json();'
+        r'const __ipF="object"==typeof self&&self.__IPS&&self.__IPS.normalizeWeatherForecast'
+        r'?self.__IPS.normalizeWeatherForecast(\8,\6.cid)'
+        r':((null==\8?void 0:\8.forecast)&&Array.isArray(\8.forecast.items)&&\8.forecast.items.length'
+        r'?Object.assign({},\8.forecast,\8.forecast.cid?{}:{cid:\6.cid},'
+        r'"number"==typeof \8.updatedAt&&isFinite(\8.updatedAt)?{updatedAt:\8.updatedAt}:{},'
+        r'"boolean"==typeof \8.stale?{stale:\8.stale}:{}):null);'
+        r'if(!__ipF)return;'
+        r'const \9=Object.assign({},__ipF,{cid:__ipF.cid||\6.cid,name:\6.city});'
+        r'const __ipTs="object"==typeof self&&self.__IPS&&self.__IPS.weatherLastUpdated'
+        r'?self.__IPS.weatherLastUpdated([\9],\9.updatedAt)'
+        r':("number"==typeof \9.updatedAt&&isFinite(\9.updatedAt)?\9.updatedAt:+new Date);'
+        r'const \10={localData:\6,list:[\9],lastUpdated:__ipTs};'
+        r'await \11.create(\10),\12.sendMessage("tabs-sync",\11.key)}catch(__ipErr){}}'
+    )
+    uw_pat = (
+        r'async updateWeather\(\)\{var (\w+);const\{data:(\w+)\}=await (\w+)\.read\(\),'
+        r'(\w+)=null!==\(\1=null==\2\?void 0:\2\.list\)&&void 0!==\1\?\1:\[\];'
+        r'if\(!\(null==\4\?void 0:\4\.length\)\)return void await this\.getWeather\(\);'
+        r'for\(const \1 in \4\)\{const\{cid:\2,name:(\w+)\}=\4\[\1\],'
+        r'(\w+)=await fetch\(`\$\{(\w+)\.(\w+)\}(?:/weather)?/forecast\?lang=\$\{\7\.(\w+)\.lang\}&cid=\$\{\2\}`\),'
+        r'(\w+)=await \6\.json\(\);let\{forecast:(\w+)\}=\10;\11\|\|\(\11=\4\[\1\]\);'
+        r'const (\w+)=Object\.assign\(\{\},\11,\{name:\5\}\);\4\[\1\]=\12\}'
+        r'const (\w+)=\{list:\4,lastUpdated:\+new Date\},(\w+)=Object\.assign\(\{\},\2,\13\);'
+        r'await \3\.create\(\14\),(\w+(?:\.\w+)?)\.sendMessage\("tabs-sync",\3\.key\)\}'
+    )
+    uw_repl = (
+        r'async updateWeather(){var \1;'
+        r'const{data:\2}=await \3.read(),\4=null!==(\1=null==\2?void 0:\2.list)&&void 0!==\1?\1:[];'
+        r'if(!(null==\4?void 0:\4.length))return void await this.getWeather();'
+        r'for(const \1 in \4){const __ipPrev=\4[\1];if(!__ipPrev||!__ipPrev.cid)continue;'
+        r'const{cid:\2,name:\5}=__ipPrev;let __ipF=null;'
+        r'try{const \6=await fetch(`${\7.\8}/forecast?lang=${\7.\9.lang}&cid=${\2}`),\10=await \6.json();'
+        r'__ipF="object"==typeof self&&self.__IPS&&self.__IPS.normalizeWeatherForecast'
+        r'?self.__IPS.normalizeWeatherForecast(\10,\2)'
+        r':((null==\10?void 0:\10.forecast)&&Array.isArray(\10.forecast.items)&&\10.forecast.items.length'
+        r'?Object.assign({},\10.forecast,\10.forecast.cid?{}:{cid:\2},'
+        r'"number"==typeof \10.updatedAt&&isFinite(\10.updatedAt)?{updatedAt:\10.updatedAt}:{},'
+        r'"boolean"==typeof \10.stale?{stale:\10.stale}:{}):null)}catch(__ipErr){}'
+        r'const \12="object"==typeof self&&self.__IPS&&self.__IPS.mergeWeatherEntry'
+        r'?self.__IPS.mergeWeatherEntry(__ipPrev,__ipF,\2,\5)'
+        r':(__ipF?Object.assign({},__ipPrev,__ipF,{cid:\2,name:\5}):Object.assign({},__ipPrev,{cid:\2,name:\5,stale:!0}));'
+        r'if(\12)\4[\1]=\12}'
+        r'const __ipTs="object"==typeof self&&self.__IPS&&self.__IPS.weatherLastUpdated'
+        r'?self.__IPS.weatherLastUpdated(\4,\2&&\2.lastUpdated)'
+        r':(\2&&"number"==typeof \2.lastUpdated&&isFinite(\2.lastUpdated)?\2.lastUpdated:+new Date);'
+        r'const \13={list:\4,lastUpdated:__ipTs},\14=Object.assign({},\2,\13);'
+        r'await \3.create(\14),\15.sendMessage("tabs-sync",\3.key)}'
+    )
+    text, gw = re.subn(gw_pat, gw_repl, text)
+    text, uw = re.subn(uw_pat, uw_repl, text)
+    return text, gw + uw
+
+
 def patch_all_js(root, exts=(".js",)):
-    """Upload token, default setting, LocalSync recovery guard, and sync base
-    across every bundle under `root`. Returns how many places each patch touched."""
-    counts = {"uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0, "local_sync": 0}
+    """Upload token, default setting, LocalSync recovery guard, sync base,
+    and weather forecast metadata across every bundle under `root`."""
+    counts = {
+        "uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0,
+        "local_sync": 0, "weather_api": 0, "weather_sw": 0,
+    }
     for base, _dirs, files in os.walk(root):
         for name in files:
             if not name.endswith(exts) or name == HELPER_NAME:
@@ -618,6 +776,8 @@ def patch_all_js(root, exts=(".js",)):
             new, d = patch_default_settings(new)
             new, sd, sc = patch_sync_base(new)
             new, ls = patch_local_sync(new)
+            new, wa = patch_weather_api(new)
+            new, wsw = patch_weather_sw(new)
             if new != text:
                 _write(path, new)
             counts["uploads"] += n
@@ -625,6 +785,18 @@ def patch_all_js(root, exts=(".js",)):
             counts["sync_defs"] += sd
             counts["sync_calls"] += sc
             counts["local_sync"] += ls
+            counts["weather_api"] += wa
+            counts["weather_sw"] += wsw
+    if counts["weather_api"] != counts["uploads"]:
+        raise SystemExit(
+            "ERROR: %s: expected %d weather_api patch site(s), found %d"
+            % (root, counts["uploads"], counts["weather_api"])
+        )
+    if counts["weather_sw"] != 2:
+        raise SystemExit(
+            "ERROR: %s: expected 2 weather_sw patch site(s), found %d"
+            % (root, counts["weather_sw"])
+        )
     return counts
 
 
