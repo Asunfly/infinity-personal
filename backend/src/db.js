@@ -14,6 +14,7 @@ const { cfg } = require("./config");
 const DB_PATH = path.join(cfg.dataDir, "backend.db");
 const db = new DatabaseSync(DB_PATH);
 db.exec("PRAGMA journal_mode = WAL;");
+db.exec("PRAGMA busy_timeout = 5000;");
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(
   uid TEXT PRIMARY KEY, email TEXT UNIQUE, phone_number TEXT,
@@ -78,6 +79,39 @@ try { db.exec("ALTER TABLE backups ADD COLUMN fresh_json TEXT"); } catch (e) { /
 // refresh_tokens.revoked_at: when a token was exchanged for its successor
 // (0 / NULL when it was revoked outright). See rotateRefreshToken().
 try { db.exec("ALTER TABLE refresh_tokens ADD COLUMN revoked_at INTEGER DEFAULT 0"); } catch (e) { /* already there */ }
+
+let txSavepointSeq = 0;
+/** Run synchronous `fn` inside an atomic SQLite `BEGIN IMMEDIATE` transaction
+ * (or a nested `SAVEPOINT` if already inside a transaction). Calling
+ * `abort(value)` rolls back all writes made inside `fn` and returns `value`
+ * without throwing. */
+function withImmediateTransaction(fn) {
+  const nested = !!db.isTransaction;
+  const sp = nested ? `sp_tx_${++txSavepointSeq}` : null;
+  const abortSentinel = Symbol("tx_abort");
+  let abortValue;
+  const abort = (val) => {
+    abortValue = val;
+    throw abortSentinel;
+  };
+  db.exec(nested ? `SAVEPOINT ${sp}` : "BEGIN IMMEDIATE");
+  try {
+    const out = fn({ abort });
+    db.exec(nested ? `RELEASE SAVEPOINT ${sp}` : "COMMIT");
+    return out;
+  } catch (e) {
+    if (db.isTransaction) {
+      if (nested) {
+        db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+        db.exec(`RELEASE SAVEPOINT ${sp}`);
+      } else {
+        db.exec("ROLLBACK");
+      }
+    }
+    if (e === abortSentinel) return abortValue;
+    throw e;
+  }
+}
 
 function kvGet(key) {
   const row = db.prepare("SELECT value FROM kv WHERE key = ?").get(key);
@@ -592,7 +626,7 @@ try { pruneRefreshTokens(); } catch (e) { /* table may be brand new; best effort
 try { purgeCaptchas(24 * 3600 * 1000); purgeVerifyCodes(24 * 3600 * 1000); } catch (e) { /* best effort */ }
 
 module.exports = {
-  db, kvGet, kvSet, getJwtSecret, pruneKvCache,
+  db, withImmediateTransaction, kvGet, kvSet, getJwtSecret, pruneKvCache,
   putWallpaperImage, getWallpaperImage, putIconSource, getIconSource,
   publicUser, newUid, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser, bumpTokenEpoch, getTokenEpoch, countUsers,

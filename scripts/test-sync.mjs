@@ -77,13 +77,15 @@ function device(token) {
       if (!up.ok) throw new Error(`upload ${e.key}: HTTP ${up.status}`);
     }
   };
-  const done = (pending) => api("POST", "/v2/sync/done", {
-    token, body: { type: pending.type, websocketkeys: pending.keys, keys: pending.keys, record_time: Number(pending.record) },
-  });
-  const backup = async (data, type = "auto") => {
+  const done = (pending, expectedRevs) => {
+    const body = { type: pending.type, websocketkeys: pending.keys, keys: pending.keys, record_time: Number(pending.record) };
+    if (expectedRevs !== undefined) body.expected_revs = expectedRevs;
+    return api("POST", "/v2/sync/done", { token, body });
+  };
+  const backup = async (data, type = "auto", expectedRevs) => {
     const pending = await ask(type, data);
     await upload(pending);
-    const d = await done(pending);
+    const d = await done(pending, expectedRevs);
     if (d.code !== 0) throw new Error(`sync/done: ${JSON.stringify(d)}`);
     return { record: pending.record, list: d.meta.map((m) => m._id), storeRevs: d.data && d.data.store_revs, raw: d };
   };
@@ -305,6 +307,97 @@ async function main() {
   check("after 6 setting backups, store_revs preserves note=T1 and advances setting to latest",
     same(cList.meta.store_revs, Object.assign({}, expectRevs0, { note: t1.record, setting: lastSetting.record })),
     cList.meta.store_revs);
+
+  console.log("== optimistic CAS (expected_revs) on /v2/sync/done ==");
+  const casUser = await register(`sync-cas-${Date.now()}@example.com`);
+  const dA = device(casUser.token);
+  const dB = device((await api("POST", "/v2/user/login", { body: { email: casUser.user.email, password: md5("secret-pass-1") } })).data.token);
+  const casSyncDir = path.join(DATA, "uploads", "sync", casUser.user.uid, "auto");
+  const emptyExpected = Object.fromEntries(STORES.map((k) => [k, ""]));
+
+  // First-backup race: both devices believe cloud is empty (expected_revs = "").
+  const initA = await dA.ask("auto", full(0));
+  await dA.upload(initA);
+  const initB = await dB.ask("auto", full("race-B"));
+  await dB.upload(initB);
+  const initADone = await dA.done(initA, emptyExpected);
+  const initBDone = await dB.done(initB, emptyExpected);
+  check("first backup succeeds with empty expected_revs",
+    initADone.code === 0 && initADone.data && initADone.data.store_revs.note === initA.record, initADone);
+  check("racing second first-backup with empty expected_revs is rejected with 4009",
+    initBDone.code === 4009 && initBDone.message === "sync conflict" &&
+    same((initBDone.data && initBDone.data.conflict_keys || []).slice().sort(), STORES.slice().sort()) &&
+    same(initBDone.data && initBDone.data.store_revs, initADone.data.store_revs) &&
+    Array.isArray(initBDone.meta) && same(initBDone.meta.map((m) => m._id), [initA.record]), initBDone);
+  check("rejected racing first-backup upload dir is removed from disk",
+    !fs.existsSync(path.join(casSyncDir, initB.record)));
+
+  // A uploads note -> T1 with matching expected_revs.
+  const casT1 = await dA.backup({ note: { store: "note", v: "A-note-1" } }, "auto", { note: initA.record });
+  check("matching expected_revs for note commits T1",
+    casT1.storeRevs.note === casT1.record && casT1.storeRevs.setting === initA.record, casT1.storeRevs);
+
+  // Stale expected_revs (T0) for note -> 4009, snapshot untouched, rejected upload dir cleaned up.
+  const staleB = await dB.ask("auto", { note: { store: "note", v: "B-stale-note" } });
+  await dB.upload(staleB);
+  const staleBDone = await dB.done(staleB, { note: initA.record });
+  check("stale expected_revs (T0) returns 4009 with conflict_keys, store_revs, and meta",
+    staleBDone.code === 4009 && staleBDone.message === "sync conflict" &&
+    same(staleBDone.data && staleBDone.data.conflict_keys, ["note"]) &&
+    staleBDone.data && staleBDone.data.store_revs && staleBDone.data.store_revs.note === casT1.record &&
+    Array.isArray(staleBDone.meta) && staleBDone.meta[0]._id === casT1.record, staleBDone);
+  check("stale expected_revs leaves A's note untouched in latest cloud snapshot",
+    same((await dA.read("id=latest&type=auto&keys=note")).note, { store: "note", v: "A-note-1" }));
+  check("rejected stale upload dir is deleted from disk",
+    !fs.existsSync(path.join(casSyncDir, staleB.record)));
+
+  // Stale empty expected_revs ("") when cloud has T1 -> 4009 + cleanup.
+  const emptyB = await dB.ask("auto", { note: { store: "note", v: "B-empty-rev" } });
+  await dB.upload(emptyB);
+  const emptyBDone = await dB.done(emptyB, { note: "" });
+  check("empty expected_revs ('') against existing store returns 4009 and removes upload dir",
+    emptyBDone.code === 4009 && same(emptyBDone.data && emptyBDone.data.conflict_keys, ["note"]) &&
+    emptyBDone.data.store_revs.note === casT1.record && !fs.existsSync(path.join(casSyncDir, emptyB.record)), emptyBDone);
+
+  // Multi-key upload where only note is stale -> atomic rejection, neither store updated.
+  const mixedB = await dB.ask("auto", { note: { store: "note", v: "B-mixed" }, setting: { store: "setting", v: "B-mixed" } });
+  await dB.upload(mixedB);
+  const mixedBDone = await dB.done(mixedB, { note: initA.record, setting: initA.record });
+  const afterMixed = await dA.read("id=latest&type=auto&keys=note,setting");
+  check("multi-key upload with one stale store fails atomically with conflict_keys=['note']",
+    mixedBDone.code === 4009 && same(mixedBDone.data && mixedBDone.data.conflict_keys, ["note"]) &&
+    same(afterMixed.note, { store: "note", v: "A-note-1" }) && same(afterMixed.setting, { store: "setting", v: 0 }) &&
+    !fs.existsSync(path.join(casSyncDir, mixedB.record)), { mixedBDone, afterMixed });
+
+  // Partial non-conflicting upload: B uploads setting with expected_revs={setting: T0} while note is at T1 -> succeeds!
+  const casT2 = await dB.backup({ setting: { store: "setting", v: "B-setting-2" } }, "auto", { setting: initA.record, note: initA.record });
+  check("partial non-conflicting upload (setting at T0 while note is T1) succeeds with note=T1, setting=T2",
+    casT2.storeRevs.note === casT1.record && casT2.storeRevs.setting === casT2.record, casT2.storeRevs);
+  check("latest snapshot contains both A's note and B's setting",
+    same(await dA.read("id=latest&type=auto&keys=note,setting"),
+      { note: { store: "note", v: "A-note-1" }, setting: { store: "setting", v: "B-setting-2" } }));
+
+  // Matching expected_revs ({ note: T1 }) -> succeeds, and duplicate retry of same recordTime stays idempotent!
+  const matchB = await dB.ask("auto", { note: { store: "note", v: "B-merged-note" } });
+  await dB.upload(matchB);
+  const matchBDone = await dB.done(matchB, { note: casT1.record });
+  check("matching expected_revs ({ note: T1 }) succeeds",
+    matchBDone.code === 0 && matchBDone.data.store_revs.note === matchB.record &&
+    matchBDone.data.store_revs.setting === casT2.record, matchBDone);
+  const retryMatchB = await dB.done(matchB, { note: casT1.record });
+  check("idempotent duplicate retry of committed recordTime succeeds (not 4009) and keeps files",
+    retryMatchB.code === 0 && retryMatchB.meta.filter((m) => m._id === matchB.record).length === 1 &&
+    fs.existsSync(path.join(casSyncDir, matchB.record)) &&
+    same((await dB.read("id=latest&type=auto&keys=note")).note, { store: "note", v: "B-merged-note" }), retryMatchB);
+
+  // Omitted and invalid/non-object expected_revs -> legacy backward compatibility!
+  const legacyOmit = await dA.backup({ note: { store: "note", v: "legacy-omit" } });
+  const legacyArr = await dA.backup({ note: { store: "note", v: "legacy-array" } }, "auto", ["note"]);
+  const legacyStr = await dA.backup({ note: { store: "note", v: "legacy-string" } }, "auto", "not-an-object");
+  const manualCas = await dA.backup({ data: { manual: 1 } }, "manual", { data: "stale" });
+  check("omitted or non-object expected_revs (and manual backups) succeed for backward compatibility",
+    !!legacyOmit.record && !!legacyArr.record && !!legacyStr.record && !!manualCas.record &&
+    same((await dA.read("id=latest&type=auto&keys=note")).note, { store: "note", v: "legacy-string" }));
 
   console.log("== deleteUser cleans sync_events and sync_store_revs ==");
   const delRes = await api("POST", `/v2/user/delete/${carol.user.uid}`, { token: carol.token, body: {} });

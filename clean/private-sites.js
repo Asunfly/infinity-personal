@@ -353,6 +353,9 @@
   var deps = null;
   var dispose = null;
   var syncDeps = null;
+  var watchdogDispose = null;
+  var onlineAttached = false;
+  var onlineTimer = 0;
   function mobxRef() {
     return deps && deps.mobx || syncDeps && syncDeps.mobx || null;
   }
@@ -364,15 +367,98 @@
     var m = mobxRef();
     return m && m.j ? m.j(value) : value;
   }
+  function navigatorOnline() {
+    try {
+      return !(root.navigator && root.navigator.onLine === false);
+    } catch (e) {
+      return true;
+    }
+  }
+  function handleOnlineReconnect() {
+    if (!syncDeps || !signedInAndSyncing()) return;
+    if (onlineTimer && typeof root.clearTimeout === "function") {
+      root.clearTimeout(onlineTimer);
+      onlineTimer = 0;
+    }
+    var run = function (retry) {
+      if (!syncDeps || !signedInAndSyncing()) return;
+      var s = syncDeps.sync;
+      if (!s || s.waitMergeId) return;
+      if (s.downloading || s.backuping) {
+        if (retry < 3 && typeof root.setTimeout === "function") {
+          onlineTimer = root.setTimeout(function () {
+            onlineTimer = 0;
+            run(retry + 1);
+          }, 800);
+        }
+        return;
+      }
+      try {
+        if (root.localStorage) root.localStorage.removeItem("lock-auto-recover");
+      } catch (e) {}
+      Promise.resolve().then(function () {
+        if (typeof s.getAutoLatest === "function") return s.getAutoLatest();
+        return null;
+      }).then(function () {
+        var pipe = s.autoBackupPipe;
+        if (s.isRecovered && pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length && !s.downloading && !s.backuping && typeof s.tiggerBackup === "function") {
+          try {
+            if (root.localStorage) root.localStorage.removeItem("lock-auto-backup");
+          } catch (e) {}
+          s.tiggerBackup();
+        }
+      }, function () {
+        if (retry < 2 && typeof root.setTimeout === "function") {
+          onlineTimer = root.setTimeout(function () {
+            onlineTimer = 0;
+            run(retry + 1);
+          }, 1500);
+        }
+      });
+    };
+    if (typeof root.setTimeout === "function") {
+      onlineTimer = root.setTimeout(function () {
+        onlineTimer = 0;
+        run(0);
+      }, 250);
+    } else {
+      run(0);
+    }
+  }
   /** Called by the bundle once the sync store exists. `stores` are the
    * stores it backs up (site, setting, note, ...). */
   function attachSync(syncStore, getUserStore, stores, mobx) {
-    if (syncStore) syncDeps = {
+    if (!syncStore) return;
+    syncDeps = {
       sync: syncStore,
       user: getUserStore,
       stores: stores || [],
       mobx: mobx || null
     };
+    if (!onlineAttached && typeof root.addEventListener === "function") {
+      onlineAttached = true;
+      root.addEventListener("online", function () {
+        handleOnlineReconnect();
+      });
+    }
+    if (watchdogDispose) {
+      try {
+        watchdogDispose();
+      } catch (e) {/* already disposed */}
+      watchdogDispose = null;
+    }
+    if (mobx && typeof mobx.h === "function") {
+      watchdogDispose = mobx.h(function () {
+        var user = typeof getUserStore === "function" ? getUserStore() : null;
+        var pipe = syncStore.autoBackupPipe;
+        return [!!(user && user.isLogin), user && user.userInfo && user.userInfo.uid ? String(user.userInfo.uid) : "", !!syncStore.isOpenSync, !!syncStore.firstSync, !!syncStore.isRecovered, !!syncStore.waitMergeId, Array.isArray(syncStore.autosSyncList) ? syncStore.autosSyncList.length : -1, pipe && Array.isArray(pipe.websocketKeys) ? pipe.websocketKeys.length : 0].join("|");
+      }, function () {
+        ensureRecovered(syncStore);
+      }, {
+        fireImmediately: true,
+        delay: 80
+      });
+    }
   }
   function signedInAndSyncing() {
     var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
@@ -387,12 +473,36 @@
     }
   }
 
-  /* ---------------- per-store watermarks & offline protection ---------------- */
+  /* ---------------- per-store watermarks, 3-way merge, CAS & two-tab recovery ---------------- */
   var STORE_REVS_PREFIX = "ips-store-revs:";
+  var SYNC_BASE_PREFIX = "ips-sync-base:";
+  var RECOVERED_PREFIX = "ips-recovered:";
+  var INIT_LOCK_PREFIX = "ips-init-lock:";
+  var MAX_CONFLICT_RETRIES = 3;
   var serverStoreRevs = null;
   var lastSyncUid = "";
   var pipeKeyTs = {};
+  var lastUploadedAttemptTs = {};
+  var conflictForceMergeKeys = null;
   var stalePullTimer = 0;
+  var watchdog = {
+    uid: "",
+    recAttempt: 0,
+    emptyAttempt: 0,
+    pipeAttempt: 0,
+    recTimer: 0,
+    emptyTimer: 0,
+    pipeTimer: 0
+  };
+  function hashString(str) {
+    var s = String(str || "");
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul ? Math.imul(h, 16777619) : h * 16777619 | 0;
+    }
+    return (h >>> 0).toString(16) + ":" + s.length;
+  }
   function noteTimestamp(note) {
     if (!note || typeof note !== "object") return 0;
     var u = Number(note.updatetime);
@@ -400,15 +510,132 @@
     var t = Number(note.time);
     return isFinite(t) && t > 0 ? t : 0;
   }
+  function todoTimestamp(todo) {
+    if (!todo || typeof todo !== "object") return 0;
+    var u = Number(todo.updatetime);
+    if (isFinite(u) && u > 0) return u;
+    var t = Number(todo.time);
+    return isFinite(t) && t > 0 ? t : 0;
+  }
+  function noteContentMatchesBase(item, baseItem) {
+    if (!item || !baseItem) return false;
+    if (String(item.title || "") !== String(baseItem.title || "")) return false;
+    if ((Number(item.fontSize) || 14) !== (Number(baseItem.fontSize) || 14)) return false;
+    if (typeof baseItem.__contentHash === "string") {
+      return hashString(item.content || "") === baseItem.__contentHash;
+    }
+    return String(item.content || "") === String(baseItem.content || "");
+  }
+  function noteStickyMatchesBase(item, baseItem) {
+    return !!(item && item.sticky) === !!(baseItem && baseItem.sticky);
+  }
+  function noteChangedSinceBase(item, baseItem) {
+    return !noteContentMatchesBase(item, baseItem) || !noteStickyMatchesBase(item, baseItem);
+  }
+  function todoTextMatchesBase(item, baseItem) {
+    if (!item || !baseItem) return false;
+    return String(item.text || "") === String(baseItem.text || "") && String(item.dueDate || "") === String(baseItem.dueDate || "") && String(item.dueTime || "") === String(baseItem.dueTime || "") && (Number(item.dueTimestamp) || 0) === (Number(baseItem.dueTimestamp) || 0);
+  }
+  function todoDoneMatchesBase(item, baseItem) {
+    return !!(item && item.done) === !!(baseItem && baseItem.done);
+  }
+  function todoChangedSinceBase(item, baseItem) {
+    return !todoTextMatchesBase(item, baseItem) || !todoDoneMatchesBase(item, baseItem);
+  }
+  function compactNoteForBase(item, hashOnly) {
+    var out = {
+      id: item.id,
+      title: String(item.title || ""),
+      sticky: !!item.sticky,
+      updatetime: noteTimestamp(item),
+      fontSize: Number(item.fontSize) || 14
+    };
+    if (hashOnly) out.__contentHash = hashString(item.content || "");else out.content = String(item.content || "");
+    return out;
+  }
+  function compactTodoForBase(item) {
+    return {
+      todoId: item.todoId,
+      text: String(item.text || ""),
+      done: !!item.done,
+      updatetime: todoTimestamp(item),
+      dueDate: String(item.dueDate || ""),
+      dueTime: String(item.dueTime || ""),
+      dueTimestamp: item.dueTimestamp == null ? null : item.dueTimestamp
+    };
+  }
+  function readSyncBase(uid) {
+    if (!uid) return {};
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(SYNC_BASE_PREFIX + uid);
+      var parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function readSyncBaseStore(uid, key) {
+    if (!uid || !key) return null;
+    var all = readSyncBase(uid);
+    return all && all[key] && typeof all[key] === "object" ? all[key] : null;
+  }
+  function writeSyncBaseStore(uid, key, data) {
+    if (!uid || !key || !data || typeof data !== "object" || !root.localStorage) return;
+    if (key !== "note" && key !== "todo") return;
+    var all = readSyncBase(uid);
+    if (key === "note") {
+      if (!Array.isArray(data.list)) return;
+      var list = toJS(data.list).filter(function (n) {
+        return n && typeof n === "object" && n.id;
+      });
+      all.note = {
+        list: list.map(function (n) {
+          return compactNoteForBase(n, false);
+        })
+      };
+      try {
+        root.localStorage.setItem(SYNC_BASE_PREFIX + uid, JSON.stringify(all));
+      } catch (e) {
+        try {
+          all.note = {
+            list: list.map(function (n) {
+              return compactNoteForBase(n, true);
+            })
+          };
+          root.localStorage.setItem(SYNC_BASE_PREFIX + uid, JSON.stringify(all));
+        } catch (e2) {/* storage quota exceeded */}
+      }
+      return;
+    }
+    if (key === "todo") {
+      if (!Array.isArray(data.todoList)) return;
+      var tlist = toJS(data.todoList).filter(function (t) {
+        return t && typeof t === "object" && t.todoId;
+      });
+      all.todo = {
+        todoList: tlist.map(compactTodoForBase)
+      };
+      try {
+        root.localStorage.setItem(SYNC_BASE_PREFIX + uid, JSON.stringify(all));
+      } catch (e) {/* storage quota exceeded */}
+    }
+  }
   /**
-   * Non-destructive merge of two note snapshots `{list, checkedId}`.
-   * Preserves all distinct note IDs from both sides; resolves same-ID edits
-   * by highest `updatetime || time || 0` (preferring local on tie). Keeps
-   * `local.checkedId` when present in the merged list.
+   * 3-way merge of note snapshots `{list, checkedId}` against an optional
+   * last-synced `baseData`. When `baseData` is absent (e.g. legacy upgrade),
+   * falls back to Wave 2 non-destructive 2-way merge so drafts are never lost.
    */
-  function mergeNotes(localData, remoteData) {
+  function mergeNotes(localData, remoteData, baseData) {
     var localList = localData && Array.isArray(localData.list) ? localData.list : [];
     var remoteList = remoteData && Array.isArray(remoteData.list) ? remoteData.list : [];
+    var hasBase = !!(baseData && Array.isArray(baseData.list));
+    var baseById = {};
+    if (hasBase) {
+      baseData.list.forEach(function (item) {
+        if (!item || typeof item !== "object" || !item.id) return;
+        baseById[String(item.id)] = item;
+      });
+    }
     var remoteById = {};
     remoteList.forEach(function (item) {
       if (!item || typeof item !== "object" || !item.id) return;
@@ -429,7 +656,47 @@
       if (seen[id]) return;
       seen[id] = true;
       var r = remoteById[id];
-      merged.push(plain(r && noteTimestamp(r) > noteTimestamp(item) ? r : item));
+      var b = hasBase ? baseById[id] : null;
+      if (!r) {
+        // Present locally, absent remotely.
+        if (!b || noteChangedSinceBase(item, b)) {
+          // Offline add OR offline edit beating stale online delete.
+          merged.push(plain(item));
+        }
+        return;
+      }
+      if (!b) {
+        merged.push(plain(noteTimestamp(r) > noteTimestamp(item) ? r : item));
+        return;
+      }
+      var lChanged = noteChangedSinceBase(item, b);
+      var rChanged = noteChangedSinceBase(r, b);
+      if (lChanged && !rChanged) {
+        merged.push(plain(item));
+      } else if (rChanged && !lChanged) {
+        merged.push(plain(r));
+      } else if (!lChanged && !rChanged) {
+        merged.push(plain(item));
+      } else {
+        // Both sides changed: preserve orthogonal content edit + sticky toggle.
+        var lContent = !noteContentMatchesBase(item, b);
+        var lSticky = !noteStickyMatchesBase(item, b);
+        var rContent = !noteContentMatchesBase(r, b);
+        var rSticky = !noteStickyMatchesBase(r, b);
+        if (lContent && !lSticky && !rContent && rSticky) {
+          var combinedL = plain(item);
+          combinedL.sticky = !!r.sticky;
+          combinedL.updatetime = Math.max(noteTimestamp(item), noteTimestamp(r));
+          merged.push(combinedL);
+        } else if (rContent && !rSticky && !lContent && lSticky) {
+          var combinedR = plain(r);
+          combinedR.sticky = !!item.sticky;
+          combinedR.updatetime = Math.max(noteTimestamp(item), noteTimestamp(r));
+          merged.push(combinedR);
+        } else {
+          merged.push(plain(noteTimestamp(r) > noteTimestamp(item) ? r : item));
+        }
+      }
     });
     remoteList.forEach(function (item) {
       if (!item || typeof item !== "object") return;
@@ -440,7 +707,13 @@
       var id = String(item.id);
       if (seen[id]) return;
       seen[id] = true;
-      merged.push(plain(remoteById[id] || item));
+      var r = remoteById[id] || item;
+      var b = hasBase ? baseById[id] : null;
+      // Present remotely, absent locally.
+      if (!b || noteChangedSinceBase(r, b)) {
+        // Online add OR remote edit beating stale offline delete.
+        merged.push(plain(r));
+      }
     });
     var hasId = function (id) {
       return !!id && merged.some(function (n) {
@@ -453,6 +726,99 @@
     return {
       list: merged,
       checkedId: checkedId
+    };
+  }
+  /**
+   * 3-way merge of todo snapshots `{todoList}` against an optional last-synced
+   * `baseData`. Falls back to non-destructive 2-way merge when `baseData` is absent.
+   */
+  function mergeTodos(localData, remoteData, baseData) {
+    var localList = localData && Array.isArray(localData.todoList) ? localData.todoList : [];
+    var remoteList = remoteData && Array.isArray(remoteData.todoList) ? remoteData.todoList : [];
+    var hasBase = !!(baseData && Array.isArray(baseData.todoList));
+    var baseById = {};
+    if (hasBase) {
+      baseData.todoList.forEach(function (item) {
+        if (!item || typeof item !== "object" || !item.todoId) return;
+        baseById[String(item.todoId)] = item;
+      });
+    }
+    var remoteById = {};
+    remoteList.forEach(function (item) {
+      if (!item || typeof item !== "object" || !item.todoId) return;
+      var id = String(item.todoId);
+      if (!remoteById[id] || todoTimestamp(item) > todoTimestamp(remoteById[id])) {
+        remoteById[id] = item;
+      }
+    });
+    var merged = [];
+    var seen = {};
+    localList.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (!item.todoId) {
+        merged.push(plain(item));
+        return;
+      }
+      var id = String(item.todoId);
+      if (seen[id]) return;
+      seen[id] = true;
+      var r = remoteById[id];
+      var b = hasBase ? baseById[id] : null;
+      if (!r) {
+        if (!b || todoChangedSinceBase(item, b)) {
+          merged.push(plain(item));
+        }
+        return;
+      }
+      if (!b) {
+        merged.push(plain(todoTimestamp(r) > todoTimestamp(item) ? r : item));
+        return;
+      }
+      var lChanged = todoChangedSinceBase(item, b);
+      var rChanged = todoChangedSinceBase(r, b);
+      if (lChanged && !rChanged) {
+        merged.push(plain(item));
+      } else if (rChanged && !lChanged) {
+        merged.push(plain(r));
+      } else if (!lChanged && !rChanged) {
+        merged.push(plain(item));
+      } else {
+        var lText = !todoTextMatchesBase(item, b);
+        var lDone = !todoDoneMatchesBase(item, b);
+        var rText = !todoTextMatchesBase(r, b);
+        var rDone = !todoDoneMatchesBase(r, b);
+        if (lText && !lDone && !rText && rDone) {
+          var combinedL = plain(item);
+          combinedL.done = !!r.done;
+          combinedL.updatetime = Math.max(todoTimestamp(item), todoTimestamp(r));
+          merged.push(combinedL);
+        } else if (rText && !rDone && !lText && lDone) {
+          var combinedR = plain(r);
+          combinedR.done = !!item.done;
+          combinedR.updatetime = Math.max(todoTimestamp(item), todoTimestamp(r));
+          merged.push(combinedR);
+        } else {
+          merged.push(plain(todoTimestamp(r) > todoTimestamp(item) ? r : item));
+        }
+      }
+    });
+    remoteList.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (!item.todoId) {
+        merged.push(plain(item));
+        return;
+      }
+      var id = String(item.todoId);
+      if (seen[id]) return;
+      seen[id] = true;
+      var r = remoteById[id] || item;
+      var b = hasBase ? baseById[id] : null;
+      if (!b || todoChangedSinceBase(r, b)) {
+        merged.push(plain(r));
+      }
+    });
+    return {
+      todoList: merged
     };
   }
   function normalizeStoreRevs(revs) {
@@ -510,9 +876,373 @@
       }
     } catch (e) {/* storage unavailable */}
   }
+  var initLockOwned = {};
+  function markSessionRecovered(uid) {
+    try {
+      if (!syncDeps || !signedInAndSyncing()) return;
+      if (syncDeps.sync && syncDeps.sync.waitMergeId) return;
+      var targetUid = uid ? String(uid) : currentUid(false);
+      if (!targetUid) return;
+      lastSyncUid = targetUid;
+      if (root.localStorage) root.localStorage.setItem(RECOVERED_PREFIX + targetUid, "1");
+    } catch (e) {/* storage unavailable */}
+  }
+  function clearSessionRecovered(uid) {
+    if (!uid) return;
+    try {
+      if (root.localStorage) root.localStorage.removeItem(RECOVERED_PREFIX + uid);
+    } catch (e) {/* storage unavailable */}
+  }
+  function isSessionRecovered() {
+    try {
+      if (!syncDeps || !signedInAndSyncing()) return false;
+      if (syncDeps.sync && syncDeps.sync.waitMergeId) return false;
+      var uid = currentUid(false);
+      if (!uid) return false;
+      lastSyncUid = uid;
+      return !!(root.localStorage && root.localStorage.getItem(RECOVERED_PREFIX + uid) === "1");
+    } catch (e) {
+      return false;
+    }
+  }
+  function onRecoveredChange(syncStore, isRec) {
+    try {
+      if (isRec) {
+        if (signedInAndSyncing() && !(syncStore && syncStore.waitMergeId)) {
+          var uid = currentUid(false);
+          if (uid) markSessionRecovered(uid);
+        }
+      } else if (!signedInAndSyncing()) {
+        var oldUid = currentUid(true) || lastSyncUid;
+        if (oldUid) clearSessionRecovered(oldUid);
+      }
+      if (syncStore) ensureRecovered(syncStore);
+    } catch (e) {/* regular sync is unaffected */}
+  }
+  function guardStoreRollback(store, incoming) {
+    try {
+      if (!incoming || typeof incoming !== "object") return;
+      if (!Object.prototype.hasOwnProperty.call(incoming, "isRecovered")) return;
+      if (incoming.isOpenSync === false || incoming.waitMergeId) return;
+      if (!signedInAndSyncing()) return;
+      if (incoming.isRecovered === false && isSessionRecovered()) {
+        incoming.isRecovered = true;
+      } else if (incoming.isRecovered === true && incoming.isOpenSync !== false && !incoming.waitMergeId) {
+        var uid = currentUid(false);
+        if (uid) markSessionRecovered(uid);
+      }
+    } catch (e) {/* regular sync is unaffected */}
+  }
+  function guardStoreWrite(store, payload) {
+    try {
+      if (!payload || typeof payload !== "object") return;
+      if (!Object.prototype.hasOwnProperty.call(payload, "isRecovered")) return;
+      if (payload.isOpenSync === false || payload.waitMergeId) return;
+      if (payload.isRecovered === false && isSessionRecovered()) {
+        payload.isRecovered = true;
+        if (store && !store.isRecovered) {
+          act(function () {
+            store.isRecovered = true;
+          });
+        }
+      } else if (payload.isRecovered === true && payload.isOpenSync !== false && !payload.waitMergeId && signedInAndSyncing()) {
+        var uid = currentUid(false);
+        if (uid) markSessionRecovered(uid);
+      }
+    } catch (e) {/* regular sync is unaffected */}
+  }
+  function beforeStoreRollback(skey, incoming, store) {
+    guardStoreRollback(store, incoming, skey);
+  }
+  function beforeStoreWrite(skey, payload, store) {
+    guardStoreWrite(store, payload, skey);
+  }
+  function acquireInitLock(uid, ttlMs) {
+    if (!uid || !root.localStorage) return true;
+    var ttl = ttlMs || 4500;
+    try {
+      var raw = root.localStorage.getItem(INIT_LOCK_PREFIX + uid);
+      if (raw) {
+        var own = initLockOwned[uid];
+        if (!own || raw !== own) {
+          var ts = Number(raw);
+          if (!isFinite(ts) || ts <= 0) {
+            try {
+              ts = Number(JSON.parse(raw).ts) || 0;
+            } catch (e) {
+              ts = 0;
+            }
+          }
+          if (ts > 0 && Date.now() - ts < ttl) return false;
+        }
+      }
+      var stamp = String(Date.now());
+      initLockOwned[uid] = stamp;
+      root.localStorage.setItem(INIT_LOCK_PREFIX + uid, stamp);
+      return true;
+    } catch (e) {
+      return true;
+    }
+  }
+  function releaseInitLock(uid) {
+    if (!uid || !root.localStorage) return;
+    try {
+      var raw = root.localStorage.getItem(INIT_LOCK_PREFIX + uid);
+      var own = initLockOwned[uid];
+      delete initLockOwned[uid];
+      if (raw && (!own || raw === own)) {
+        root.localStorage.removeItem(INIT_LOCK_PREFIX + uid);
+      }
+    } catch (e) {/* ignore */}
+  }
+  function clearWatchdogTimers() {
+    if (typeof root.clearTimeout === "function") {
+      if (watchdog.recTimer) {
+        root.clearTimeout(watchdog.recTimer);
+        watchdog.recTimer = 0;
+      }
+      if (watchdog.emptyTimer) {
+        root.clearTimeout(watchdog.emptyTimer);
+        watchdog.emptyTimer = 0;
+      }
+      if (watchdog.pipeTimer) {
+        root.clearTimeout(watchdog.pipeTimer);
+        watchdog.pipeTimer = 0;
+      }
+    }
+  }
+  function waitForStoresLoaded(timeoutMs) {
+    var stores = syncDeps && Array.isArray(syncDeps.stores) ? syncDeps.stores : [];
+    var ready = function () {
+      return stores.every(function (s) {
+        return !s || s.firstSync !== false;
+      });
+    };
+    if (ready() || typeof root.setTimeout !== "function") return Promise.resolve(ready());
+    return new Promise(function (resolve) {
+      var deadline = Date.now() + (timeoutMs || 3000);
+      var check = function () {
+        if (ready() || Date.now() >= deadline) return resolve(ready());
+        root.setTimeout(check, 80);
+      };
+      root.setTimeout(check, 80);
+    });
+  }
+  function onEmptyCloud(syncStore) {
+    if (!syncStore || !signedInAndSyncing()) return Promise.resolve();
+    var uid = currentUid(false);
+    if (!uid) {
+      if (typeof syncStore.tiggerBackup === "function") syncStore.tiggerBackup();
+      return Promise.resolve();
+    }
+    lastSyncUid = uid;
+    var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
+    var profileWait = Promise.resolve();
+    if (user && user.userProfilePromise && typeof user.userProfilePromise.then === "function") {
+      if (typeof root.setTimeout === "function") {
+        profileWait = Promise.race([user.userProfilePromise.then(null, function () {}), new Promise(function (resolve) {
+          root.setTimeout(resolve, 2000);
+        })]);
+      } else {
+        profileWait = user.userProfilePromise.then(null, function () {});
+      }
+    }
+    return profileWait.then(function () {
+      return waitForStoresLoaded(3000);
+    }).then(function () {
+      if (!signedInAndSyncing() || Array.isArray(syncStore.autosSyncList) && syncStore.autosSyncList.length > 0) {
+        return null;
+      }
+      var uInfo = user && user.userInfo || {};
+      if (uInfo["auto-backup"] && !uInfo["backup-version-v2"] && typeof syncStore.getV1RemoteData === "function") {
+        return syncStore.getV1RemoteData(uInfo.email ? "basic" : "pro");
+      }
+      markSessionRecovered(uid);
+      if (typeof syncStore.changeRecoveredStatus === "function") syncStore.changeRecoveredStatus(true);
+      if (!acquireInitLock(uid, 8000)) {
+        ensureRecovered(syncStore);
+        return null;
+      }
+      var pipe = syncStore.autoBackupPipe;
+      if (pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length) {
+        if (typeof syncStore.tiggerBackup === "function") syncStore.tiggerBackup();
+        return null;
+      }
+      var stores = syncDeps && Array.isArray(syncDeps.stores) ? syncDeps.stores : [];
+      var seedStore = stores.find(function (s) {
+        return s && s.backupFileKey === "site";
+      }) || stores[0];
+      if (!seedStore || typeof seedStore.getBackupData !== "function" || typeof syncStore.pushAutoBackupPipe !== "function") {
+        if (typeof syncStore.tiggerBackup === "function") syncStore.tiggerBackup();
+        return null;
+      }
+      return Promise.resolve(seedStore.getBackupData()).then(function (snap) {
+        if (!signedInAndSyncing() || Array.isArray(syncStore.autosSyncList) && syncStore.autosSyncList.length > 0) {
+          releaseInitLock(uid);
+          return null;
+        }
+        var currentPipe = syncStore.autoBackupPipe;
+        if (!syncStore.backuping && (!currentPipe || !Array.isArray(currentPipe.websocketKeys) || !currentPipe.websocketKeys.length)) {
+          var pushed = {};
+          pushed[seedStore.backupFileKey] = plain(toJS(snap));
+          syncStore.pushAutoBackupPipe(pushed);
+        }
+        if (typeof syncStore.tiggerBackup === "function") syncStore.tiggerBackup();
+        return null;
+      }, function () {
+        releaseInitLock(uid);
+      });
+    });
+  }
+  function ensureRecovered(syncStore) {
+    try {
+      var s = syncStore || syncDeps && syncDeps.sync;
+      if (!s) return;
+      if (!signedInAndSyncing() || !s.firstSync || s.waitMergeId) {
+        clearWatchdogTimers();
+        return;
+      }
+      var uid = currentUid(false);
+      if (!uid) return;
+      lastSyncUid = uid;
+      if (watchdog.uid !== uid) {
+        clearWatchdogTimers();
+        watchdog.uid = uid;
+        watchdog.recAttempt = 0;
+        watchdog.emptyAttempt = 0;
+        watchdog.pipeAttempt = 0;
+      }
+      var pipe = s.autoBackupPipe;
+      var hasPendingPipe = !!(pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length > 0);
+      var emptyCloud = Array.isArray(s.autosSyncList) && s.autosSyncList.length === 0;
+      if (!s.isRecovered) {
+        if (isSessionRecovered()) {
+          if (typeof s.changeRecoveredStatus === "function") s.changeRecoveredStatus(true);
+          if (hasPendingPipe && typeof s.tiggerBackup === "function") s.tiggerBackup();
+          if (emptyCloud && !s.downloading && !s.backuping && typeof s.getAutoLatest === "function") {
+            s.getAutoLatest();
+          }
+          return;
+        }
+        var recDelays = [1500, 3500, 7000];
+        if (!watchdog.recTimer && watchdog.recAttempt < recDelays.length && typeof root.setTimeout === "function") {
+          var recDelay = recDelays[watchdog.recAttempt];
+          watchdog.recTimer = root.setTimeout(function () {
+            watchdog.recTimer = 0;
+            watchdog.recAttempt += 1;
+            if (!signedInAndSyncing() || s.isRecovered || s.waitMergeId) return;
+            if (isSessionRecovered()) {
+              if (typeof s.changeRecoveredStatus === "function") s.changeRecoveredStatus(true);
+              if (s.autoBackupPipe && Array.isArray(s.autoBackupPipe.websocketKeys) && s.autoBackupPipe.websocketKeys.length && typeof s.tiggerBackup === "function") {
+                s.tiggerBackup();
+              }
+              return;
+            }
+            if (!s.downloading && !s.backuping && navigatorOnline()) {
+              try {
+                var lockTs = Number(root.localStorage && root.localStorage.getItem("lock-auto-recover")) || 0;
+                if (!lockTs || Date.now() - lockTs >= 2500 || watchdog.recAttempt >= 2) {
+                  if (root.localStorage) root.localStorage.removeItem("lock-auto-recover");
+                }
+              } catch (e) {}
+              if (typeof s.getAutoLatest === "function") {
+                Promise.resolve(s.getAutoLatest()).then(function () {
+                  if (!s.isRecovered) ensureRecovered(s);
+                }, function () {
+                  if (!s.isRecovered) ensureRecovered(s);
+                });
+                return;
+              }
+            }
+            ensureRecovered(s);
+          }, recDelay);
+        }
+        return;
+      }
+      if (watchdog.recTimer && typeof root.clearTimeout === "function") {
+        root.clearTimeout(watchdog.recTimer);
+        watchdog.recTimer = 0;
+      }
+      watchdog.recAttempt = 0;
+      if (emptyCloud) {
+        var emptyDelays = [1500, 4000, 7500];
+        if (!watchdog.emptyTimer && watchdog.emptyAttempt < emptyDelays.length && typeof root.setTimeout === "function") {
+          var emptyDelay = emptyDelays[watchdog.emptyAttempt];
+          watchdog.emptyTimer = root.setTimeout(function () {
+            watchdog.emptyTimer = 0;
+            watchdog.emptyAttempt += 1;
+            if (!signedInAndSyncing() || !s.isRecovered || s.waitMergeId) return;
+            if (!Array.isArray(s.autosSyncList) || s.autosSyncList.length > 0) return;
+            if (!s.downloading && !s.backuping && navigatorOnline()) {
+              var curPipe = s.autoBackupPipe;
+              if (curPipe && Array.isArray(curPipe.websocketKeys) && curPipe.websocketKeys.length) {
+                try {
+                  var bLock = Number(root.localStorage && root.localStorage.getItem("lock-auto-backup")) || 0;
+                  if (!bLock || Date.now() - bLock >= 3800) {
+                    if (root.localStorage) root.localStorage.removeItem("lock-auto-backup");
+                  }
+                } catch (e) {}
+                if (typeof s.tiggerBackup === "function") s.tiggerBackup();
+              } else {
+                try {
+                  var rLock = Number(root.localStorage && root.localStorage.getItem("lock-auto-recover")) || 0;
+                  if (!rLock || Date.now() - rLock >= 2500) {
+                    if (root.localStorage) root.localStorage.removeItem("lock-auto-recover");
+                  }
+                } catch (e) {}
+                if (typeof s.getAutoLatest === "function") {
+                  Promise.resolve(s.getAutoLatest()).then(null, function () {});
+                }
+              }
+            }
+            ensureRecovered(s);
+          }, emptyDelay);
+        }
+        return;
+      }
+      if (watchdog.emptyTimer && typeof root.clearTimeout === "function") {
+        root.clearTimeout(watchdog.emptyTimer);
+        watchdog.emptyTimer = 0;
+      }
+      watchdog.emptyAttempt = 0;
+      if (hasPendingPipe) {
+        if (!watchdog.pipeTimer && watchdog.pipeAttempt < 2 && typeof root.setTimeout === "function") {
+          watchdog.pipeTimer = root.setTimeout(function () {
+            watchdog.pipeTimer = 0;
+            watchdog.pipeAttempt += 1;
+            if (!signedInAndSyncing() || !s.isRecovered || s.waitMergeId) return;
+            var curPipe = s.autoBackupPipe;
+            if (!curPipe || !Array.isArray(curPipe.websocketKeys) || !curPipe.websocketKeys.length) return;
+            if (!s.downloading && !s.backuping && navigatorOnline() && Date.now() - Number(curPipe.timestamp || 0) >= 5500) {
+              try {
+                var bLock = Number(root.localStorage && root.localStorage.getItem("lock-auto-backup")) || 0;
+                if (!bLock || Date.now() - bLock >= 4000) {
+                  if (root.localStorage) root.localStorage.removeItem("lock-auto-backup");
+                }
+              } catch (e) {}
+              if (typeof s.tiggerBackup === "function") s.tiggerBackup();
+            }
+          }, 6500);
+        }
+      } else {
+        if (watchdog.pipeTimer && typeof root.clearTimeout === "function") {
+          root.clearTimeout(watchdog.pipeTimer);
+          watchdog.pipeTimer = 0;
+        }
+        watchdog.pipeAttempt = 0;
+      }
+    } catch (e) {/* regular sync is unaffected */}
+  }
   function clearStoreRevs(explicitUid) {
     serverStoreRevs = null;
     pipeKeyTs = {};
+    lastUploadedAttemptTs = {};
+    conflictForceMergeKeys = null;
+    clearWatchdogTimers();
+    watchdog.uid = "";
+    watchdog.recAttempt = 0;
+    watchdog.emptyAttempt = 0;
+    watchdog.pipeAttempt = 0;
     if (stalePullTimer && typeof root.clearTimeout === "function") {
       root.clearTimeout(stalePullTimer);
       stalePullTimer = 0;
@@ -525,11 +1255,36 @@
       if (root.localStorage) {
         Object.keys(uids).forEach(function (u) {
           root.localStorage.removeItem(STORE_REVS_PREFIX + u);
+          root.localStorage.removeItem(SYNC_BASE_PREFIX + u);
+          root.localStorage.removeItem(RECOVERED_PREFIX + u);
+          root.localStorage.removeItem(INIT_LOCK_PREFIX + u);
         });
       }
     } catch (e) {/* storage unavailable */}
     lastSyncUid = "";
     if (syncDeps && syncDeps.sync) syncDeps.sync._serverStoreRevs = null;
+  }
+  function buildExpectedRevs(keysArg) {
+    try {
+      if (!syncDeps || !signedInAndSyncing()) return undefined;
+      var uid = currentUid(false);
+      if (!uid) return undefined;
+      lastSyncUid = uid;
+      var keys = Array.isArray(keysArg) ? keysArg.map(function (k) {
+        return String(k || "").trim();
+      }).filter(Boolean) : String(keysArg || "").split(",").map(function (k) {
+        return k.trim();
+      }).filter(Boolean);
+      if (!keys.length) return undefined;
+      var localRevs = readLocalStoreRevs(uid);
+      var out = {};
+      keys.forEach(function (k) {
+        out[k] = localRevs[k] ? String(localRevs[k]) : "";
+      });
+      return out;
+    } catch (e) {
+      return undefined;
+    }
   }
   function onSyncList(data) {
     try {
@@ -545,7 +1300,7 @@
       cloudMissing(data && data.missing);
     } catch (e) {/* regular sync is unaffected */}
   }
-  function onDownloadApplied(syncStore, keys, recordId) {
+  function onDownloadApplied(syncStore, keys, recordId, remoteMap, mergeType) {
     try {
       var uid = currentUid(false);
       if (!uid || !Array.isArray(keys) || !keys.length) return;
@@ -559,8 +1314,16 @@
         } else if (!serverStoreRevs && fallback) {
           localRevs[k] = fallback;
         }
+        // Record common-ancestor snapshot for 3-way merge of note & todo
+        // (skip choice 1 = "keep local", which overwrites cloud on next upload).
+        if (mergeType !== 1 && (k === "note" || k === "todo") && remoteMap && remoteMap[k]) {
+          writeSyncBaseStore(uid, k, remoteMap[k]);
+        }
       });
       writeLocalStoreRevs(uid, localRevs);
+      if (syncStore && !syncStore.waitMergeId && signedInAndSyncing()) {
+        markSessionRecovered(uid);
+      }
     } catch (e) {/* regular sync is unaffected */}
   }
   function scheduleStalePull(syncStore, latestId, attempt) {
@@ -602,11 +1365,13 @@
       });
     }, tries === 0 ? 60 : 500);
   }
-  function onAutoBackupDone(syncStore, uploadedKeys, result) {
+  function onAutoBackupDone(syncStore, uploadedKeys, result, uploadedPayload) {
     try {
       var uid = currentUid(false);
       if (!uid) return;
       lastSyncUid = uid;
+      markSessionRecovered(uid);
+      releaseInitLock(uid);
       var remoteRevs = normalizeStoreRevs(result && result.store_revs);
       if (remoteRevs) {
         serverStoreRevs = remoteRevs;
@@ -621,6 +1386,23 @@
         } else if (latestId) {
           localRevs[k] = latestId;
         }
+        if (k === "note" || k === "todo") {
+          var snap = uploadedPayload && uploadedPayload[k];
+          if (!snap && syncDeps && Array.isArray(syncDeps.stores)) {
+            var st = syncDeps.stores.find(function (x) {
+              return x && x.backupFileKey === k;
+            });
+            if (st) {
+              snap = k === "note" ? {
+                list: toJS(st.list),
+                checkedId: st.checkedId
+              } : {
+                todoList: toJS(st.todoList)
+              };
+            }
+          }
+          if (snap) writeSyncBaseStore(uid, k, snap);
+        }
       });
       writeLocalStoreRevs(uid, localRevs);
       if (syncStore && syncStore.isRecovered && latestId && remoteRevs) {
@@ -628,6 +1410,97 @@
         if (stale && stale.length) scheduleStalePull(syncStore, latestId, 0);
       }
     } catch (e) {/* regular sync is unaffected */}
+  }
+  function refreshPayloadFromStores(payload) {
+    var keys = Object.keys(payload || {});
+    var stores = syncDeps && Array.isArray(syncDeps.stores) ? syncDeps.stores : [];
+    var byKey = {};
+    stores.forEach(function (s) {
+      if (s && s.backupFileKey) byKey[s.backupFileKey] = s;
+    });
+    var next = Object.assign({}, payload);
+    return Promise.all(keys.map(function (k) {
+      var st = byKey[k];
+      if (!st || typeof st.getBackupData !== "function") return Promise.resolve();
+      return Promise.resolve(st.getBackupData()).then(function (data) {
+        if (data !== undefined) next[k] = plain(toJS(data));
+      }, function () {});
+    })).then(function () {
+      return next;
+    });
+  }
+  function runAutoBackup(syncStore, initialPayload, wsKeys, setAutoList) {
+    if (!syncStore) return Promise.resolve({
+      error: new Error("no sync store")
+    });
+    var payload = Object.assign({}, toJS(initialPayload) || {});
+    var attempt = 0;
+    function step() {
+      var attemptStartTs = Date.now();
+      var prep = attempt === 0 ? Promise.resolve(payload) : refreshPayloadFromStores(payload);
+      return prep.then(function (readyPayload) {
+        payload = readyPayload;
+        return syncStore.toSync(true, toJS(payload), wsKeys || "");
+      }).then(function (res) {
+        if (!res || !res.error) {
+          var uploadedKeys = Object.keys(payload || {});
+          uploadedKeys.forEach(function (k) {
+            lastUploadedAttemptTs[k] = Math.max(lastUploadedAttemptTs[k] || 0, attemptStartTs);
+          });
+          if (typeof setAutoList === "function") setAutoList(res && res.data);
+          onAutoBackupDone(syncStore, uploadedKeys, res, payload);
+          return res;
+        }
+        var err = res.error;
+        if (err && err.code === 4009 && attempt < MAX_CONFLICT_RETRIES) {
+          try {
+            if (root.localStorage) root.localStorage.removeItem("pre-sync-id");
+          } catch (e) {}
+          act(function () {
+            syncStore.syncFail = false;
+            syncStore.syncFailMsg = "";
+          });
+          var errData = err.data && typeof err.data === "object" ? err.data : {};
+          var conflictKeys = Array.isArray(errData.conflict_keys) ? errData.conflict_keys.map(function (k) {
+            return String(k || "").trim();
+          }).filter(Boolean) : [];
+          var remoteRevs = normalizeStoreRevs(errData.store_revs);
+          if (remoteRevs) {
+            serverStoreRevs = remoteRevs;
+            syncStore._serverStoreRevs = remoteRevs;
+          }
+          var meta0 = Array.isArray(err.meta) && err.meta[0];
+          var latestId = meta0 && (meta0.id || meta0._id) ? String(meta0.id || meta0._id) : "";
+          if (!latestId && remoteRevs) {
+            Object.keys(remoteRevs).forEach(function (k) {
+              if (!latestId || remoteRevs[k] > latestId) latestId = remoteRevs[k];
+            });
+          }
+          if (!conflictKeys.length || !latestId || typeof syncStore.getDetail !== "function") {
+            return res;
+          }
+          var forceMap = {};
+          conflictKeys.forEach(function (k) {
+            if (Object.prototype.hasOwnProperty.call(payload, k)) forceMap[k] = true;
+          });
+          conflictForceMergeKeys = forceMap;
+          attempt += 1;
+          return Promise.resolve().then(function () {
+            return syncStore.getDetail(latestId, "auto", conflictKeys.join(","), false, true);
+          }).then(function () {
+            conflictForceMergeKeys = null;
+            return step();
+          }, function (pullErr) {
+            conflictForceMergeKeys = null;
+            return {
+              error: pullErr || err
+            };
+          });
+        }
+        return res;
+      });
+    }
+    return step();
   }
   function pullAutoLatest(syncStore, latest, requestedKeys) {
     if (!syncStore || !latest || !latest.id) return Promise.resolve();
@@ -666,6 +1539,7 @@
     return Promise.resolve(syncStore.getDetail(latestId, "auto", requestedKeys || "all", false, true));
   }
   function isStoreDirty(syncStore, key) {
+    if (conflictForceMergeKeys && conflictForceMergeKeys[key]) return true;
     var pipe = syncStore && syncStore.autoBackupPipe;
     if (!pipe || !key) return false;
     if (Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.indexOf(key) >= 0) return true;
@@ -720,9 +1594,11 @@
     var remainData = {};
     Object.keys(allKeys).forEach(function (k) {
       var keyTs = Object.prototype.hasOwnProperty.call(pipeKeyTs, k) ? pipeKeyTs[k] : curTs;
-      var canDrop = !!uploaded[k] && (curTs === snapTs || keyTs <= snapTs);
+      var effectiveSnapTs = Math.max(snapTs || 0, lastUploadedAttemptTs[k] || 0);
+      var canDrop = !!uploaded[k] && (curTs === snapTs || keyTs <= effectiveSnapTs);
       if (canDrop) {
         delete pipeKeyTs[k];
+        delete lastUploadedAttemptTs[k];
         return;
       }
       if (curKeys.indexOf(k) >= 0) remainKeys.push(k);
@@ -748,20 +1624,22 @@
   function applyRemoteStore(syncStore, store, remoteData) {
     if (!store || !remoteData) return Promise.resolve();
     var key = store.backupFileKey;
+    var uid = currentUid(false);
     if (!isStoreDirty(syncStore, key)) {
       if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
       return Promise.resolve().then(function () {
         return store.mergeRemote(remoteData, true);
       }).then(function () {
         if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        if (uid && (key === "note" || key === "todo")) writeSyncBaseStore(uid, key, remoteData);
       }, function () {
         if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
       });
     }
-    var uid = currentUid(false);
+    var forcedConflict = !!(conflictForceMergeKeys && conflictForceMergeKeys[key]);
     var localRev = readLocalStoreRevs(uid)[key] || "";
     var remoteRev = serverStoreRevs && serverStoreRevs[key] ? String(serverStoreRevs[key]) : "";
-    if (localRev && remoteRev && localRev === remoteRev) {
+    if (!forcedConflict && localRev && remoteRev && localRev === remoteRev) {
       return Promise.resolve();
     }
     if (key === "note") {
@@ -770,7 +1648,8 @@
         list: toJS(store.list),
         checkedId: store.checkedId
       };
-      var merged = mergeNotes(localNote, remoteData);
+      var baseNote = readSyncBaseStore(uid, "note");
+      var merged = mergeNotes(localNote, remoteData, baseNote);
       if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
       try {
         act(function () {
@@ -780,10 +1659,30 @@
       } finally {
         if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
       }
+      if (uid) writeSyncBaseStore(uid, "note", remoteData);
       keepInPipe(syncStore, "note", merged);
       return Promise.resolve();
     }
-    if (key === "todo" || key === "site") {
+    if (key === "todo") {
+      var tPipe = syncStore && syncStore.autoBackupPipe;
+      var localTodo = store.firstSync === false && tPipe && tPipe.data && tPipe.data.todo ? toJS(tPipe.data.todo) : {
+        todoList: toJS(store.todoList)
+      };
+      var baseTodo = readSyncBaseStore(uid, "todo");
+      var mergedTodo = mergeTodos(localTodo, remoteData, baseTodo);
+      if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+      try {
+        act(function () {
+          store.todoList = mergedTodo.todoList;
+        });
+      } finally {
+        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+      }
+      if (uid) writeSyncBaseStore(uid, "todo", remoteData);
+      keepInPipe(syncStore, "todo", mergedTodo);
+      return Promise.resolve();
+    }
+    if (key === "site") {
       if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
       return Promise.resolve().then(function () {
         return store.mergeRemote(remoteData, false);
@@ -1432,11 +2331,159 @@
     });
     return Promise.resolve(store.updateNote(payload));
   }
+  var activeNotePanels = [];
+  var pendingNoteUploads = Object.create(null);
+  var switchedDraftHtml = Object.create(null);
+  function hasPendingUploadsForNote(noteId) {
+    if (!noteId) return false;
+    var keys = Object.keys(pendingNoteUploads);
+    for (var i = 0; i < keys.length; i++) {
+      var entry = pendingNoteUploads[keys[i]];
+      if (entry && entry.noteId === noteId && !entry.canceled) return true;
+    }
+    return false;
+  }
+  function replaceElementWithHtml(el, html) {
+    if (!el || !el.parentNode) return;
+    var parent = el.parentNode;
+    var doc = root.document;
+    if (html && doc && typeof doc.createElement === "function" && typeof doc.createDocumentFragment === "function") {
+      var tmp = doc.createElement("div");
+      tmp.innerHTML = html;
+      var frag = doc.createDocumentFragment();
+      while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+      parent.replaceChild(frag, el);
+    } else {
+      parent.removeChild(el);
+    }
+    if (typeof parent.normalize === "function") parent.normalize();
+  }
+  /**
+   * Strip in-flight uploading placeholders (and any `blob:` image wrappers)
+   * before persisting note HTML to storage/cloud, substituting each active
+   * upload's original selected `savedHtml` so closing a tab mid-upload never
+   * saves broken `blob:` URLs or loses replaced text.
+   */
+  function sanitizeNoteContent(html) {
+    if (typeof html !== "string") return html;
+    if (html.indexOf("uploading") === -1 && html.indexOf("blob:") === -1) return html;
+    var doc = root.document;
+    if (doc && typeof doc.createElement === "function") {
+      var div = doc.createElement("div");
+      if (div && typeof div.querySelectorAll === "function") {
+        div.innerHTML = html;
+        var uploading = div.querySelectorAll("span.note-img-wrapper.uploading, span.uploading[data-picture]");
+        for (var i = 0; i < uploading.length; i++) {
+          var span = uploading[i];
+          var pic = typeof span.getAttribute === "function" && span.getAttribute("data-picture") || "";
+          var entry = pic && pendingNoteUploads[pic];
+          replaceElementWithHtml(span, entry ? entry.savedHtml : "");
+        }
+        var imgs = div.querySelectorAll("img");
+        for (var j = 0; j < imgs.length; j++) {
+          var img = imgs[j];
+          var src = (typeof img.getAttribute === "function" ? img.getAttribute("src") : img.src) || "";
+          if (String(src).indexOf("blob:") === 0) {
+            var wrap = img.parentNode;
+            if (wrap && wrap.classList && wrap.classList.contains("note-img-wrapper")) {
+              var wPic = typeof wrap.getAttribute === "function" && wrap.getAttribute("data-picture") || "";
+              var wEntry = wPic && pendingNoteUploads[wPic];
+              replaceElementWithHtml(wrap, wEntry ? wEntry.savedHtml : "");
+            } else if (wrap) {
+              wrap.removeChild(img);
+            }
+          }
+        }
+        if (typeof div.normalize === "function") div.normalize();
+        return div.innerHTML;
+      }
+    }
+    // Fallback for non-DOM environments (unit tests without full DOM parser).
+    return html.replace(/<span\b[^>]*class="[^"]*\buploading\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi, function (match) {
+      var m = /data-picture="([^"]+)"/i.exec(match);
+      var entry = m && pendingNoteUploads[m[1]];
+      return entry && entry.savedHtml ? entry.savedHtml : "";
+    }).replace(/<span\b[^>]*class="[^"]*\bnote-img-wrapper\b[^"]*"[^>]*>[\s\S]*?src="blob:[^"]*"[\s\S]*?<\/span>/gi, "");
+  }
+  function snapshotOutgoingNote(panel, fromNoteId) {
+    if (!panel || !panel.editBox || !fromNoteId) return;
+    if (switchedDraftHtml[fromNoteId] !== undefined) return;
+    var keys = Object.keys(pendingNoteUploads);
+    var active = [];
+    for (var i = 0; i < keys.length; i++) {
+      var entry = pendingNoteUploads[keys[i]];
+      if (entry && entry.noteId === fromNoteId && !entry.canceled) active.push(entry);
+    }
+    if (!active.length) return;
+    var box = panel.editBox;
+    var anyRemaining = false;
+    active.forEach(function (entry) {
+      if (entry.insertedInDom) {
+        var found = entry.placeholderEl && typeof box.contains === "function" && box.contains(entry.placeholderEl) || typeof box.querySelector === "function" && box.querySelector('span[data-picture="' + entry.placeholderName + '"]');
+        if (!found) {
+          entry.canceled = true;
+          return;
+        }
+      }
+      anyRemaining = true;
+    });
+    if (anyRemaining) {
+      switchedDraftHtml[fromNoteId] = box.innerHTML;
+    }
+  }
+  function beforeNoteSwitch(store, nextId) {
+    try {
+      var fromNoteId = store && store.checkedId ? String(store.checkedId) : "";
+      if (!fromNoteId || fromNoteId === String(nextId || "")) return;
+      for (var i = activeNotePanels.length - 1; i >= 0; i--) {
+        var panel = activeNotePanels[i];
+        if (!panel || panel.isConnected === false && activeNotePanels.length > 4) {
+          activeNotePanels.splice(i, 1);
+          continue;
+        }
+        if (panel.store === store && panel.editBox && (!panel._ipsNoteId || panel._ipsNoteId === fromNoteId)) {
+          snapshotOutgoingNote(panel, fromNoteId);
+        }
+      }
+    } catch (e) {/* switching notes still proceeds */}
+  }
+  function syncNoteEditor(panel, storeContent, normFn) {
+    if (!panel || !panel.editBox) return;
+    var norm = typeof normFn === "function" ? normFn : function (s) {
+      return String(s || "");
+    };
+    var currentNoteId = panel.store && panel.store.checkedNote && panel.store.checkedNote.id ? String(panel.store.checkedNote.id) : "";
+    var prevNoteId = panel._ipsNoteId || "";
+    if (prevNoteId && currentNoteId && prevNoteId !== currentNoteId) {
+      snapshotOutgoingNote(panel, prevNoteId);
+    }
+    if (currentNoteId && prevNoteId === currentNoteId && hasPendingUploadsForNote(currentNoteId)) {
+      if (norm(sanitizeNoteContent(panel.editBox.innerHTML)) === norm(storeContent)) {
+        return;
+      }
+    }
+    panel._ipsNoteId = currentNoteId;
+    if (currentNoteId && switchedDraftHtml[currentNoteId] !== undefined && hasPendingUploadsForNote(currentNoteId)) {
+      panel.editBox.innerHTML = switchedDraftHtml[currentNoteId];
+      delete switchedDraftHtml[currentNoteId];
+      Object.keys(pendingNoteUploads).forEach(function (k) {
+        var entry = pendingNoteUploads[k];
+        if (entry && entry.noteId === currentNoteId && !entry.canceled && typeof panel.editBox.querySelector === "function") {
+          var el = panel.editBox.querySelector('span[data-picture="' + entry.placeholderName + '"]');
+          if (el) entry.placeholderEl = el;
+        }
+      });
+      return;
+    }
+    if (norm(panel.editBox.innerHTML) !== norm(storeContent)) {
+      panel.editBox.innerHTML = storeContent || "<p><br></p>";
+    }
+  }
   /**
    * Safe replacement for SideNotes.handleInsertImg (covers paste, drop, and
-   * toolbar button): preserves selected content if upload fails, and binds
-   * uploads to the original noteId so switching notes mid-upload never crashes
-   * or leaks images into the newly active note.
+   * toolbar button): preserves selected content if upload fails or tab closes,
+   * cancels insertion if the user deletes the placeholder, and preserves exact
+   * replacement position when switching notes mid-upload.
    */
   function handleInsertImg(panel, detail, api) {
     if (!panel || !panel.store || !detail || !detail.file) return Promise.resolve();
@@ -1453,10 +2500,12 @@
     var placeholderName = id + ".png";
     var blobUrl = root.URL.createObjectURL(file);
     var savedFragment = null;
+    var savedHtml = "";
     var placeholderEl = null;
     var width = 0;
     var height = 0;
     var revoked = false;
+    var entry = null;
     var revoke = function () {
       if (revoked) return;
       revoked = true;
@@ -1470,6 +2519,7 @@
     }).then(function (dims) {
       width = dims.width;
       height = dims.height;
+      var insertedInDom = false;
       if (isSameNote()) {
         var doc = root.document;
         var box = panel.editBox;
@@ -1486,6 +2536,11 @@
         }
         if (!range.collapsed) {
           savedFragment = range.extractContents();
+          if (savedFragment && typeof savedFragment.cloneNode === "function" && typeof doc.createElement === "function") {
+            var tmpSaved = doc.createElement("div");
+            tmpSaved.appendChild(savedFragment.cloneNode(true));
+            savedHtml = tmpSaved.innerHTML || "";
+          }
         }
         var loadingSrc = api && api.loadingSrc ? api.loadingSrc : "";
         var placeholderHtml = '<span class="note-img-wrapper uploading" data-width="' + (Number(width) || 0) + '" data-height="' + (Number(height) || 0) + '" data-picture="' + escapeAttr(placeholderName) + '"><img class="main-img" src="' + escapeAttr(blobUrl) + '" />' + (loadingSrc ? '<img class="uploading-text" src="' + escapeAttr(loadingSrc) + '" />' : "") + '</span>';
@@ -1497,6 +2552,8 @@
         while (child = holder.firstChild) last = frag.appendChild(child);
         placeholderEl = last;
         range.insertNode(frag);
+        insertedInDom = true;
+        if (targetNoteId) panel._ipsNoteId = String(targetNoteId);
         if (last && sel) {
           var after = range.cloneRange();
           after.setStartAfter(last);
@@ -1506,6 +2563,18 @@
         }
         if (typeof panel.debounceHandleScrollCursor === "function") panel.debounceHandleScrollCursor();
       }
+      entry = {
+        placeholderName: placeholderName,
+        noteId: String(targetNoteId || ""),
+        savedHtml: savedHtml,
+        savedFragment: savedFragment,
+        width: width,
+        height: height,
+        placeholderEl: placeholderEl,
+        insertedInDom: insertedInDom,
+        canceled: false
+      };
+      pendingNoteUploads[placeholderName] = entry;
       return panel.store.upload(file, id);
     }).then(function (res) {
       var data = res && res.data;
@@ -1515,37 +2584,76 @@
       var url = data.url;
       var picName = typeof data.key === "string" && data.key.split("/")[2] || placeholderName;
       var finishedHtml = buildNoteImageHtml(width, height, picName, url);
+      var currentEntry = pendingNoteUploads[placeholderName] || entry;
+      delete pendingNoteUploads[placeholderName];
       revoke();
+      if (currentEntry && currentEntry.canceled) {
+        if (targetNoteId && !hasPendingUploadsForNote(targetNoteId)) delete switchedDraftHtml[targetNoteId];
+        return null;
+      }
       if (isSameNote()) {
         var box = panel.editBox;
-        var node = placeholderEl && box.contains(placeholderEl) ? placeholderEl : box.querySelector('span[data-picture="' + picName + '"]') || box.querySelector('span[data-picture="' + placeholderName + '"]');
+        var node = currentEntry && currentEntry.placeholderEl && box.contains(currentEntry.placeholderEl) ? currentEntry.placeholderEl : box.querySelector('span[data-picture="' + picName + '"]') || box.querySelector('span[data-picture="' + placeholderName + '"]');
         if (node) {
           finalizePlaceholder(node, picName, url);
-        } else {
-          appendImageNodeToContainer(box, finishedHtml);
+          return Promise.resolve(panel.updateContent({
+            content: box.innerHTML
+          }));
         }
+        if (currentEntry && currentEntry.insertedInDom) {
+          // User explicitly deleted the uploading placeholder while on the note.
+          return null;
+        }
+        appendImageNodeToContainer(box, finishedHtml);
         return Promise.resolve(panel.updateContent({
           content: box.innerHTML
         }));
       }
       if (!targetNoteId) return null;
+      if (switchedDraftHtml[targetNoteId] !== undefined) {
+        var draftDiv = root.document.createElement("div");
+        draftDiv.innerHTML = switchedDraftHtml[targetNoteId];
+        var draftExisting = draftDiv.querySelector('span[data-picture="' + placeholderName + '"]') || draftDiv.querySelector('span[data-picture="' + picName + '"]');
+        if (draftExisting) {
+          finalizePlaceholder(draftExisting, picName, url);
+        } else if (currentEntry && currentEntry.insertedInDom) {
+          if (!hasPendingUploadsForNote(targetNoteId)) delete switchedDraftHtml[targetNoteId];
+          return null;
+        } else {
+          appendImageNodeToContainer(draftDiv, finishedHtml);
+        }
+        var updatedDraft = draftDiv.innerHTML;
+        if (hasPendingUploadsForNote(targetNoteId)) {
+          switchedDraftHtml[targetNoteId] = updatedDraft;
+        } else {
+          delete switchedDraftHtml[targetNoteId];
+        }
+        var cleanHtml = sanitizeNoteContent(updatedDraft);
+        return updateTargetNoteInStore(panel.store, targetNoteId, function () {
+          return cleanHtml;
+        });
+      }
       return updateTargetNoteInStore(panel.store, targetNoteId, function (html) {
         var div = root.document.createElement("div");
         div.innerHTML = html;
         var existing = div.querySelector('span[data-picture="' + placeholderName + '"]') || div.querySelector('span[data-picture="' + picName + '"]');
         if (existing) {
           finalizePlaceholder(existing, picName, url);
+        } else if (currentEntry && currentEntry.insertedInDom) {
+          return null;
         } else {
           appendImageNodeToContainer(div, finishedHtml);
         }
-        return div.innerHTML;
+        return sanitizeNoteContent(div.innerHTML);
       });
     }).then(null, function () {
+      var currentEntry = pendingNoteUploads[placeholderName] || entry;
+      delete pendingNoteUploads[placeholderName];
       revoke();
       showNoteError(api, "upload_image_error", "Failed to upload image");
       if (isSameNote()) {
         var box = panel.editBox;
-        var node = placeholderEl && box.contains(placeholderEl) ? placeholderEl : box.querySelector('span[data-picture="' + placeholderName + '"]');
+        var node = currentEntry && currentEntry.placeholderEl && box.contains(currentEntry.placeholderEl) ? currentEntry.placeholderEl : box.querySelector('span[data-picture="' + placeholderName + '"]');
         if (node) restorePlaceholder(node, savedFragment);
         var cur = panel.store.checkedNote && String(panel.store.checkedNote.content || "");
         if (box.innerHTML !== cur) {
@@ -1556,6 +2664,17 @@
         return null;
       }
       if (!targetNoteId) return null;
+      if (switchedDraftHtml[targetNoteId] !== undefined) {
+        var draftDiv = root.document.createElement("div");
+        draftDiv.innerHTML = switchedDraftHtml[targetNoteId];
+        var draftExisting = draftDiv.querySelector('span[data-picture="' + placeholderName + '"]');
+        if (draftExisting) replaceElementWithHtml(draftExisting, savedHtml);
+        if (hasPendingUploadsForNote(targetNoteId)) {
+          switchedDraftHtml[targetNoteId] = draftDiv.innerHTML;
+        } else {
+          delete switchedDraftHtml[targetNoteId];
+        }
+      }
       return updateTargetNoteInStore(panel.store, targetNoteId, function (html) {
         if (html.indexOf(placeholderName) === -1) return null;
         var div = root.document.createElement("div");
@@ -1732,6 +2851,8 @@
       timer: 0
     };
     notePanels.set(panel, state);
+    activeNotePanels.push(panel);
+    panel._ipsNoteId = panel.store && panel.store.checkedNote && panel.store.checkedNote.id ? String(panel.store.checkedNote.id) : "";
     // Ahead of the editor's own paste handler, which only takes text.
     panel.addEventListener("paste", function (ev) {
       pastePicture(panel, ev);
@@ -1803,13 +2924,25 @@
     cloudMissing: cloudMissing,
     onSyncList: onSyncList,
     onAutoBackupDone: onAutoBackupDone,
+    runAutoBackup: runAutoBackup,
+    buildExpectedRevs: buildExpectedRevs,
     onDownloadApplied: onDownloadApplied,
+    onEmptyCloud: onEmptyCloud,
+    onRecoveredChange: onRecoveredChange,
+    markSessionRecovered: markSessionRecovered,
+    isSessionRecovered: isSessionRecovered,
+    ensureRecovered: ensureRecovered,
+    guardStoreRollback: guardStoreRollback,
+    guardStoreWrite: guardStoreWrite,
+    beforeStoreRollback: beforeStoreRollback,
+    beforeStoreWrite: beforeStoreWrite,
     pullAutoLatest: pullAutoLatest,
     applyRemoteStore: applyRemoteStore,
     recordPipePush: recordPipePush,
     cleanupPipe: cleanupPipe,
     clearStoreRevs: clearStoreRevs,
     mergeNotes: mergeNotes,
+    mergeTodos: mergeTodos,
     adoptGarden: adoptGarden,
     normalize: normalize,
     beforeMerge: beforeMerge,
@@ -1824,6 +2957,9 @@
     uploadTokenStale: uploadTokenStale,
     attachNotes: attachNotes,
     handleInsertImg: handleInsertImg,
+    sanitizeNoteContent: sanitizeNoteContent,
+    beforeNoteSwitch: beforeNoteSwitch,
+    syncNoteEditor: syncNoteEditor,
     state: state,
     // exported for tests
     _: {
@@ -1862,12 +2998,21 @@
       },
       isPicture: isPicture,
       mergeNotes: mergeNotes,
+      mergeTodos: mergeTodos,
       normalizeStoreRevs: normalizeStoreRevs,
       staleStoreKeys: staleStoreKeys,
       readLocalStoreRevs: readLocalStoreRevs,
       writeLocalStoreRevs: writeLocalStoreRevs,
+      readSyncBaseStore: readSyncBaseStore,
+      writeSyncBaseStore: writeSyncBaseStore,
       serverStoreRevs: function () {
         return serverStoreRevs;
+      },
+      pendingNoteUploads: function () {
+        return pendingNoteUploads;
+      },
+      switchedDraftHtml: function () {
+        return switchedDraftHtml;
       },
       insertPictures: insertPictures,
       handleInsertImg: handleInsertImg

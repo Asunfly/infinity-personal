@@ -19,6 +19,7 @@ const {
 const {
   publicUser, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser, bumpTokenEpoch,
+  withImmediateTransaction,
   addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
   listSyncEvents, getStoreRevs,
   listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
@@ -342,10 +343,10 @@ function latestSnapshot(uid, type) {
 /** Complete the record being committed in `dir`: every key it did not
  * upload is taken over from the newest copy (a hard link where the
  * filesystem has them, a copy otherwise). Returns all keys of the record. */
-function carryForward(uid, type, dir, uploaded) {
+function carryForward(uid, type, dir, uploaded, snapshot = latestSnapshot(uid, type)) {
   const keys = uploaded.slice();
   const base = syncTypeDir(uid, type);
-  for (const [k, recordId] of latestSnapshot(uid, type)) {
+  for (const [k, recordId] of snapshot) {
     if (keys.length >= SNAPSHOT_MAX_KEYS) break;
     if (keys.includes(k)) continue;
     const src = safeJoin(base, `${recordId}/${k}.json`);
@@ -1337,29 +1338,70 @@ document.getElementById("ok").onclick = function(){
     if (!uploaded.length) {
       return sendJson(res, 200, errEnvelope(4000, "backup upload not found"), req.headers.origin);
     }
-    if (!findBackup(uid, type, String(recordTime))) {
-      const known = type === "auto" ? latestSnapshot(uid, type) : null;
-      const keys = type === "auto" ? carryForward(uid, type, dir, uploaded) : uploaded;
-      // A store the cloud held no copy of (when the cloud already has a snapshot)
-      // is being restored, not changed (see BACKUP_STORES): it must not replace
-      // what the other devices of the account have, so it does not count as
-      // uploaded-after-`base`. On the very first backup (`known.size === 0`),
-      // every uploaded store is fresh so initial per-store revisions are stored.
-      const fresh = known && known.size ? uploaded.filter((k) => known.has(k)) : uploaded;
-      addBackup(uid, type, String(recordTime), "pc", keys, recordTime, fresh);
+    // Optional optimistic CAS map: `{ [storeKey]: "<recordIdOrEmpty>" }`.
+    // Omitting it or sending a non-object preserves legacy client behavior.
+    const expectedRevs = body.expected_revs && typeof body.expected_revs === "object" && !Array.isArray(body.expected_revs)
+      ? body.expected_revs : null;
+    const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
+    const recId = String(recordTime);
+
+    const outcome = withImmediateTransaction(({ abort }) => {
+      // Idempotent retry: if this exact recordTime is already committed, do not
+      // treat it as a conflict or insert a duplicate backup row.
+      if (!findBackup(uid, type, recId)) {
+        const known = type === "auto" ? latestSnapshot(uid, type) : null;
+        if (type === "auto" && expectedRevs) {
+          const currentRevs = activeStoreRevs(uid, type, known);
+          const conflictKeys = [];
+          for (const k of uploaded) {
+            if (!Object.prototype.hasOwnProperty.call(expectedRevs, k)) continue;
+            const cur = currentRevs[k] ? String(currentRevs[k]) : "";
+            const rawExp = expectedRevs[k];
+            const exp = (typeof rawExp === "string" || typeof rawExp === "number") && rawExp
+              ? String(rawExp).trim() : "";
+            if (cur && cur !== exp) conflictKeys.push(k);
+          }
+          if (conflictKeys.length > 0) {
+            const meta = listBackups(uid, type).map(fmt);
+            abort({ conflict: true, conflictKeys, currentRevs, meta });
+          }
+        }
+        const keys = type === "auto" ? carryForward(uid, type, dir, uploaded, known) : uploaded;
+        // A store the cloud held no copy of (when the cloud already has a snapshot)
+        // is being restored, not changed (see BACKUP_STORES): it must not replace
+        // what the other devices of the account have, so it does not count as
+        // uploaded-after-`base`. On the very first backup (`known.size === 0`),
+        // every uploaded store is fresh so initial per-store revisions are stored.
+        const fresh = known && known.size ? uploaded.filter((k) => known.has(k)) : uploaded;
+        addBackup(uid, type, recId, "pc", keys, recordTime, fresh);
+      }
+      const prunedIds = pruneBackups(uid, type, 3);
+      const store_revs = type === "auto"
+        ? activeStoreRevs(uid, type, latestSnapshot(uid, type))
+        : getStoreRevs(uid, type);
+      const meta = listBackups(uid, type).map(fmt);
+      return { conflict: false, prunedIds, store_revs, meta };
+    });
+
+    if (outcome.conflict) {
+      // Remove the rejected upload directory so no orphan directory stays behind.
+      removeBackupFiles(uid, type, recId);
+      return sendJson(res, 200, {
+        code: 4009,
+        message: "sync conflict",
+        data: { conflict_keys: outcome.conflictKeys, store_revs: outcome.currentRevs },
+        meta: outcome.meta,
+      }, req.headers.origin);
     }
+
     let pruned = false;
-    for (const recordId of pruneBackups(uid, type, 3)) {
+    for (const recordId of outcome.prunedIds) {
       removeBackupFiles(uid, type, recordId);
       pruned = true;
     }
     pruneOrphanSyncDirs(uid, type);
     if (pruned) reclaimPendingUploads(uid, uploadCleanupDeps(me));
-    const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
-    const store_revs = type === "auto"
-      ? activeStoreRevs(uid, type, latestSnapshot(uid, type))
-      : getStoreRevs(uid, type);
-    return sendJson(res, 200, envelope({ store_revs }, listBackups(uid, type).map(fmt)), req.headers.origin);
+    return sendJson(res, 200, envelope({ store_revs: outcome.store_revs }, outcome.meta), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/download_url") {
     const id = str(q.get("id"), 32) || "latest";

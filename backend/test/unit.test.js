@@ -1363,3 +1363,155 @@ test("routes: /weather/forecast returns HTTP 200 with stale metadata on expired 
     db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
   }
 });
+
+test("db: withImmediateTransaction commits, aborts cleanly, rolls back on throw, and supports nested savepoints", () => {
+  const uid = "u-tx-test";
+  // 1. Normal commit (including addBackup's inner SAVEPOINT sp_add_backup)
+  const committed = db.withImmediateTransaction(() => {
+    db.addBackup(uid, "auto", "3001", "pc", ["note"], 3001, ["note"]);
+    return "ok";
+  });
+  assert.equal(committed, "ok");
+  assert.equal(db.db.isTransaction, false);
+  assert.deepEqual(db.getStoreRevs(uid, "auto"), { note: "3001" });
+
+  // 2. Clean abort rolls back inner writes and returns the abort value
+  const aborted = db.withImmediateTransaction(({ abort }) => {
+    db.addBackup(uid, "auto", "3002", "pc", ["note"], 3002, ["note"]);
+    assert.equal(db.getStoreRevs(uid, "auto").note, "3002");
+    abort({ conflict: true });
+  });
+  assert.deepEqual(aborted, { conflict: true });
+  assert.equal(db.db.isTransaction, false);
+  assert.equal(db.findBackup(uid, "auto", "3002"), null);
+  assert.deepEqual(db.getStoreRevs(uid, "auto"), { note: "3001" });
+
+  // 3. Thrown error rolls back writes and rethrows
+  assert.throws(() => {
+    db.withImmediateTransaction(() => {
+      db.addBackup(uid, "auto", "3003", "pc", ["note"], 3003, ["note"]);
+      throw new Error("boom");
+    });
+  }, /boom/);
+  assert.equal(db.db.isTransaction, false);
+  assert.equal(db.findBackup(uid, "auto", "3003"), null);
+
+  // 4. Nested transaction uses SAVEPOINT: inner abort rolls back only inner writes
+  const nestedRes = db.withImmediateTransaction(() => {
+    db.addBackup(uid, "auto", "3004", "pc", ["setting"], 3004, ["setting"]);
+    const inner = db.withImmediateTransaction(({ abort }) => {
+      db.addBackup(uid, "auto", "3005", "pc", ["todo"], 3005, ["todo"]);
+      abort("inner-aborted");
+    });
+    assert.equal(inner, "inner-aborted");
+    return "outer-committed";
+  });
+  assert.equal(nestedRes, "outer-committed");
+  assert.equal(db.db.isTransaction, false);
+  assert.ok(db.findBackup(uid, "auto", "3004"));
+  assert.equal(db.findBackup(uid, "auto", "3005"), null);
+  assert.deepEqual(db.getStoreRevs(uid, "auto"), { note: "3001", setting: "3004" });
+});
+
+test("routes: POST /v2/sync/done optimistic CAS (expected_revs), conflict cleanup, and idempotent retry", async () => {
+  const { handle } = require("../src/routes");
+  const user = db.createUser({ email: "cas-unit@test.local", password: "x", name: "CAS" });
+  const { token } = issueTokens(user.uid);
+  const syncBase = path.join(cfg.uploadDir, "sync", user.uid, "auto");
+
+  const stageFiles = (recId, map) => {
+    const dir = path.join(syncBase, String(recId));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [k, v] of Object.entries(map)) {
+      fs.writeFileSync(path.join(dir, `${k}.json`), JSON.stringify(v));
+    }
+    return dir;
+  };
+  const callDone = async (body) => {
+    const req = {
+      method: "POST",
+      headers: { host: "127.0.0.1:17841", authorization: `Bearer ${token}` },
+      socket: { remoteAddress: "127.0.0.1" },
+    };
+    const res = mockRes();
+    const u = new URL("http://127.0.0.1:17841/v2/sync/done");
+    await handle(req, res, u, body, Buffer.from(JSON.stringify(body)));
+    return { status: res.status, json: JSON.parse(res.body) };
+  };
+
+  // T0 initial commit with expected_revs: ""
+  stageFiles(1700000000000, { note: { v: 0 }, setting: { v: 0 } });
+  const r0 = await callDone({
+    type: "auto", keys: "note,setting", record_time: 1700000000000,
+    expected_revs: { note: "", setting: "" },
+  });
+  assert.equal(r0.status, 200);
+  assert.equal(r0.json.code, 0);
+  assert.deepEqual(r0.json.data.store_revs, { note: "1700000000000", setting: "1700000000000" });
+
+  // T1 Device A updates note with matching expected_revs
+  stageFiles(1700000000100, { note: { v: "A1" } });
+  const r1 = await callDone({
+    type: "auto", keys: "note", record_time: 1700000000100,
+    expected_revs: { note: "1700000000000" },
+  });
+  assert.equal(r1.json.code, 0);
+  assert.deepEqual(r1.json.data.store_revs, { note: "1700000000100", setting: "1700000000000" });
+
+  // Stale Device B tries to upload note with T0 -> 4009 + rejected dir removed + A's snapshot intact
+  const staleDir = stageFiles(1700000000200, { note: { v: "B-stale" } });
+  const rStale = await callDone({
+    type: "auto", keys: "note", record_time: 1700000000200,
+    expected_revs: { note: "1700000000000" },
+  });
+  assert.equal(rStale.status, 200);
+  assert.equal(rStale.json.code, 4009);
+  assert.equal(rStale.json.message, "sync conflict");
+  assert.deepEqual(rStale.json.data.conflict_keys, ["note"]);
+  assert.deepEqual(rStale.json.data.store_revs, { note: "1700000000100", setting: "1700000000000" });
+  assert.deepEqual(rStale.json.meta.map((m) => m._id), ["1700000000100", "1700000000000"]);
+  assert.equal(fs.existsSync(staleDir), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(syncBase, "1700000000100", "note.json"), "utf8")), { v: "A1" });
+
+  // Empty expected_revs ("") when cloud has T1 -> 4009 + dir removed
+  const emptyDir = stageFiles(1700000000250, { note: { v: "B-empty" } });
+  const rEmpty = await callDone({
+    type: "auto", keys: "note", record_time: 1700000000250,
+    expected_revs: { note: "" },
+  });
+  assert.equal(rEmpty.json.code, 4009);
+  assert.deepEqual(rEmpty.json.data.conflict_keys, ["note"]);
+  assert.equal(fs.existsSync(emptyDir), false);
+
+  // Partial non-conflicting upload: Device B uploads setting at T0 -> succeeds with note=T1, setting=T2
+  stageFiles(1700000000300, { setting: { v: "B2" } });
+  const r2 = await callDone({
+    type: "auto", keys: "setting", record_time: 1700000000300,
+    expected_revs: { setting: "1700000000000" },
+  });
+  assert.equal(r2.json.code, 0);
+  assert.deepEqual(r2.json.data.store_revs, { note: "1700000000100", setting: "1700000000300" });
+
+  // Idempotent duplicate retry of T1 with original expected_revs -> code 0 (not 4009)
+  const rRetry = await callDone({
+    type: "auto", keys: "note", record_time: 1700000000100,
+    expected_revs: { note: "1700000000000" },
+  });
+  assert.equal(rRetry.json.code, 0);
+  assert.equal(rRetry.json.meta.filter((m) => m._id === "1700000000100").length, 1);
+  assert.equal(fs.existsSync(path.join(syncBase, "1700000000100", "note.json")), true);
+
+  // Omitted & invalid expected_revs -> legacy backward-compatible commit
+  stageFiles(1700000000400, { note: { v: "legacy" } });
+  const rLegacy = await callDone({ type: "auto", keys: "note", record_time: 1700000000400 });
+  assert.equal(rLegacy.json.code, 0);
+  assert.equal(rLegacy.json.data.store_revs.note, "1700000000400");
+
+  stageFiles(1700000000500, { note: { v: "legacy-invalid-rev" } });
+  const rBadRev = await callDone({
+    type: "auto", keys: "note", record_time: 1700000000500,
+    expected_revs: "invalid",
+  });
+  assert.equal(rBadRev.json.code, 0);
+  assert.equal(rBadRev.json.data.store_revs.note, "1700000000500");
+});

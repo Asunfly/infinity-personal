@@ -565,14 +565,15 @@ test("applyRemoteStore: protects dirty offline edits, auto-merges notes, merges 
   assert.ok(sync.autoBackupPipe.websocketKeys.includes("note"));
   assert.deepEqual(sync.autoBackupPipe.data.note.list.map((n) => n.id).sort(), ["nA", "nB"]);
 
-  // 2. Dirty todo & site with changed remote rev -> mergeRemote(remote, false) + stays queued
+  // 2. Dirty todo uses 3-way mergeTodos; dirty site uses mergeRemote(remote, false) + stays queued
   const calls = [];
   const todoStore = {
     backupFileKey: "todo",
+    firstSync: true,
+    todoList: [{ todoId: "t-local", text: "Local task", done: false, updatetime: 100 }],
     stopAutoBackupReaction() {},
     restartAutoBackupReaction() {},
-    mergeRemote(remote, overwrite) { calls.push(["todo", overwrite]); },
-    async getBackupData() { return { todoList: ["merged"] }; },
+    mergeRemote() { throw new Error("must use mergeTodos, not overwrite"); },
   };
   const siteStore = {
     backupFileKey: "site",
@@ -581,9 +582,12 @@ test("applyRemoteStore: protects dirty offline edits, auto-merges notes, merges 
     mergeRemote(remote, overwrite) { calls.push(["site", overwrite]); },
     async getBackupData() { return { sites: [["merged"]] }; },
   };
-  await ips.applyRemoteStore(sync, todoStore, { todoList: ["r"] });
+  await ips.applyRemoteStore(sync, todoStore, {
+    todoList: [{ todoId: "t-remote", text: "Remote task", done: true, updatetime: 200 }],
+  });
   await ips.applyRemoteStore(sync, siteStore, { sites: [["r"]] });
-  assert.deepEqual(calls, [["todo", false], ["site", false]]);
+  assert.deepEqual(todoStore.todoList.map((t) => t.todoId).sort(), ["t-local", "t-remote"]);
+  assert.deepEqual(calls, [["site", false]]);
   assert.ok(sync.autoBackupPipe.websocketKeys.includes("todo"));
   assert.ok(sync.autoBackupPipe.websocketKeys.includes("site"));
 
@@ -726,4 +730,336 @@ test("handleInsertImg: failed upload (resolved empty data) restores selection, r
   assert.equal(replaced && replaced.el, placeholder);
   assert.equal(normalized, true);
   assert.equal(updateCalled, false);
+});
+
+test("mergeNotes 3-way: honors offline & online deletes, edit beats stale delete, preserves pinning + orthogonal edits", () => {
+  const base = {
+    list: [
+      { id: "del-offline", title: "Base1", content: "<p>1</p>", sticky: false, updatetime: 100 },
+      { id: "del-online", title: "Base2", content: "<p>2</p>", sticky: false, updatetime: 100 },
+      { id: "edit-vs-del-local", title: "Base3", content: "<p>3</p>", sticky: false, updatetime: 100 },
+      { id: "edit-vs-del-remote", title: "Base4", content: "<p>4</p>", sticky: false, updatetime: 100 },
+      { id: "pin-remote", title: "Baseline", content: "<p>B</p>", sticky: false, updatetime: 100 },
+      { id: "ortho", title: "Ortho", content: "<p>Old</p>", sticky: false, updatetime: 100 },
+    ],
+  };
+  const local = {
+    checkedId: "pin-remote",
+    list: [
+      { id: "add-local", title: "Local Add", content: "<p>LA</p>", sticky: false, updatetime: 200 },
+      // del-offline removed locally
+      { id: "del-online", title: "Base2", content: "<p>2</p>", sticky: false, updatetime: 100 },
+      { id: "edit-vs-del-local", title: "Base3 Edited", content: "<p>3-new</p>", sticky: false, updatetime: 250 },
+      // edit-vs-del-remote removed locally
+      { id: "pin-remote", title: "Baseline", content: "<p>B</p>", sticky: false, updatetime: 100 },
+      { id: "ortho", title: "Ortho", content: "<p>Local Text</p>", sticky: false, updatetime: 220 },
+    ],
+  };
+  const remote = {
+    checkedId: "add-remote",
+    list: [
+      { id: "add-remote", title: "Remote Add", content: "<p>RA</p>", sticky: false, updatetime: 210 },
+      { id: "del-offline", title: "Base1", content: "<p>1</p>", sticky: false, updatetime: 100 },
+      // del-online removed remotely
+      // edit-vs-del-local removed remotely
+      { id: "edit-vs-del-remote", title: "Base4 Edited", content: "<p>4-new</p>", sticky: false, updatetime: 260 },
+      { id: "pin-remote", title: "Baseline", content: "<p>B</p>", sticky: true, updatetime: 230 },
+      { id: "ortho", title: "Ortho", content: "<p>Old</p>", sticky: true, updatetime: 215 },
+    ],
+  };
+  const merged = IPS.mergeNotes(local, remote, base);
+  const byId = Object.fromEntries(merged.list.map((n) => [n.id, n]));
+  assert.deepEqual(Object.keys(byId).sort(), [
+    "add-local", "add-remote", "edit-vs-del-local", "edit-vs-del-remote", "ortho", "pin-remote",
+  ]);
+  assert.equal(byId["pin-remote"].sticky, true);
+  assert.equal(byId["ortho"].content, "<p>Local Text</p>");
+  assert.equal(byId["ortho"].sticky, true);
+  assert.equal(byId["edit-vs-del-local"].title, "Base3 Edited");
+  assert.equal(byId["edit-vs-del-remote"].title, "Base4 Edited");
+  assert.equal(merged.checkedId, "pin-remote");
+});
+
+test("mergeTodos 3-way: honors deletes, adds, done toggles, edit-vs-delete, and 2-way fallback", () => {
+  const base = {
+    todoList: [
+      { todoId: "old-task", text: "old-task", done: false, updatetime: 100 },
+      { todoId: "finish-me", text: "finish-me", done: false, updatetime: 100 },
+      { todoId: "offline-del", text: "offline-del", done: false, updatetime: 100 },
+      { todoId: "ortho-t", text: "Original", done: false, updatetime: 100 },
+    ],
+  };
+  const local = {
+    todoList: [
+      { todoId: "local-task", text: "local-task", done: false, updatetime: 200 },
+      { todoId: "old-task", text: "old-task", done: false, updatetime: 100 },
+      { todoId: "finish-me", text: "finish-me", done: false, updatetime: 100 },
+      { todoId: "ortho-t", text: "Renamed", done: false, updatetime: 210 },
+    ],
+  };
+  const remote = {
+    todoList: [
+      { todoId: "online-task", text: "online-task", done: false, updatetime: 205 },
+      { todoId: "finish-me", text: "finish-me", done: true, updatetime: 220 },
+      { todoId: "offline-del", text: "offline-del", done: false, updatetime: 100 },
+      { todoId: "ortho-t", text: "Original", done: true, updatetime: 215 },
+    ],
+  };
+  const merged = IPS.mergeTodos(local, remote, base);
+  const byId = Object.fromEntries(merged.todoList.map((t) => [t.todoId, t]));
+  assert.deepEqual(Object.keys(byId).sort(), ["finish-me", "local-task", "online-task", "ortho-t"]);
+  assert.equal(byId["finish-me"].done, true);
+  assert.equal(byId["ortho-t"].text, "Renamed");
+  assert.equal(byId["ortho-t"].done, true);
+
+  // Without baseData: 2-way non-destructive fallback keeps everything.
+  const fallback = IPS.mergeTodos(local, remote, null);
+  assert.deepEqual(fallback.todoList.map((t) => t.todoId).sort(), [
+    "finish-me", "local-task", "offline-del", "old-task", "online-task", "ortho-t",
+  ]);
+});
+
+test("buildExpectedRevs & runAutoBackup: 4009 conflict pulls conflict_keys, merges 3-way, retries with fresh rev, and cleans pipe", async () => {
+  const storage = makeStorage();
+  const ips = load({ localStorage: storage });
+  const noteStore = {
+    backupFileKey: "note",
+    firstSync: true,
+    list: [
+      { id: "n0", title: "baseline", content: "<p>baseline</p>", updatetime: 100 },
+      { id: "n1", title: "offline-new", content: "<p>offline</p>", updatetime: 200 },
+    ],
+    checkedId: "n1",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    async getBackupData() { return { list: this.list, checkedId: this.checkedId }; },
+  };
+  const uploads = [];
+  const pulls = [];
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "T0",
+    waitMergeId: null,
+    syncFail: false,
+    syncFailMsg: "",
+    autosSyncList: [{ id: "T0" }],
+    autoBackupPipe: {
+      data: { note: { list: noteStore.list, checkedId: "n1" } },
+      websocketKeys: ["note"],
+      timestamp: 1000,
+    },
+    async toSync(_auto, payload) {
+      const expected = ips.buildExpectedRevs(Object.keys(payload));
+      uploads.push({ expected, titles: payload.note.list.map((n) => n.title) });
+      if (uploads.length === 1) {
+        return {
+          error: {
+            code: 4009,
+            message: "sync conflict",
+            data: { conflict_keys: ["note"], store_revs: { note: "T1" } },
+            meta: [{ _id: "T1" }],
+          },
+        };
+      }
+      return { data: [{ id: "T2" }], store_revs: { note: "T2" } };
+    },
+    async getDetail(id, type, keys) {
+      pulls.push({ id, type, keys });
+      const remoteNote = {
+        list: [
+          { id: "n0", title: "baseline", content: "<p>baseline</p>", updatetime: 100 },
+          { id: "n2", title: "other-device", content: "<p>other</p>", updatetime: 210 },
+        ],
+        checkedId: "n2",
+      };
+      await ips.applyRemoteStore(sync, noteStore, remoteNote);
+      ips.onDownloadApplied(sync, ["note"], id, { note: remoteNote });
+    },
+  };
+  const user = { isLogin: true, userInfo: { uid: "u-cas" } };
+  ips.attachSync(sync, () => user, [noteStore], { i: (fn) => fn(), j: (v) => v });
+  ips._.writeLocalStoreRevs("u-cas", { note: "T0" });
+  ips._.writeSyncBaseStore("u-cas", "note", { list: [{ id: "n0", title: "baseline", content: "<p>baseline</p>", updatetime: 100 }] });
+
+  let setList = null;
+  const res = await ips.runAutoBackup(sync, { note: await noteStore.getBackupData() }, "note", (d) => { setList = d; });
+  assert.equal(res.error, undefined);
+  assert.deepEqual(setList, [{ id: "T2" }]);
+  assert.deepEqual(pulls, [{ id: "T1", type: "auto", keys: "note" }]);
+  assert.equal(uploads.length, 2);
+  assert.deepEqual(uploads[0].expected, { note: "T0" });
+  assert.deepEqual(uploads[1].expected, { note: "T1" });
+  assert.deepEqual(uploads[1].titles.sort(), ["baseline", "offline-new", "other-device"]);
+  assert.deepEqual(ips._.readLocalStoreRevs("u-cas"), { note: "T2" });
+
+  // cleanupPipe MUST clear "note" cleanly even though conflict merge called keepInPipe!
+  ips.cleanupPipe(sync, 1000, ["note"]);
+  assert.deepEqual(sync.autoBackupPipe.websocketKeys, []);
+});
+
+test("two-tab recovery guards: isSessionRecovered, beforeStoreRollback, beforeStoreWrite, and logout reset", () => {
+  const storage = makeStorage();
+  const ips = load({ localStorage: storage });
+  const user = { isLogin: true, userInfo: { uid: "u-tabs" } };
+  const sync = { isOpenSync: true, isRecovered: false, waitMergeId: null, firstSync: true, autosSyncList: [] };
+  ips.attachSync(sync, () => user, [], { i: (fn) => fn(), j: (v) => v });
+
+  assert.equal(ips.isSessionRecovered(), false);
+  ips.markSessionRecovered();
+  assert.equal(ips.isSessionRecovered(), true);
+
+  // Lagging tab attempting to roll back stale isRecovered: false gets upgraded to true
+  const incoming = { isRecovered: false, syncId: "" };
+  ips.beforeStoreRollback("store-sync", incoming, sync, false);
+  assert.equal(incoming.isRecovered, true);
+
+  // Lagging tab attempting to write isRecovered: false gets upgraded + heals store
+  const snap = { isRecovered: false, isOpenSync: true };
+  ips.beforeStoreWrite("store-sync", snap, sync);
+  assert.equal(snap.isRecovered, true);
+  assert.equal(sync.isRecovered, true);
+
+  // Logout clears stamp and allows isRecovered: false again
+  user.isLogin = false;
+  ips.clearStoreRevs();
+  assert.equal(ips.isSessionRecovered(), false);
+  const afterLogout = { isRecovered: false };
+  ips.beforeStoreRollback("store-sync", afterLogout, sync, false);
+  assert.equal(afterLogout.isRecovered, false);
+});
+
+test("two-tab recovery guards: respects sync-off rollback, account switch (u1 -> u2), and two-tab logout race", () => {
+  const storage = makeStorage();
+  const ips = load({ localStorage: storage });
+  const user = { isLogin: true, userInfo: { uid: "u1" } };
+  const sync = { isOpenSync: true, isRecovered: true, waitMergeId: null, firstSync: true, autosSyncList: [] };
+  ips.attachSync(sync, () => user, [], { i: (fn) => fn(), j: (v) => v });
+  ips.markSessionRecovered();
+  assert.equal(storage.getItem("ips-recovered:u1"), "1");
+
+  // 1. Sync-off: Tab A disables sync & clears ips-recovered:u1; Tab B still has
+  // local isOpenSync=true, isRecovered=true when rolling back {isOpenSync:false, isRecovered:false}.
+  storage.removeItem("ips-recovered:u1");
+  const syncOffIncoming = { isOpenSync: false, isRecovered: false, waitMergeId: null };
+  ips.beforeStoreRollback("store-sync", syncOffIncoming, sync, false);
+  assert.equal(syncOffIncoming.isRecovered, false);
+  assert.equal(storage.getItem("ips-recovered:u1"), null);
+
+  // Also test sync-off even if localStorage stamp wasn't cleared yet (explicit incoming.isOpenSync === false)
+  storage.setItem("ips-recovered:u1", "1");
+  const syncOffExplicit = { isOpenSync: false, isRecovered: false, waitMergeId: null };
+  ips.beforeStoreRollback("store-sync", syncOffExplicit, sync, false);
+  assert.equal(syncOffExplicit.isRecovered, false);
+  const syncOffWrite = { isOpenSync: false, isRecovered: false, waitMergeId: null };
+  ips.beforeStoreWrite("store-sync", syncOffWrite, sync);
+  assert.equal(syncOffWrite.isRecovered, false);
+
+  // 2. Account switch (u1 -> u2): Tab B still has stale sync.isRecovered=true from u1,
+  // store-user switches to unrecovered u2 (no ips-recovered:u2), then store-sync rolls back isRecovered=false.
+  user.userInfo.uid = "u2";
+  sync.isOpenSync = true;
+  sync.isRecovered = true;
+  assert.equal(ips.isSessionRecovered(), false);
+  const switchIncoming = { isOpenSync: true, isRecovered: false, waitMergeId: null };
+  ips.beforeStoreRollback("store-sync", switchIncoming, sync, false);
+  assert.equal(switchIncoming.isRecovered, false);
+  assert.equal(storage.getItem("ips-recovered:u2"), null);
+
+  // 3. Two-tab logout race: Tab A logs out of u1 and clears ips-recovered:u1;
+  // tabs-sync("store-sync") reaches Tab B before store-user flips isLogin=false.
+  user.userInfo.uid = "u1";
+  user.isLogin = true;
+  sync.isOpenSync = true;
+  sync.isRecovered = true;
+  storage.removeItem("ips-recovered:u1");
+  const logoutRaceIncoming = { isOpenSync: true, isRecovered: false, waitMergeId: null };
+  ips.beforeStoreRollback("store-sync", logoutRaceIncoming, sync, false);
+  assert.equal(logoutRaceIncoming.isRecovered, false);
+  assert.equal(storage.getItem("ips-recovered:u1"), null);
+
+  // 4. Write with isOpenSync=false & isRecovered=true must not stamp ips-recovered
+  const syncOffTrueWrite = { isOpenSync: false, isRecovered: true, waitMergeId: null };
+  ips.beforeStoreWrite("store-sync", syncOffTrueWrite, sync);
+  assert.equal(storage.getItem("ips-recovered:u1"), null);
+});
+
+test("note image safety: sanitizeNoteContent strips uploading blob: and restores savedHtml; clear-pending cancels deleted upload", async () => {
+  const ips = load();
+  // Seed a pending upload entry via internal state to verify regex fallback sanitization
+  ips._.pendingNoteUploads()["note-u1.png"] = {
+    placeholderName: "note-u1.png",
+    noteId: "n1",
+    savedHtml: "SAVED TEXT",
+    insertedInDom: true,
+    canceled: false,
+  };
+  const dirty = '<p>alpha <span class="note-img-wrapper uploading" data-width="300" data-height="100" data-picture="note-u1.png"><img class="main-img" src="blob:http://127.0.0.1/abc" /></span>ADDED omega</p>';
+  const clean = ips.sanitizeNoteContent(dirty);
+  assert.equal(clean, "<p>alpha SAVED TEXTADDED omega</p>");
+  assert.equal(clean.includes("blob:"), false);
+  assert.equal(clean.includes("uploading"), false);
+
+  // Finalized image (no uploading class, http url) is preserved untouched
+  const finalized = '<p>alpha <span class="note-img-wrapper" data-width="300" data-height="100" data-picture="ok.png"><img class="main-img" src="http://127.0.0.1/files/ok.png"></span>ADDED omega</p>';
+  assert.equal(ips.sanitizeNoteContent(finalized), finalized);
+
+  // clear-pending: user removes placeholder before upload resolves -> upload does NOT append image
+  let boxDeletedPlaceholder = false;
+  let updateCalls = 0;
+  const placeholder = {
+    classList: { remove() {} },
+    setAttribute() {},
+    querySelector() { return null; },
+  };
+  const fakeBox = {
+    innerHTML: "<p>ONLY TEXT</p>",
+    contains(n) { return !boxDeletedPlaceholder && n === placeholder; },
+    querySelector() { return boxDeletedPlaceholder ? null : placeholder; },
+    appendChild() { throw new Error("must not append after user deleted placeholder"); },
+  };
+  const fakeRange = {
+    collapsed: true,
+    commonAncestorContainer: fakeBox,
+    insertNode() {},
+    cloneRange() { return { setStartAfter() {}, collapse() {} }; },
+  };
+  const fakeDoc = {
+    createElement() {
+      let child = placeholder;
+      return {
+        set innerHTML(_) {},
+        get firstChild() { const c = child; child = null; return c; },
+      };
+    },
+    createDocumentFragment() {
+      return { appendChild(c) { return c; } };
+    },
+  };
+  const ips2 = load({
+    document: fakeDoc,
+    URL: { createObjectURL() { return "blob:clear-1"; }, revokeObjectURL() {} },
+    Image: class { set src(_) { this.width = 100; this.height = 50; queueMicrotask(() => this.onload && this.onload()); } },
+    getSelection() { return { rangeCount: 1, getRangeAt() { return fakeRange; }, removeAllRanges() {}, addRange() {} }; },
+  });
+  const panel = {
+    editBox: fakeBox,
+    store: {
+      checkedNote: { id: "n1", content: "<p>ONLY TEXT</p>" },
+      list: [{ id: "n1", content: "<p>ONLY TEXT</p>" }],
+      async upload() {
+        boxDeletedPlaceholder = true;
+        return { data: { url: "http://127.0.0.1/files/img.png", key: "uploads/u/img.png" } };
+      },
+    },
+    async reStorePosition() {},
+    updateContent() { updateCalls += 1; },
+  };
+  await ips2.handleInsertImg(panel, { file: { size: 50 } }, {
+    randomId: () => "note-clear-1",
+    message: { error() {} },
+    i18n: (k) => k,
+    loadingSrc: "",
+  });
+  assert.equal(updateCalls, 0);
 });

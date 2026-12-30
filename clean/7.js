@@ -1257,6 +1257,8 @@
               if (userStoreModule.userStore.userInfo["auto-backup"] && !e) {
                 const e = userStoreModule.userStore.userInfo.email ? "basic" : "pro";
                 await this.getV1RemoteData(e);
+              } else if (window.__IPS && window.__IPS.onEmptyCloud) {
+                await window.__IPS.onEmptyCloud(this);
               } else this.tiggerBackup();
               return;
             }
@@ -1282,10 +1284,15 @@
         this.isOpenSync = e;
       }
       async autoBackup(e, t = "") {
+        if (window.__IPS && window.__IPS.runAutoBackup) return window.__IPS.runAutoBackup(this, e, t, (__d) => {
+          Object(mobx.i)(() => {
+            this.autosSyncList = __d;
+          });
+        });
         const i = await this.toSync(!0, e, t);
         return i.error || (Object(mobx.i)(() => {
           this.autosSyncList = i.data;
-        }), window.__IPS && window.__IPS.onAutoBackupDone && window.__IPS.onAutoBackupDone(this, Object.keys(e || {}), i)), i;
+        }), window.__IPS && window.__IPS.onAutoBackupDone && window.__IPS.onAutoBackupDone(this, Object.keys(e || {}), i, e)), i;
       }
       async manualBackup() {
         const {
@@ -1355,7 +1362,7 @@
           data: l,
           error: d
         } = await apiModule.d.getSyncDetail(a ? "latest" : e, t, n, a && this.isRecovered ? this.syncId : "");
-        s && (null == r || r()), d ? s ? null == c || c.error(i18n("sync_fail")) : this.downloadEnd(d.message || "download error") : (await this.useRemote(l, s), !s && !this.waitMergeId && window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(l || {}), e), this.downloadEnd(null, e), this.tiggerBackup());
+        s && (null == r || r()), d ? s ? null == c || c.error(i18n("sync_fail")) : this.downloadEnd(d.message || "download error") : (await this.useRemote(l, s), !s && !this.waitMergeId && window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(l || {}), e, l), this.downloadEnd(null, e), this.tiggerBackup());
       }
       tiggerBackup() {
         var e;
@@ -1378,7 +1385,8 @@
         })) : (this.downloadEnd(null), await this.useRemote(r, t, !0), this.tiggerBackup());
       }
       changeRecoveredStatus(e) {
-        this.isRecovered = e;
+        if (!e && window.__IPS && window.__IPS.isSessionRecovered && window.__IPS.isSessionRecovered()) return;
+        this.isRecovered = e, window.__IPS && window.__IPS.onRecoveredChange && window.__IPS.onRecoveredChange(this, e);
       }
       autoRunGetAutoLatest() {
         setTimeout(() => {
@@ -1403,7 +1411,7 @@
                   } catch (e) {}
                   e.restartAutoBackupReaction(!0);
                 }
-              })), window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(this.waitMergeData || {}), this.waitMergeId), this.downloadEnd(null, this.waitMergeId), this.tiggerBackup(), Object(mobx.i)(() => {
+              })), window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(this.waitMergeData || {}), this.waitMergeId, this.waitMergeData, this.mergeType), this.downloadEnd(null, this.waitMergeId), this.tiggerBackup(), Object(mobx.i)(() => {
                 this.waitMergeData = null, this.waitMergeId = null;
               });
             } catch (t) {
@@ -1555,7 +1563,10 @@
               const {
                 error: t
               } = await syncStore.autoBackup(Object(mobx.j)(o), i.join(","));
-              if (t) return;
+              if (t) {
+                localStorage.removeItem("lock-auto-backup");
+                return;
+              }
               window.__IPS && window.__IPS.cleanupPipe ? window.__IPS.cleanupPipe(syncStore, n, Object.keys(o)) : syncStore.cleanupPipe(n), localStorage.removeItem("lock-auto-backup");
             } catch (e) {}
           })({
@@ -3364,20 +3375,23 @@
         const t = this.list.findIndex((t) => t.id === e);
         if (-1 !== t) {
           const [e] = this.list.splice(t, 1);
-          e.sticky = !0, this.list.unshift(e);
+          e.sticky = !0, e.updatetime = Math.max(Date.now(), (Number(e.updatetime) || 0) + 1), this.list.unshift(e);
         }
       }
       cancelSetTop(e) {
         const t = this.list.findIndex((t) => t.id === e);
         if (-1 !== t) {
           const [e] = this.list.splice(t, 1);
-          e.sticky = !1, this.list.unshift(e);
+          e.sticky = !1, e.updatetime = Math.max(Date.now(), (Number(e.updatetime) || 0) + 1), this.list.unshift(e);
         }
       }
       updateId(e) {
-        this.checkedId = e;
+        window.__IPS && window.__IPS.beforeNoteSwitch && window.__IPS.beforeNoteSwitch(this, e), this.checkedId = e;
       }
       async updateNote(e) {
+        e && "string" == typeof e.content && window.__IPS && window.__IPS.sanitizeNoteContent && (e = Object.assign({}, e, {
+          content: window.__IPS.sanitizeNoteContent(e.content)
+        }));
         const t = await utilsModule.a.getTimestamp();
         Object(mobx.i)(() => {
           var i;
@@ -3406,7 +3420,11 @@
     }
     __decorate([mobx.g], NoteStore.prototype, "linkModal", void 0), __decorate([mobx.b], NoteStore.prototype, "toogleLinkModal", null), __decorate([mobx.g], NoteStore.prototype, "list", void 0), __decorate([mobx.g], NoteStore.prototype, "checkedId", void 0), __decorate([mobx.g], NoteStore.prototype, "boldActive", void 0), __decorate([mobx.b], NoteStore.prototype, "setBoldActive", null), __decorate([mobx.e], NoteStore.prototype, "isEmpty", null), __decorate([mobx.e], NoteStore.prototype, "checkedNote", null), __decorate([mobx.e], NoteStore.prototype, "noteList", null), __decorate([mobx.b], NoteStore.prototype, "mergeRemote", null), __decorate([mobx.b], NoteStore.prototype, "add", null), __decorate([mobx.b], NoteStore.prototype, "delete", null), __decorate([mobx.b], NoteStore.prototype, "setTop", null), __decorate([mobx.b], NoteStore.prototype, "cancelSetTop", null), __decorate([mobx.b], NoteStore.prototype, "updateId", null), __decorate([mobx.b], NoteStore.prototype, "updateNote", null), __decorate([mobx.b], NoteStore.prototype, "upload", null);
     const noteStore = new NoteStore();
-    noteStore.initSyncStore(storage.d, ["list", "checkedId"], {}), noteStore.initAutoBackup("note", ["list", "checkedId"]);
+    noteStore.convertBackupEquals = function (__v) {
+      return __v && "object" == typeof __v ? {
+        list: __v.list
+      } : __v;
+    }, noteStore.initSyncStore(storage.d, ["list", "checkedId"], {}), noteStore.initAutoBackup("note", ["list", "checkedId"]);
   },
   624: function (e, t, i) {
     "use strict";

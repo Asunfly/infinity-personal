@@ -363,10 +363,14 @@ def _patch_web_tabs_sync():
             f'this.rollbackFromStorage=()=>null,this.stopToStorageReaction=()=>{{}},'
             f'this.stopAutoBackupReaction=()=>{{}},this.convertBackupEquals=t=>t,'
             f'this._localWriting=0,this._rollingBack=!1,this._rollbackQueued=!1,'
-            f'this._rollbackQueuedVis=!0,this._lastDiskSnap=null}}'
+            f'this._rollbackQueuedVis=!0,this._lastDiskSnap=null,this._recUid=""}}'
             f'async initSyncStore({st},{keys},{defs}={{}},{delay}=20){{'
             f'const {skey}={st}.key;if({stores}[{skey}])throw new Error("storage key 重复");'
-            f'{stores}[{skey}]=this,0!=={keys}.length&&('
+            f'{stores}[{skey}]=this;'
+            f'const __isSync={keys}.includes("isRecovered");'
+            f'const __curUid=()=>{{const __u={stores}["store-user"];return __u&&__u.isLogin&&__u.userInfo&&__u.userInfo.uid?String(__u.userInfo.uid):""}};'
+            f'const __markRec=()=>{{const __ips="object"==typeof window&&window.__IPS;if(__ips&&__ips.markSessionRecovered)try{{__ips.markSessionRecovered()}}catch(__e){{}}}};'
+            f'0!=={keys}.length&&('
             f'this.rollbackFromStorage=async(__vis)=>{{'
             f'if(this.firstSync){{'
             f'if(this._lockRollback||this._localWriting>0)return;'
@@ -374,7 +378,7 @@ def _patch_web_tabs_sync():
             f'if(this._rollingBack){{this._rollbackQueued=!0;if(!__vis)this._rollbackQueuedVis=!1;return}}'
             f'this._rollingBack=!0;this._rollbackQueuedVis=!0}}'
             f'try{{'
-            f'let __fire=!1,__readErr=!1;const __next=Object.create(null);'
+            f'let __fire=!1,__readErr=!1,__upgradedRec=!1;const __next=Object.create(null);'
             f'Object.keys({defs}).forEach(__k=>{{{keys}.includes(__k)&&(__next[__k]={defs}[__k])}});'
             f'try{{const{{data:__data,error:__err}}=await {st}.read();if(__err)throw __err;'
             f'const __ks=__data?Object.keys(__data):[];'
@@ -383,11 +387,24 @@ def _patch_web_tabs_sync():
             f'catch(__err){{__readErr=!0,console.error("storageSync",__err)}}'
             f'if(this.firstSync){{'
             f'if(__readErr||this._lockRollback||this._localWriting>0)return;'
-            f'if(__vis&&this.master&&(this.backuping||this.downloading))return;'
+            f'if(__vis&&this.master&&(this.backuping||this.downloading))return}}'
+            f'if(__isSync&&!__readErr){{'
+            f'const __ips="object"==typeof window&&window.__IPS;'
+            f'const __diskRec=!!__next.isRecovered;'
+            f'if(__ips&&__ips.beforeStoreRollback)try{{__ips.beforeStoreRollback({skey},__next,this,!!__vis)}}catch(__e){{}}'
+            f'const __uid=__curUid();'
+            f'const __hasFn=!!(__ips&&"function"==typeof __ips.isSessionRecovered);'
+            f'const __rec=__hasFn?!!__ips.isSessionRecovered():!!(this.firstSync&&this.isRecovered&&__uid&&(!this._recUid||this._recUid===__uid));'
+            f'if(!__next.isOpenSync||!__uid){{if(!__diskRec&&__next.isRecovered)__next.isRecovered=!1;this._recUid=""}}'
+            f'else if(!__diskRec&&__next.isRecovered&&!__next.waitMergeId){{__upgradedRec=!0;__fire=!0;this._recUid=__uid;__markRec()}}'
+            f'else if(__next.isRecovered&&!__next.waitMergeId){{this._recUid=__uid;__markRec()}}'
+            f'else if(!__next.isRecovered&&!__next.waitMergeId&&__rec){{__next.isRecovered=!0;__upgradedRec=!0;__fire=!0;this._recUid=__uid;__markRec()}}'
+            f'else if(!__diskRec&&__next.isRecovered){{__next.isRecovered=!1}}}}'
+            f'if(this.firstSync){{'
             f'const __cur=Object.create(null);for(const __k in __next)__cur[__k]=Object({mobx}.j)(this[__k]);'
             f'if({mobx}.d.structural(__cur,__next)){{'
             f'const __eq=Object.create(null);{keys}.forEach(__k=>{{__eq[__k]=Object({mobx}.j)(this[__k])}});'
-            f'this._lastDiskSnap=__eq;return}}'
+            f'this._lastDiskSnap=__eq;if(!__upgradedRec)return}}'
             f'if(__vis&&this._lastDiskSnap){{'
             f'const __prev=Object.create(null);'
             f'for(const __k in __next)if(__k in this._lastDiskSnap)__prev[__k]=this._lastDiskSnap[__k];'
@@ -397,7 +414,20 @@ def _patch_web_tabs_sync():
             f'(()=>{{const __full=Object.create(null);{keys}.forEach(__k=>{{__full[__k]=Object({mobx}.j)(this[__k])}});this._lastDiskSnap=__full}})(),'
             f'this.restartAutoBackupReaction(),'
             f'this.stopToStorageReaction=Object({mobx}.h)(()=>{{const __snap={{}};return {keys}.forEach(__k=>{{__snap[__k]=Object({mobx}.j)(this[__k])}}),__snap}},'
-            f'__snap=>{{this.isRollbackFromStorage=!1,this._localWriting=(this._localWriting||0)+1,'
+            f'__snap=>{{'
+            f'if(__isSync){{'
+            f'const __ips="object"==typeof window&&window.__IPS;'
+            f'const __wasRec=!!__snap.isRecovered;'
+            f'if(__ips&&__ips.beforeStoreWrite)try{{__ips.beforeStoreWrite({skey},__snap,this)}}catch(__e){{}}'
+            f'const __uid=__curUid();'
+            f'const __hasFn=!!(__ips&&"function"==typeof __ips.isSessionRecovered);'
+            f'const __rec=__hasFn?!!__ips.isSessionRecovered():!!(this.isRecovered&&__uid&&(!this._recUid||this._recUid===__uid));'
+            f'if(!__snap.isOpenSync||!__uid){{if(!__wasRec&&__snap.isRecovered)__snap.isRecovered=!1;this._recUid=""}}'
+            f'else if(!__wasRec&&__snap.isRecovered&&!__snap.waitMergeId){{this._recUid=__uid;__markRec();if(!this.isRecovered)Object({mobx}.i)(()=>{{this.isRecovered=!0}})}}'
+            f'else if(__snap.isRecovered&&!__snap.waitMergeId){{this._recUid=__uid;__markRec()}}'
+            f'else if(!__snap.isRecovered&&!__snap.waitMergeId&&__rec){{__snap.isRecovered=!0;this._recUid=__uid;__markRec();if(!this.isRecovered)Object({mobx}.i)(()=>{{this.isRecovered=!0}})}}'
+            f'else if(!__wasRec&&__snap.isRecovered){{__snap.isRecovered=!1}}}}'
+            f'this.isRollbackFromStorage=!1,this._localWriting=(this._localWriting||0)+1,'
             f'Promise.resolve().then(()=>({st}.create(__snap))).then(__r=>{{'
             f'this._localWriting=Math.max(0,(this._localWriting||1)-1);'
             f'if(!(__r&&__r.error))this._lastDiskSnap=__snap;'
@@ -420,7 +450,12 @@ def _patch_web_tabs_sync():
         fn, arg, st, stores = m.group("fn"), m.group("arg"), m.group("st"), m.group("stores")
         return (
             f'const {fn}={arg}=>{{const {st}={stores}[{arg}];'
-            f'{st}&&!{st}._lockRollback&&{st}.firstSync&&{st}.rollbackFromStorage(!1)}};'
+            f'if(!{st}||{st}._lockRollback||!{st}.firstSync)return;'
+            f'const __us="store-sync"==={arg}?{stores}["store-user"]:null;'
+            f'if(__us&&!__us._lockRollback&&__us.firstSync){{'
+            f'Promise.resolve(__us.rollbackFromStorage(!1)).catch(()=>{{}}).then(()=>{{'
+            f'!{st}._lockRollback&&{st}.firstSync&&{st}.rollbackFromStorage(!1)}});return}}'
+            f'{st}.rollbackFromStorage(!1)}};'
             f'if("object"==typeof document&&"object"==typeof window&&!window.__INF_TABS_VIS_HOOKED){{'
             f'window.__INF_TABS_VIS_HOOKED=!0;'
             f'let __comp=!1,__lastIn=0,__wasHid="hidden"===document.visibilityState,__lastVis=0;'
@@ -433,7 +468,7 @@ def _patch_web_tabs_sync():
             f'while(__el&&__el.shadowRoot&&__el.shadowRoot.activeElement)__el=__el.shadowRoot.activeElement;'
             f'if(!__el)return!1;'
             f'if(__el.isContentEditable){{'
-            f'if(__el.querySelector&&__el.querySelector("[data-picture]"))return!0;'
+            f'if(__el.querySelector&&__el.querySelector(".uploading[data-picture]"))return!0;'
             f'const __sel=window.getSelection&&window.getSelection();'
             f'if(__sel&&!__sel.isCollapsed)return!0}}'
             f'return!1}};'
@@ -441,12 +476,16 @@ def _patch_web_tabs_sync():
             f'if("visible"!==document.visibilityState)return;'
             f'const __now=Date.now();if(__now-__lastVis<300)return;__lastVis=__now;'
             f'if(__isEd())return;'
-            f'Object.keys({stores}).forEach(__k=>{{'
+            f'const __ks=Object.keys({stores});'
+            f'const __run=__k=>{{'
             f'const __s={stores}[__k];'
-            f'if(!__s||__s._lockRollback||!__s.firstSync)return;'
-            f'if(__s.master&&(__s.backuping||__s.downloading))return;'
-            f'if(__s._localWriting>0)return;'
-            f'Promise.resolve(__s.rollbackFromStorage(!0)).catch(()=>{{}})}})}};'
+            f'if(!__s||__s._lockRollback||!__s.firstSync)return Promise.resolve();'
+            f'if(__s.master&&(__s.backuping||__s.downloading))return Promise.resolve();'
+            f'if(__s._localWriting>0)return Promise.resolve();'
+            f'return Promise.resolve(__s.rollbackFromStorage(!0)).catch(()=>{{}})}};'
+            f'if(__ks.includes("store-user")){{'
+            f'__run("store-user").then(()=>{{__ks.forEach(__k=>{{"store-user"!==__k&&__run(__k)}})}})'
+            f'}}else{{__ks.forEach(__run)}}}};'
             f'document.addEventListener("visibilitychange",()=>{{'
             f'if("hidden"===document.visibilityState)__wasHid=!0;'
             f'else if("visible"===document.visibilityState&&__wasHid){{__wasHid=!1;__syncVis()}}}});'
@@ -469,6 +508,99 @@ def _patch_web_tabs_sync():
     if sync_tabs_count != 3:
         raise SystemExit(f"ERROR: expected 3 syncTabsStore patches, found {sync_tabs_count}")
     print(f"  multi-tab sync: BroadcastChannel bridge ({init_count} slave chunks) + visibility fallback ({local_count} LocalSync chunks)")
+
+
+def _build_boot_sync(sync_var, user_mod, stores_var, prom_mod, mobx_mod, modal_var):
+    """Build reactive login/boot recovery watchdog for a web SyncStore chunk.
+
+    Handles both cold-boot sessions (e.g. account+password registration) and
+    post-boot logins (including logins >8s after page load or across two tabs).
+    Never gives up permanently just because autoBackupPipe has pending keys
+    while `!isRecovered`, coordinates cleanly with `window.__IPS` (null-safe),
+    respects the first-sync merge modal (`waitMergeId`), and stays completely
+    idle once recovered with existing cloud backups.
+    """
+    S, U, ST, PR, MX, MD = sync_var, user_mod, stores_var, prom_mod, mobx_mod, modal_var
+    return (
+        f'(()=>{{'
+        f'const __us=()=>({U}.userStore);'
+        f'let __bsUid="",__bsDoneUid="",__bsBusy=!1,__bsTimers=[],__bsPending=0,__bsWaves=0;'
+        f'const __bsClear=()=>{{__bsTimers.forEach(t=>clearTimeout(t));__bsTimers=[];__bsPending=0}};'
+        f'const __bsRun=async(fallback=!1)=>{{'
+        f'if(__bsBusy)return;'
+        f'const __u=__us();'
+        f'const __uid=String((__u&&__u.userInfo&&__u.userInfo.uid)||"");'
+        f'if(!(__u&&__u.isLogin&&__uid&&{S}.isOpenSync&&{S}.firstSync))return;'
+        f'if(__bsDoneUid===__uid&&{S}.isRecovered&&{S}.autosSyncList.length)return;'
+        f'if({S}.waitMergeId||({MD}.instance&&{MD}.instance.show))return;'
+        f'__bsBusy=!0;'
+        f'try{{'
+        f'if(__u.userProfilePromise)try{{await __u.userProfilePromise}}catch(_){{}}'
+        f'if(!(__u.isLogin&&{S}.isOpenSync&&{S}.firstSync))return;'
+        f'if({S}.waitMergeId||({MD}.instance&&{MD}.instance.show))return;'
+        f'if({S}.backuping||{S}.downloading)return;'
+        f'const __ips="object"==typeof window&&window.__IPS;'
+        f'if(!{S}.isRecovered&&__ips&&__ips.isSessionRecovered&&__ips.isSessionRecovered()){{'
+        f'{S}.tiggerBackup()}}'
+        f'if(!{S}.isRecovered&&__ips&&__ips.ensureRecovered){{'
+        f'try{{await __ips.ensureRecovered({S})}}catch(_){{}}'
+        f'if({S}.isRecovered&&{S}.autosSyncList.length){{__bsDoneUid=__uid;__bsClear();return}}'
+        f'if({S}.waitMergeId||({MD}.instance&&{MD}.instance.show)||{S}.backuping||{S}.downloading)return}}'
+        f'const __hasPipe=!!({S}.autoBackupPipe&&{S}.autoBackupPipe.websocketKeys&&{S}.autoBackupPipe.websocketKeys.length);'
+        f'if({S}.isRecovered&&__hasPipe&&!fallback)return;'
+        f'await {S}.getSyncList();'
+        f'if({S}.autosSyncList.length){{'
+        f'if(!{S}.isRecovered){S}.autoRunGetAutoLatest();'
+        f'else{{__bsDoneUid=__uid;__bsClear()}}'
+        f'return}}'
+        f'if(!fallback&&0===__u.userInfo["auto-backup"]){{'
+        f'if(!{S}.isRecovered){S}.autoRunGetAutoLatest();return}}'
+        f'if(!{ST}.every(s=>s.firstSync))return;'
+        f'if({S}.backuping||{S}.downloading)return;'
+        f'if({S}.isRecovered&&__hasPipe&&!fallback)return;'
+        f'const __ik="ips-init-lock:"+__uid;'
+        f'const __il=localStorage.getItem(__ik),__lk=localStorage.getItem("lock-auto-backup"),__now=Date.now();'
+        f'if((__il&&__now-Number(__il)<4e3)||(__lk&&__now-Number(__lk)<4e3))return;'
+        f'localStorage.setItem(__ik,""+__now);localStorage.setItem("lock-auto-backup",""+__now);'
+        f'try{{'
+        f'await {S}.getSyncList();'
+        f'if({S}.autosSyncList.length){{'
+        f'if(!{S}.isRecovered){S}.autoRunGetAutoLatest();'
+        f'else{{__bsDoneUid=__uid;__bsClear()}}'
+        f'return}}'
+        f'const __pts=({S}.autoBackupPipe&&{S}.autoBackupPipe.timestamp)||0;'
+        f'const __d={{}};await {PR}.a.all({ST}.map(async s=>{{__d[s.backupFileKey]=await s.getBackupData()}}));'
+        f'{S}.changeRecoveredStatus(!0);'
+        f'if(__ips&&__ips.markSessionRecovered)try{{__ips.markSessionRecovered()}}catch(_){{}}'
+        f'const __res=await {S}.autoBackup(Object({MX}.j)(__d),{ST}.map(s=>s.backupFileKey).join(","));'
+        f'if(!__res||!__res.error){{'
+        f'if(__pts){{if(__ips&&__ips.cleanupPipe)__ips.cleanupPipe({S},__pts,Object.keys(__d));else {S}.cleanupPipe(__pts)}}'
+        f'__bsDoneUid=__uid;__bsClear()}}'
+        f'}}finally{{localStorage.removeItem("lock-auto-backup");localStorage.removeItem(__ik)}}'
+        f'}}catch(e){{console.log("[web-sync]",String(e))}}'
+        f'finally{{__bsBusy=!1}}}};'
+        f'const __bsSchedule=()=>{{'
+        f'__bsClear();__bsWaves+=1;'
+        f'[[1500,!1],[4800,!0],[8200,!0]].forEach(([__ms,__fb])=>{{'
+        f'__bsPending+=1;'
+        f'__bsTimers.push(setTimeout(()=>{{__bsPending=Math.max(0,__bsPending-1);__bsRun(__fb)}},__ms))}})}};'
+        f'Object({MX}.c)(()=>{{'
+        f'const __u=__us();'
+        f'const __on=!!({S}.firstSync&&__u&&__u.isLogin&&{S}.isOpenSync);'
+        f'const __uid=__on?String((__u.userInfo&&__u.userInfo.uid)||""):"";'
+        f'const __rec=!!{S}.isRecovered;'
+        f'const __cnt={S}.autosSyncList?{S}.autosSyncList.length:0;'
+        f'const __wm=!!{S}.waitMergeId;'
+        f'const __pk=({S}.autoBackupPipe&&{S}.autoBackupPipe.websocketKeys)?{S}.autoBackupPipe.websocketKeys.length:0;'
+        f'if(!__on||!__uid){{__bsUid="";__bsDoneUid="";__bsWaves=0;__bsClear();return}}'
+        f'if(__rec&&!__wm){{const __ips="object"==typeof window&&window.__IPS;if(__ips&&__ips.markSessionRecovered)try{{__ips.markSessionRecovered()}}catch(_){{}}}}'
+        f'if(__wm){{__bsClear();return}}'
+        f'if(__rec&&__cnt>0){{__bsUid=__uid;__bsDoneUid=__uid;__bsWaves=0;__bsClear();return}}'
+        f'if(__uid!==__bsUid){{__bsUid=__uid;__bsWaves=0;__bsSchedule()}}'
+        f'else if(!__rec&&__pk>0&&0===__bsPending&&__bsWaves<3){{__bsSchedule()}}'
+        f'}});'
+        f'}})();'
+    )
 
 
 def _patch_sites_features(level, chunk8):
@@ -1005,45 +1137,21 @@ def main():
     )
     print("  imported data: normalize legacy site targets/icons")
 
-    # The official web relies on the login flow to kick off the first sync
-    # (getAutoLatest -> isRecovered -> auto-backup). A session restored from
-    # IndexedDB (our account+password registration page) never goes through
-    # that flow, so trigger the same recovery check a couple of times once
-    # the user store has loaded. It is a no-op when already recovered.
+    # Reactive recovery watchdog for both restored sessions (account+password
+    # registration page) and post-boot logins (including multi-tab logins after
+    # 8s). Does not give up permanently when autoBackupPipe has pending keys
+    # while `!isRecovered`, and stays idle once recovered with cloud backups.
     sync_init = ('C.initSyncStore(I.i,["autoBackupPipe","syncId","lastSyncTime","isOpenSync",'
                  '"isRecovered","recoverErrorTimes","prerender","waitMergeData","waitMergeId",'
                  '"manualSyncList","autosSyncList"],void 0,50);')
     if sync_init not in text:
         raise SystemExit("ERROR: sync store init not found")
-    boot = ('let __bootSyncRan=!1,__bootSyncBusy=!1;'
-            'const __bootSync=async(fallback=!1)=>{if(__bootSyncRan||__bootSyncBusy)return;'
-            '__bootSyncBusy=!0;'
-            'try{'
-            'if(!(g.userStore&&g.userStore.isLogin&&C.isOpenSync&&C.firstSync))return;'
-            'if(g.userStore.userProfilePromise)try{await g.userStore.userProfilePromise}catch(_){}'
-            'if(C.backuping||C.downloading||(C.autoBackupPipe&&C.autoBackupPipe.websocketKeys&&C.autoBackupPipe.websocketKeys.length))return;'
-            'await C.getSyncList();'
-            'if(C.autosSyncList.length){C.autoRunGetAutoLatest();__bootSyncRan=!0;return}'
-            'if(!fallback&&0===g.userStore.userInfo["auto-backup"])return;'
-            'if(!j.every(s=>s.firstSync))return;'
-            'if(C.backuping||C.downloading||(C.autoBackupPipe&&C.autoBackupPipe.websocketKeys&&C.autoBackupPipe.websocketKeys.length))return;'
-            'const lk=localStorage.getItem("lock-auto-backup");'
-            'if(lk&&Date.now()-Number(lk)<4e3)return;'
-            'localStorage.setItem("lock-auto-backup",""+Date.now());'
-            'try{'
-            'const d={};await n.a.all(j.map(async s=>{d[s.backupFileKey]=await s.getBackupData()}));'
-            'C.changeRecoveredStatus(!0);'
-            'const res=await C.autoBackup(Object(r.j)(d),j.map(s=>s.backupFileKey).join(","));'
-            'if(!res||!res.error)__bootSyncRan=!0;'
-            '}finally{localStorage.removeItem("lock-auto-backup")}'
-            '}catch(e){console.log("[web-sync]",String(e))}'
-            'finally{__bootSyncBusy=!1}};'
-            'setTimeout(()=>__bootSync(!1),2500),setTimeout(()=>__bootSync(!0),8000);')
+    boot = _build_boot_sync("C", "g", "j", "n", "r", "w")
     text = text.replace(sync_init, sync_init + boot, 1)
     _write(level, text)
 
     # The same store also ships in the shared chunk used by the entry points;
-    # patch both copies so whichever module instance runs gets the trigger.
+    # patch both copies so whichever module instance runs gets the watchdog.
     chunk8 = os.path.join(OUT, "8.6775e1caae6eb929589a.js")
     t8 = _read(chunk8)
     sync8 = ('E.initSyncStore(S.i,["autoBackupPipe","syncId","lastSyncTime","isOpenSync",'
@@ -1051,9 +1159,7 @@ def main():
              '"manualSyncList","autosSyncList"],void 0,50);')
     if sync8 not in t8:
         raise SystemExit("ERROR: sync store init not found in chunk 8")
-    boot8 = ('const __bootSync8=()=>{try{if(g.userStore&&g.userStore.isLogin&&E.isOpenSync'
-             '&&!E.isRecovered)E.autoRunGetAutoLatest()}catch(e){}};'
-             'setTimeout(__bootSync8,2000),setTimeout(__bootSync8,6000);')
+    boot8 = _build_boot_sync("E", "g", "R", "s", "a", "v")
     t8 = t8.replace(sync8, sync8 + boot8, 1)
     _write(chunk8, t8)
     print("  level chunk: removed promo cards, ICP, QR, affiliate modal, third-party login")

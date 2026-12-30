@@ -258,6 +258,7 @@
             console.error("storageSync", e);
           }
           this.isRollbackFromStorage = !0, this.stopToStorageReaction(), this.stopAutoBackupReaction(), Object(mobx.i)(() => {
+            window.__IPS && window.__IPS.guardStoreRollback && window.__IPS.guardStoreRollback(this, r, a);
             for (const e in r) this[e] = r[e];
             this.firstSync || (this.firstSync = !0);
           }), this.restartAutoBackupReaction(), this.stopToStorageReaction = Object(mobx.h)(() => {
@@ -266,7 +267,7 @@
               e[t] = Object(mobx.j)(this[t]);
             }), e;
           }, (t) => {
-            this.isRollbackFromStorage = !1, e.create(t).then(() => {
+            this.isRollbackFromStorage = !1, window.__IPS && window.__IPS.guardStoreWrite && window.__IPS.guardStoreWrite(this, t, a), e.create(t).then(() => {
               Object(mobx.i)(() => {
                 this.syncTabTime = Date.now();
               });

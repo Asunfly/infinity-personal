@@ -152,8 +152,47 @@ def patch_sync_store(text, label):
         r'Object(\1.i)(()=>{this.autosSyncList=\2.auto,this.manualSyncList=\2.manual}),'
         r'window.__IPS&&(window.__IPS.onSyncList?window.__IPS.onSyncList(\2):window.__IPS.cloudMissing(\2.missing))}async getDetail(',
         w("list"))
+    # Decouple NoteStore `checkedId` from auto-backup change detection while
+    # preserving `checkedId` in local storage and backup payloads.
+    text = _sub(
+        text,
+        r'(\w+)\.initSyncStore\((\w+\.\w),\["list","checkedId"\],\{\}\),\1\.initAutoBackup\("note",\["list","checkedId"\]\)',
+        r'\1.convertBackupEquals=function(__v){return __v&&"object"==typeof __v?{list:__v.list}:__v},'
+        r'\1.initSyncStore(\2,["list","checkedId"],{}),\1.initAutoBackup("note",["list","checkedId"])',
+        w("note convertBackupEquals"))
+    # NoteStore.setTop / cancelSetTop: advance updatetime so pinning participates in 3-way merge.
+    text = _sub(
+        text,
+        r'setTop\((\w+)\)\{const (\w+)=this\.list\.findIndex\(\2=>\2\.id===\1\);'
+        r'if\(-1!==\2\)\{const\[\1\]=this\.list\.splice\(\2,1\);\1\.sticky=!0,this\.list\.unshift\(\1\)\}\}',
+        r'setTop(\1){const \2=this.list.findIndex(\2=>\2.id===\1);'
+        r'if(-1!==\2){const[\1]=this.list.splice(\2,1);\1.sticky=!0,'
+        r'\1.updatetime=Math.max(Date.now(),(Number(\1.updatetime)||0)+1),this.list.unshift(\1)}}',
+        w("note setTop"))
+    text = _sub(
+        text,
+        r'cancelSetTop\((\w+)\)\{const (\w+)=this\.list\.findIndex\(\2=>\2\.id===\1\);'
+        r'if\(-1!==\2\)\{const\[\1\]=this\.list\.splice\(\2,1\);\1\.sticky=!1,this\.list\.unshift\(\1\)\}\}',
+        r'cancelSetTop(\1){const \2=this.list.findIndex(\2=>\2.id===\1);'
+        r'if(-1!==\2){const[\1]=this.list.splice(\2,1);\1.sticky=!1,'
+        r'\1.updatetime=Math.max(Date.now(),(Number(\1.updatetime)||0)+1),this.list.unshift(\1)}}',
+        w("note cancelSetTop"))
+    # NoteStore.updateId / updateNote: snapshot in-flight image draft on switch,
+    # and sanitize uploading blob: placeholders before persisting content.
+    text = _sub(
+        text,
+        r'updateId\((\w+)\)\{this\.checkedId=\1\}',
+        r'updateId(\1){window.__IPS&&window.__IPS.beforeNoteSwitch&&window.__IPS.beforeNoteSwitch(this,\1),this.checkedId=\1}',
+        w("note updateId"))
+    text = _sub(
+        text,
+        r'async updateNote\((\w+)\)\{const (\w+)=await (\w+)\.a\.getTimestamp\(\);',
+        r'async updateNote(\1){\1&&"string"==typeof \1.content&&window.__IPS&&window.__IPS.sanitizeNoteContent&&'
+        r'(\1=Object.assign({},\1,{content:window.__IPS.sanitizeNoteContent(\1.content)}));'
+        r'const \2=await \3.a.getTimestamp();',
+        w("note updateNote"))
     # getAutoLatest: check per-store watermarks so a partial upload never skips
-    # untouched remote stores, and always release lock-auto-recover.
+    # untouched remote stores, handle empty-cloud init cleanly, and always release lock-auto-recover.
     text = _sub(
         text,
         r'this\.getAutoLatest=async\((\w+)="all"\)=>\{'
@@ -177,7 +216,7 @@ def patch_sync_store(text, label):
         r'const \1=\3.userStore.userInfo["backup-version-v2"];'
         r'if(\3.userStore.userInfo["auto-backup"]&&!\1){'
         r'const \1=\3.userStore.userInfo.email?"basic":"pro";'
-        r'await this.getV1RemoteData(\1)}else this.tiggerBackup();return}'
+        r'await this.getV1RemoteData(\1)}else if(window.__IPS&&window.__IPS.onEmptyCloud){await window.__IPS.onEmptyCloud(this)}else this.tiggerBackup();return}'
         r'const \4=this.autosSyncList[0];'
         r'if(window.__IPS&&window.__IPS.pullAutoLatest){await window.__IPS.pullAutoLatest(this,\4,\1);return}'
         r'if((null==\4?void 0:\4.id)===this.syncId||this.waitMergeId===(null==\4?void 0:\4.id))return;'
@@ -185,17 +224,27 @@ def patch_sync_store(text, label):
         r'\5&&(null==\4?void 0:\4.id)===\5||await this.getDetail(\4.id,"auto",\1,!1,!0)'
         r'}finally{localStorage.removeItem("lock-auto-recover")}}',
         w("getAutoLatest"))
-    # autoBackup: advance local storeRevs ONLY for stores uploaded in this backup
-    # and schedule a pull for any untouched remote store that is ahead.
+    # changeRecoveredStatus: record per-uid session recovery stamp and never allow
+    # a lagging tab/reaction to flip isRecovered back to false while recovered.
+    text = _sub(
+        text,
+        r'changeRecoveredStatus\((\w+)\)\{this\.isRecovered=\1\}',
+        r'changeRecoveredStatus(\1){if(!\1&&window.__IPS&&window.__IPS.isSessionRecovered&&window.__IPS.isSessionRecovered())return;'
+        r'this.isRecovered=\1,window.__IPS&&window.__IPS.onRecoveredChange&&window.__IPS.onRecoveredChange(this,\1)}',
+        w("changeRecoveredStatus"))
+    # autoBackup: support expected_revs 4009 conflict reconciliation + bounded retry,
+    # advance local storeRevs ONLY for uploaded stores, and schedule stale pulls.
     text = _sub(
         text,
         r'async autoBackup\((\w+),(\w+)=""\)\{const (\w+)=await this\.toSync\(!0,\1,\2\);'
         r'return \3\.error\|\|Object\((\w+)\.i\)\(\(\)=>\{this\.autosSyncList=\3\.data\}\),\3\}',
-        r'async autoBackup(\1,\2=""){const \3=await this.toSync(!0,\1,\2);'
+        r'async autoBackup(\1,\2=""){if(window.__IPS&&window.__IPS.runAutoBackup)'
+        r'return window.__IPS.runAutoBackup(this,\1,\2,__d=>{Object(\4.i)(()=>{this.autosSyncList=__d})});'
+        r'const \3=await this.toSync(!0,\1,\2);'
         r'return \3.error||(Object(\4.i)(()=>{this.autosSyncList=\3.data}),'
-        r'window.__IPS&&window.__IPS.onAutoBackupDone&&window.__IPS.onAutoBackupDone(this,Object.keys(\1||{}),\3)),\3}',
+        r'window.__IPS&&window.__IPS.onAutoBackupDone&&window.__IPS.onAutoBackupDone(this,Object.keys(\1||{}),\3,\1)),\3}',
         w("autoBackup"))
-    # getDetail: record local storeRevs for downloaded stores on auto sync.
+    # getDetail: record local storeRevs + sync base for downloaded stores on auto sync.
     text = _sub(
         text,
         r'(\w+)\?(\w+)\?null==(\w+)\|\|\3\.error\(i18n\("sync_fail"\)\):'
@@ -204,15 +253,15 @@ def patch_sync_store(text, label):
         r'\1?\2?null==\3||\3.error(i18n("sync_fail")):'
         r'this.downloadEnd(\1.message||"download error"):'
         r'(await this.useRemote(\4,\2),'
-        r'!\2&&!this.waitMergeId&&window.__IPS&&window.__IPS.onDownloadApplied&&window.__IPS.onDownloadApplied(this,Object.keys(\4||{}),\5),'
+        r'!\2&&!this.waitMergeId&&window.__IPS&&window.__IPS.onDownloadApplied&&window.__IPS.onDownloadApplied(this,Object.keys(\4||{}),\5,\4),'
         r'this.downloadEnd(null,\5),this.tiggerBackup())',
         w("getDetail"))
-    # showModalAndCheckType: record local storeRevs once first-sync choice finishes.
+    # showModalAndCheckType: record local storeRevs + sync base once first-sync choice finishes.
     text = _sub(
         text,
         r'this\.downloadEnd\(null,this\.waitMergeId\),this\.tiggerBackup\(\),'
         r'Object\((\w+)\.i\)\(\(\)=>\{this\.waitMergeData=null,this\.waitMergeId=null\}\)',
-        r'window.__IPS&&window.__IPS.onDownloadApplied&&window.__IPS.onDownloadApplied(this,Object.keys(this.waitMergeData||{}),this.waitMergeId),'
+        r'window.__IPS&&window.__IPS.onDownloadApplied&&window.__IPS.onDownloadApplied(this,Object.keys(this.waitMergeData||{}),this.waitMergeId,this.waitMergeData,this.mergeType),'
         r'this.downloadEnd(null,this.waitMergeId),this.tiggerBackup(),'
         r'Object(\1.i)(()=>{this.waitMergeData=null,this.waitMergeId=null})',
         w("first sync modal done"))
@@ -251,7 +300,7 @@ def patch_sync_store(text, label):
         r'const\{error:(\w+)\}=await (\w+)\.autoBackup\(Object\((\w+)\.j\)\((\w+)\),(\w+)\.join\(","\)\);'
         r'if\(\1\)return;\2\.cleanupPipe\((\w+)\),localStorage\.removeItem\("lock-auto-backup"\)',
         r'const{error:\1}=await \2.autoBackup(Object(\3.j)(\4),\5.join(","));'
-        r'if(\1)return;'
+        r'if(\1){localStorage.removeItem("lock-auto-backup");return}'
         r'(window.__IPS&&window.__IPS.cleanupPipe?window.__IPS.cleanupPipe(\2,\6,Object.keys(\4)):\2.cleanupPipe(\6)),'
         r'localStorage.removeItem("lock-auto-backup")',
         w("cleanupPipe"))
@@ -320,6 +369,20 @@ def patch_main_chunk(text, label):
         r'firstUpdated\(\)\{var (\w+);(if\(this\.editBox\)\{if\(document\.execCommand\("defaultParagraphSeparator")',
         r'firstUpdated(){var \1;window.__IPS&&window.__IPS.attachNotes&&window.__IPS.attachNotes(this);\2',
         w("notes panel"))
+    # Notes editor sync: preserve live in-flight .uploading placeholders while typing
+    # and restore snapshotted drafts if switching back before upload completes.
+    text = _sub(
+        text,
+        r'updated\(\)\{var (\w+);if\(this\.editBox&&\(null===\(\1=this\.store\)\|\|void 0===\1\?void 0:\1\.checkedNote\)\)\{'
+        r'const\{content:(\w+)\}=this\.store\.checkedNote;'
+        r'(\w+)\(this\.editBox\.innerHTML\)!==\3\(\2\)&&\(this\.editBox\.innerHTML=\2\|\|"<p><br></p>"\),'
+        r'\2&&"<p><br></p>"!==\2&&"<br>"!==\2\|\|this\.store\.setBoldActive\(!1\)\}\}',
+        r'updated(){var \1;if(this.editBox&&(null===(\1=this.store)||void 0===\1?void 0:\1.checkedNote)){'
+        r'const{content:\2}=this.store.checkedNote;'
+        r'if(window.__IPS&&window.__IPS.syncNoteEditor)window.__IPS.syncNoteEditor(this,\2,\3);'
+        r'else \3(this.editBox.innerHTML)!==\3(\2)&&(this.editBox.innerHTML=\2||"<p><br></p>");'
+        r'\2&&"<p><br></p>"!==\2&&"<br>"!==\2||this.store.setBoldActive(!1)}}',
+        w("notes updated"))
     # Notes image upload (paste, drop, and toolbar button): delegate to helper
     # so failed uploads restore selected text and note switches never crash or
     # leak images into the wrong note.
@@ -464,14 +527,40 @@ def patch_sync_base(text):
         r'\1.missing=\2.meta.missing,\1.store_revs=\2.meta.store_revs,{data:\1}', text)
     if lists != defs:
         raise SystemExit("ERROR: sync list API: expected %d match(es), found %d" % (defs, lists))
-    # Auto backup commit (/sync/done): pass `data.store_revs` alongside `meta`.
+    # Auto backup commit (/sync/done): attach expected_revs CAS guard and pass
+    # `data.store_revs` alongside `meta`.
     text, dones = re.subn(
-        r'(const (\w+)=await \w+\.a\.post\(\w+\.y\+"/sync/done",\{type:"auto",websocketkeys:\w+,keys:\w+,'
-        r'record_time:\w+\[0\]\.timestamp\},\{_auth:!0\}\);return 0!==\2\.code\?\{error:\2\}:\{data:\2\.meta\.map\((\w+)\))(\})',
-        r'\1,store_revs:\2.data&&\2.data.store_revs\4', text)
+        r'const (\w+)=await (\w+\.a)\.post\((\w+\.y\+"/sync/done"),'
+        r'(\{type:"auto",websocketkeys:\w+,keys:(\w+),record_time:\w+\[0\]\.timestamp\}),'
+        r'\{_auth:!0\}\);return 0!==\1\.code\?\{error:\1\}:\{data:\1\.meta\.map\((\w+)\)\}',
+        r'const __ipE=self.__IPS&&self.__IPS.buildExpectedRevs?self.__IPS.buildExpectedRevs(\5):void 0;'
+        r'const \1=await \2.post(\3,__ipE?Object.assign(\4,{expected_revs:__ipE}):\4,{_auth:!0});'
+        r'return 0!==\1.code?{error:\1}:{data:\1.meta.map(\6),store_revs:\1.data&&\1.data.store_revs}',
+        text)
     if dones != defs:
         raise SystemExit("ERROR: sync done API: expected %d match(es), found %d" % (defs, dones))
     return text, defs, calls
+
+
+def patch_local_sync(text):
+    """Guard unpatched upstream LocalSync (extension bundles) so a lagging tab
+    cannot overwrite or roll back `isRecovered` to false once a session has
+    recovered. Web bundles already replace LocalSync in patch-web.py and call
+    the same window.__IPS guards directly."""
+    pat = (
+        r'(Object\((\w+)\.i\)\(\(\)=>\{)(for\(const (\w+) in (\w+)\)this\[\4\]=\5\[\4\];'
+        r'this\.firstSync\|\|\(this\.firstSync=!0\)\}\),this\.restartAutoBackupReaction\(\),'
+        r'this\.stopToStorageReaction=Object\(\2\.h\)\(\(\)=>\{const \w+=\{\};return (\w+)\.forEach\(\6=>\{'
+        r'\w+\[\6\]=Object\(\2\.j\)\(this\[\6\]\)\}\),\w+\},(\w+)=>\{this\.isRollbackFromStorage=!1,)'
+        r'((\w+)\.create\(\7\)\.then\(\(\)=>\{Object\(\2\.i\)\(\(\)=>\{this\.syncTabTime=Date\.now\(\)\}\)\}\)\},'
+        r'\{equals:\2\.d\.structural,delay:\w+,fireImmediately:\w+\}\)\},await this\.rollbackFromStorage\(\),'
+        r'Object\(\2\.h\)\(\(\)=>this\.syncTabTime,\w+=>\{\w+&&\w+\.slave\.sendMessage\("tabs-sync",(\w+)\)\},\{delay:60\}\)\))'
+    )
+    return re.subn(
+        pat,
+        r'\1window.__IPS&&window.__IPS.guardStoreRollback&&window.__IPS.guardStoreRollback(this,\5,\10);\3'
+        r'window.__IPS&&window.__IPS.guardStoreWrite&&window.__IPS.guardStoreWrite(this,\7,\10),\8',
+        text)
 
 
 def patch_default_settings(text):
@@ -516,9 +605,9 @@ def patch_popup_html(html_path):
 
 
 def patch_all_js(root, exts=(".js",)):
-    """Upload token, default setting and the sync base across every bundle
-    under `root`. Returns how many places each patch touched."""
-    counts = {"uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0}
+    """Upload token, default setting, LocalSync recovery guard, and sync base
+    across every bundle under `root`. Returns how many places each patch touched."""
+    counts = {"uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0, "local_sync": 0}
     for base, _dirs, files in os.walk(root):
         for name in files:
             if not name.endswith(exts) or name == HELPER_NAME:
@@ -528,12 +617,14 @@ def patch_all_js(root, exts=(".js",)):
             new, n = patch_upload_token(text)
             new, d = patch_default_settings(new)
             new, sd, sc = patch_sync_base(new)
+            new, ls = patch_local_sync(new)
             if new != text:
                 _write(path, new)
             counts["uploads"] += n
             counts["defaults"] += d
             counts["sync_defs"] += sd
             counts["sync_calls"] += sc
+            counts["local_sync"] += ls
     return counts
 
 

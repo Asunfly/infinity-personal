@@ -1950,7 +1950,15 @@
             timeout: 18e4
           });
         })), localStorage.setItem("pre-sync-id", i[0].timestamp + "");
-        const o = await httpClient.a.post(config.y + "/sync/done", {
+        const __ipE = self.__IPS && self.__IPS.buildExpectedRevs ? self.__IPS.buildExpectedRevs(n) : void 0;
+        const o = await httpClient.a.post(config.y + "/sync/done", __ipE ? Object.assign({
+          type: "auto",
+          websocketkeys: e,
+          keys: n,
+          record_time: i[0].timestamp
+        }, {
+          expected_revs: __ipE
+        }) : {
           type: "auto",
           websocketkeys: e,
           keys: n,
@@ -10809,6 +10817,7 @@
           console.error("storageSync", t);
         }
         this.isRollbackFromStorage = !0, this.stopToStorageReaction(), this.stopAutoBackupReaction(), Object(r.i)(() => {
+          window.__IPS && window.__IPS.guardStoreRollback && window.__IPS.guardStoreRollback(this, s, a);
           for (const t in s) this[t] = s[t];
           this.firstSync || (this.firstSync = !0);
         }), this.restartAutoBackupReaction(), this.stopToStorageReaction = Object(r.h)(() => {
@@ -10817,7 +10826,7 @@
             t[e] = Object(r.j)(this[e]);
           }), t;
         }, (e) => {
-          this.isRollbackFromStorage = !1, t.create(e).then(() => {
+          this.isRollbackFromStorage = !1, window.__IPS && window.__IPS.guardStoreWrite && window.__IPS.guardStoreWrite(this, e, a), t.create(e).then(() => {
             Object(r.i)(() => {
               this.syncTabTime = Date.now();
             });

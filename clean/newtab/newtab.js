@@ -2398,7 +2398,15 @@
             timeout: 18e4
           });
         })), localStorage.setItem("pre-sync-id", i[0].timestamp + "");
-        const o = await l.a.post(u.y + "/sync/done", {
+        const __ipE = self.__IPS && self.__IPS.buildExpectedRevs ? self.__IPS.buildExpectedRevs(n) : void 0;
+        const o = await l.a.post(u.y + "/sync/done", __ipE ? Object.assign({
+          type: "auto",
+          websocketkeys: e,
+          keys: n,
+          record_time: i[0].timestamp
+        }, {
+          expected_revs: __ipE
+        }) : {
           type: "auto",
           websocketkeys: e,
           keys: n,

@@ -181,7 +181,7 @@ _.jsonp(url, params, opts)
 | GET | V2 `/sync/list` [A][P] | 同步记录列表 | 无 | `code===0` 时 `meta.auto[]`、`meta.manual[]`，每项 `{_id, _platform}` → 客户端映射为 `{id: _id, time: fmtTime(Number(_id)), platform: _platform ?? "pc"}`；私有后端额外提供 `meta.missing[]` 与 `meta.store_revs`（`{ [storeKey]: "<recordId>" }`，无自动备份时为 `{}`） |
 | GET | V2 `/sync/token` [A] | 取上传凭证（自动备份） | query `{type: "auto", keys: "<fileKey 逗号列表>"}` | `code===0` 且 `data` 非空；`data[]` 每项 `{url, key, token, host}`；随后逐项 `POST FormData{token, key, file}` 到 `host`（OSS 直传，`multipart/form-data`，超时 180s），成功后 `localStorage.setItem("pre-sync-id", <timestamp>)`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 = 该条目的完整 key；上传端（`/oss-upload`）验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
 | GET | V2 `/sync/token` [A] | 取上传凭证（手动备份） | query `{type: "manual", keys: "data"}` | `data[0]` 的 `{token, url, timestamp, host}`；同样 FormData 直传到 `host`（同上，真实签名 token） |
-| POST | V2 `/sync/done` [A] | 上传完成确认（自动） | body `{type: "auto", websocketkeys: <fileKey 列表>, keys: <同左>, record_time: <timestamp>}` | `code===0` 时 `meta[]`（同 `/sync/list` 的项结构，保持数组以兼容旧客户端）→ 更新自动备份列表；私有后端在 `data` 内附带 `{ store_revs }`（按 store 记录最新提交 `record_id`） |
+| POST | V2 `/sync/done` [A] | 上传完成确认（自动） | body `{type: "auto", websocketkeys: <fileKey 列表>, keys: <同左>, record_time: <timestamp>, expected_revs?: {[storeKey]: "<recordIdOrEmpty>"}}`（可选乐观锁 CAS 映射；省略或非对象保持旧客户端兼容） | `code===0` 时 `meta[]`（同 `/sync/list` 的项结构，保持数组以兼容旧客户端）与 `data.store_revs`；若 `expected_revs` 与云端当前 `store_revs` 冲突则返回 HTTP 200 `{code: 4009, message: "sync conflict", data: {conflict_keys, store_revs}, meta}`，回滚事务并清理被拒上传目录 |
 | POST | V2 `/sync/done` [A] | 上传完成确认（手动） | body `{type: "manual", keys: "data", record_time: <timestamp>}` | 同上 |
 | GET | V2 `/sync/download_url` [A] | 取下载地址 | query `{id, type: "auto"/"manual", keys: "all"}` | `code===0` 时 `data[]` 每项 `{url, fileKey}`；随后逐项 `GET url + "&timestampid=" + (id==="latest" ? Date.now() : id)`（超时 180s）；manual 按 `fileKey` 合并成一个对象，auto 按 `fileKey` 分组；下载内容按 `backupFileKey` 分发给各 store 的 `mergeRemote()` |
 | GET | V2 `/sync/recover_basic` [A] | 免费版 V1 数据恢复 | 无；`timeout: 200s` | `code===0` 时 `data`（整个 V1 数据包，结构未展开；随后 `useRemote(data)` 合并，再触发一次备份） |
@@ -209,6 +209,9 @@ _.jsonp(url, params, opts)
 - `/sync/list` 的 `meta` 包含 `missing`（云端没有任何副本的 key）与 `store_revs`（`auto` 各 store 的最新 `record_id` 映射，无备份时为 `{}`）；`/sync/done` 保持 `meta` 为备份列表数组不变，并在 `data` 中返回 `{ store_revs }`。
   客户端补丁 `patch_sync_store` 在完成首次同步后对 `missing` 中的 store 调 `restartAutoBackupReaction(true)` 重新入队上传；
   服务端在 `/sync/done` 里把“已有云端快照时此前没有副本的 key”记为非 fresh（首次全量备份的 key 均记为 fresh），所以带 `base` 的设备不会被补传覆盖，也不会推进该 store 的 `store_revs`。
+- **乐观并发控制 `expected_revs`（2026-12-30 Wave 4A）**：`POST /v2/sync/done` 在 `type === "auto"` 时将冲突检查与提交包裹在 SQLite `BEGIN IMMEDIATE` 原子事务中（兼容内部 `SAVEPOINT`）。
+  - 若请求体提供合法对象 `expected_revs`（`""` 表示客户端认为云端尚无该 store 副本），仅对实际已上传的 `uploaded` 中出现在 `expected_revs` 自有属性的 store 逐一比对 `currentRevs[k]`；存在 `cur && cur !== exp` 的 store 时全部记入 `conflict_keys`，回滚事务（不写入 `backups`/`sync_events`/`sync_store_revs`）、删除本次被拒的上传目录 `sync/<uid>/auto/<record_time>`，并返回 HTTP 200 `{ code: 4009, message: "sync conflict", data: { conflict_keys, store_revs }, meta }`。
+  - 幂等重试：同一 `record_time` 若已提交（`findBackup` 命中），不判冲突、不重复写行、不删目录，直接返回 `code: 0`。省略或传入非对象 `expected_revs` 保持 100% 旧客户端兼容。
 
 ### 3.4 壁纸与收藏（核心）
 

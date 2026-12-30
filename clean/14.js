@@ -255,6 +255,7 @@
           console.error("storageSync", t);
         }
         this.isRollbackFromStorage = !0, this.stopToStorageReaction(), this.stopAutoBackupReaction(), Object(o.i)(() => {
+          window.__IPS && window.__IPS.guardStoreRollback && window.__IPS.guardStoreRollback(this, a, s);
           for (const t in a) this[t] = a[t];
           this.firstSync || (this.firstSync = !0);
         }), this.restartAutoBackupReaction(), this.stopToStorageReaction = Object(o.h)(() => {
@@ -263,7 +264,7 @@
             t[e] = Object(o.j)(this[e]);
           }), t;
         }, (e) => {
-          this.isRollbackFromStorage = !1, t.create(e).then(() => {
+          this.isRollbackFromStorage = !1, window.__IPS && window.__IPS.guardStoreWrite && window.__IPS.guardStoreWrite(this, e, s), t.create(e).then(() => {
             Object(o.i)(() => {
               this.syncTabTime = Date.now();
             });
@@ -6432,6 +6433,8 @@ i-input {
             if (g.userStore.userInfo["auto-backup"] && !t) {
               const t = g.userStore.userInfo.email ? "basic" : "pro";
               await this.getV1RemoteData(t);
+            } else if (window.__IPS && window.__IPS.onEmptyCloud) {
+              await window.__IPS.onEmptyCloud(this);
             } else this.tiggerBackup();
             return;
           }
@@ -6457,10 +6460,15 @@ i-input {
       this.isOpenSync = t;
     }
     async autoBackup(t, e = "") {
+      if (window.__IPS && window.__IPS.runAutoBackup) return window.__IPS.runAutoBackup(this, t, e, (__d) => {
+        Object(r.i)(() => {
+          this.autosSyncList = __d;
+        });
+      });
       const i = await this.toSync(!0, t, e);
       return i.error || (Object(r.i)(() => {
         this.autosSyncList = i.data;
-      }), window.__IPS && window.__IPS.onAutoBackupDone && window.__IPS.onAutoBackupDone(this, Object.keys(t || {}), i)), i;
+      }), window.__IPS && window.__IPS.onAutoBackupDone && window.__IPS.onAutoBackupDone(this, Object.keys(t || {}), i, t)), i;
     }
     async manualBackup() {
       const {
@@ -6530,7 +6538,7 @@ i-input {
         data: c,
         error: p
       } = await a.d.getSyncDetail(r ? "latest" : t, e, o, r && this.isRecovered ? this.syncId : "");
-      n && (null == l || l()), p ? n ? null == s || s.error(i18n("sync_fail")) : this.downloadEnd(p.message || "download error") : (await this.useRemote(c, n), !n && !this.waitMergeId && window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(c || {}), t), this.downloadEnd(null, t), this.tiggerBackup());
+      n && (null == l || l()), p ? n ? null == s || s.error(i18n("sync_fail")) : this.downloadEnd(p.message || "download error") : (await this.useRemote(c, n), !n && !this.waitMergeId && window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(c || {}), t, c), this.downloadEnd(null, t), this.tiggerBackup());
     }
     tiggerBackup() {
       var t;
@@ -6553,7 +6561,8 @@ i-input {
       })) : (this.downloadEnd(null), await this.useRemote(l, e, !0), this.tiggerBackup());
     }
     changeRecoveredStatus(t) {
-      this.isRecovered = t;
+      if (!t && window.__IPS && window.__IPS.isSessionRecovered && window.__IPS.isSessionRecovered()) return;
+      this.isRecovered = t, window.__IPS && window.__IPS.onRecoveredChange && window.__IPS.onRecoveredChange(this, t);
     }
     autoRunGetAutoLatest() {
       setTimeout(() => {
@@ -6578,7 +6587,7 @@ i-input {
                 } catch (t) {}
                 t.restartAutoBackupReaction(!0);
               }
-            })), window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(this.waitMergeData || {}), this.waitMergeId), this.downloadEnd(null, this.waitMergeId), this.tiggerBackup(), Object(r.i)(() => {
+            })), window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(this.waitMergeData || {}), this.waitMergeId, this.waitMergeData, this.mergeType), this.downloadEnd(null, this.waitMergeId), this.tiggerBackup(), Object(r.i)(() => {
               this.waitMergeData = null, this.waitMergeId = null;
             });
           } catch (e) {
@@ -6730,7 +6739,10 @@ i-input {
             const {
               error: e
             } = await syncStore.autoBackup(Object(r.j)(a), i.join(","));
-            if (e) return;
+            if (e) {
+              localStorage.removeItem("lock-auto-backup");
+              return;
+            }
             window.__IPS && window.__IPS.cleanupPipe ? window.__IPS.cleanupPipe(syncStore, o, Object.keys(a)) : syncStore.cleanupPipe(o), localStorage.removeItem("lock-auto-backup");
           } catch (t) {}
         })({
@@ -8750,20 +8762,23 @@ i-input {
       const e = this.list.findIndex((e) => e.id === t);
       if (-1 !== e) {
         const [t] = this.list.splice(e, 1);
-        t.sticky = !0, this.list.unshift(t);
+        t.sticky = !0, t.updatetime = Math.max(Date.now(), (Number(t.updatetime) || 0) + 1), this.list.unshift(t);
       }
     }
     cancelSetTop(t) {
       const e = this.list.findIndex((e) => e.id === t);
       if (-1 !== e) {
         const [t] = this.list.splice(e, 1);
-        t.sticky = !1, this.list.unshift(t);
+        t.sticky = !1, t.updatetime = Math.max(Date.now(), (Number(t.updatetime) || 0) + 1), this.list.unshift(t);
       }
     }
     updateId(t) {
-      this.checkedId = t;
+      window.__IPS && window.__IPS.beforeNoteSwitch && window.__IPS.beforeNoteSwitch(this, t), this.checkedId = t;
     }
     async updateNote(t) {
+      t && "string" == typeof t.content && window.__IPS && window.__IPS.sanitizeNoteContent && (t = Object.assign({}, t, {
+        content: window.__IPS.sanitizeNoteContent(t.content)
+      }));
       const e = await l.a.getTimestamp();
       Object(o.i)(() => {
         var i;
@@ -8792,7 +8807,11 @@ i-input {
   }
   p([o.g], NoteStore.prototype, "linkModal", void 0), p([o.b], NoteStore.prototype, "toogleLinkModal", null), p([o.g], NoteStore.prototype, "list", void 0), p([o.g], NoteStore.prototype, "checkedId", void 0), p([o.g], NoteStore.prototype, "boldActive", void 0), p([o.b], NoteStore.prototype, "setBoldActive", null), p([o.e], NoteStore.prototype, "isEmpty", null), p([o.e], NoteStore.prototype, "checkedNote", null), p([o.e], NoteStore.prototype, "noteList", null), p([o.b], NoteStore.prototype, "mergeRemote", null), p([o.b], NoteStore.prototype, "add", null), p([o.b], NoteStore.prototype, "delete", null), p([o.b], NoteStore.prototype, "setTop", null), p([o.b], NoteStore.prototype, "cancelSetTop", null), p([o.b], NoteStore.prototype, "updateId", null), p([o.b], NoteStore.prototype, "updateNote", null), p([o.b], NoteStore.prototype, "upload", null);
   const noteStore = new NoteStore();
-  noteStore.initSyncStore(c.d, ["list", "checkedId"], {}), noteStore.initAutoBackup("note", ["list", "checkedId"]);
+  noteStore.convertBackupEquals = function (__v) {
+    return __v && "object" == typeof __v ? {
+      list: __v.list
+    } : __v;
+  }, noteStore.initSyncStore(c.d, ["list", "checkedId"], {}), noteStore.initAutoBackup("note", ["list", "checkedId"]);
 }, function (t, e) {
   var i,
     o = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346, 404, 466, 532, 581, 655, 733, 815, 901, 991, 1085, 1156, 1258, 1364, 1474, 1588, 1706, 1828, 1921, 2051, 2185, 2323, 2465, 2611, 2761, 2876, 3034, 3196, 3362, 3532, 3706];
@@ -25845,7 +25864,8 @@ i-dot-expanded {
         const {
           content: t
         } = this.store.checkedNote;
-        Jo(this.editBox.innerHTML) !== Jo(t) && (this.editBox.innerHTML = t || "<p><br></p>"), t && "<p><br></p>" !== t && "<br>" !== t || this.store.setBoldActive(!1);
+        if (window.__IPS && window.__IPS.syncNoteEditor) window.__IPS.syncNoteEditor(this, t, Jo);else Jo(this.editBox.innerHTML) !== Jo(t) && (this.editBox.innerHTML = t || "<p><br></p>");
+        t && "<p><br></p>" !== t && "<br>" !== t || this.store.setBoldActive(!1);
       }
     }
     afterShow() {
