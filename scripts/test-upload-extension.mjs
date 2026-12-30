@@ -56,6 +56,10 @@ window.__u = {
   watch() {
     const seen = [];
     const timer = setInterval(() => {
+      __t.all("i-bubble").filter((el) => __t.visible(el) && el.type !== "success" && el.type !== "loading")
+        .map((el) => String(el.text || __t.text(el)).trim().slice(0, 80))
+        .filter(Boolean)
+        .forEach((s) => { if (!seen.includes(s)) seen.push(s); });
       __t.all("*").filter((el) => el.children.length === 0 && __t.visible(el) && /登录|失败|错误|扩展|频繁|空间/.test(__t.text(el)))
         .map((el) => __t.text(el).slice(0, 80))
         .filter((s) => !/^(登录\\/注册|扩展管理)$/.test(s))
@@ -164,7 +168,13 @@ async function main() {
     const engine = await ev(`(async () => {
       for (let i = 0; i < 4; i++) { const x = __t.all(".close, .close-btn, i-usesvg.close").filter((el) => __t.visible(el)); if (!x.length) break; x[x.length - 1].click(); await __u.wait(500); }
       __t.all("li.shortcut-item").find((el) => el.getAttribute("flipkey") === "add-btn").click(); await __u.wait(1500);
-      __t.all("*").filter((el) => el.children.length === 0 && __t.visible(el) && __t.text(el) === "自定义").pop().click(); await __u.wait(1000);
+      const sideSearch = __t.all("side-search").find((el) => __t.visible(el));
+      if (!sideSearch || !sideSearch.shadowRoot) throw new Error("side-search panel not visible");
+      const tabs = Array.from(sideSearch.shadowRoot.querySelectorAll("i-tabs.nav .tab"));
+      const customLabel = typeof window.i18n === "function" ? window.i18n("custom") : "";
+      const customTab = (customLabel && tabs.find((el) => __t.text(el) === customLabel)) || tabs[1];
+      if (!customTab || !__t.visible(customTab)) throw new Error("custom search-engine tab not visible");
+      customTab.click(); await __u.wait(1000);
       const list = __t.all("custom-engine").find((e) => __t.visible(e));
       list._addCustom(); await __u.wait(800);
       const editor = __t.one("i-editicon", list.shadowRoot);

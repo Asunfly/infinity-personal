@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Multi-user isolation test for the private backend.
- * Requires the backend to be running on 127.0.0.1:17841.
+ * Starts its own isolated throwaway backend unless BASE is explicitly set.
  *
  * Covers:
  *  - two independent accounts (register/login)
@@ -10,18 +10,17 @@
  *  - wallpaper libraries: only the owner can change one; reading its images
  *    takes the library id alone
  *  - refresh tokens rotate and cannot be forged
- *  - user profiles are per-user
+ *  - user profiles are per-user, return expected fields, omit secrets, and
+ *    update_profile returns nested data.user.{name,gender,avatar}
  *
  * Run: node scripts/test-multiuser.mjs
  */
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { existingBackend, startBackend } from "./lib/throwaway.mjs";
 
-const BASE = process.env.BASE || "http://127.0.0.1:17841";
-const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const backend = process.env.BASE ? existingBackend(process.env.BASE) : await startBackend();
+const BASE = backend.base;
 const ts = Date.now();
 const A = `multi-a-${ts}@example.com`;
 const B = `multi-b-${ts}@example.com`;
@@ -74,20 +73,62 @@ try {
   assert.notEqual(ua.user.uid, ub.user.uid);
   console.log("OK users", ua.user.uid, ub.user.uid);
 
-  // 2) profiles are per-user (get_user_profile intentionally exposes only
-  // name/gender/avatar; registration uses the email local-part as name)
+  // 2) profiles are per-user, match client UserStore expectations, omit
+  // credentials, and update_profile returns data.user.{name,gender,avatar}
   const pa = await authGet("/v2/user/get_user_profile", ua.token);
   const pb = await authGet("/v2/user/get_user_profile", ub.token);
+  assert.equal(pa.code, 0, JSON.stringify(pa));
+  assert.equal(pb.code, 0, JSON.stringify(pb));
   assert.equal(pa.data.name, A.split("@")[0]);
   assert.equal(pb.data.name, B.split("@")[0]);
-  console.log("OK profiles isolated");
+  assert.equal(pa.data.email, A);
+  assert.equal(pb.data.email, B);
+  assert.equal(pa.data.phone_number, "");
+  assert.ok(Array.isArray(pa.data.third_account), "third_account must be an array");
+  assert.equal(pa.data.renderAI, false);
+  assert.strictEqual(pa.data["auto-backup"], 0);
+  assert.strictEqual(pb.data["auto-backup"], 0);
+  assert.strictEqual(pa.data["backup-version-v2"], 1);
+  assert.strictEqual(pa.data["wp-color-update"], 0);
+  assert.equal("secret" in pa.data, false, "get_user_profile must omit secret");
+  assert.equal("password" in pa.data, false, "get_user_profile must omit password");
 
-  // 3) A uploads a backup; B cannot see or download it
+  const newAvatar = `${BASE}/assets/wallpapers/wallpaper-1.jpg`;
+  const updA = await authPost(`/v2/user/update_profile/${ua.user.uid}`, ua.token, {
+    name: "Alice Renamed", gender: "f", avatar: newAvatar,
+  });
+  assert.equal(updA.code, 0, JSON.stringify(updA));
+  assert.ok(updA.data && updA.data.user, "update_profile must return data.user");
+  assert.equal(updA.data.user.name, "Alice Renamed");
+  assert.equal(updA.data.user.gender, "f");
+  assert.equal(updA.data.user.avatar, newAvatar);
+  assert.equal(updA.data.name, "Alice Renamed");
+  assert.equal(updA.data.gender, "f");
+  assert.equal(updA.data.avatar, newAvatar);
+  assert.equal("secret" in updA.data, false, "update_profile must omit secret");
+  assert.equal("secret" in updA.data.user, false, "update_profile data.user must omit secret");
+  assert.equal("password" in updA.data, false, "update_profile must omit password");
+  assert.equal("password" in updA.data.user, false, "update_profile data.user must omit password");
+
+  const paAfter = await authGet("/v2/user/get_user_profile", ua.token);
+  const pbAfter = await authGet("/v2/user/get_user_profile", ub.token);
+  assert.equal(paAfter.data.name, "Alice Renamed");
+  assert.equal(paAfter.data.gender, "f");
+  assert.equal(paAfter.data.avatar, newAvatar);
+  assert.equal(paAfter.data.email, A);
+  assert.equal(pbAfter.data.name, B.split("@")[0]);
+  console.log("OK profiles isolated, complete, updated and secret-free");
+
+  // 3) A uploads a backup; B cannot see or download it, and auto-backup count updates per user
   const recA = await makeBackup(ua, "note", { list: [{ title: "A only" }] });
   const listA = await authGet("/v2/sync/list", ua.token);
   const listB = await authGet("/v2/sync/list", ub.token);
   assert.equal(listA.meta.auto.length, 1);
   assert.equal(listB.meta.auto.length, 0);
+  const paBacked = await authGet("/v2/user/get_user_profile", ua.token);
+  const pbBacked = await authGet("/v2/user/get_user_profile", ub.token);
+  assert.strictEqual(paBacked.data["auto-backup"], 1);
+  assert.strictEqual(pbBacked.data["auto-backup"], 0);
   const dlB = await authGet(`/v2/sync/download_url?id=${recA}&type=auto&keys=all`, ub.token);
   assert.equal(dlB.code, 4004, JSON.stringify(dlB));
   console.log("OK backup list/download isolated");
@@ -162,6 +203,6 @@ try {
 } finally {
   for (const u of created) {
     try { await authPost(`/v2/user/delete/${u.user.uid}`, u.token); } catch (e) {}
-    try { fs.rmSync(path.join(ROOT, "backend", "data", "uploads", "sync", u.user.uid), { recursive: true, force: true }); } catch (e) {}
   }
+  await backend.stop();
 }

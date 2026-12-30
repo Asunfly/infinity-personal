@@ -44,7 +44,30 @@ window.__w = {
     const s = this.store();
     return { id: s.id, type: s.type, source: s.wpSource, collection: this.plain(s.cloudCollection), liked: this.plain(s.liked), recent: this.plain(s.cloudRecentUsed) };
   },
-  tab(label) { return __t.all("*").find((el) => el.children.length === 0 && __t.text(el) === label && __t.visible(el)); },
+  panelTab(kind) {
+    const wp = __t.one("wallpaper-default");
+    if (!wp || !wp.shadowRoot) throw new Error("wallpaper-default not found");
+    const tabs = Array.from(wp.shadowRoot.querySelectorAll(".modal-wallpaper-header .title"));
+    const key = kind === "library" ? "wallpaper_choose_library" : "wallpaper_choose_single";
+    const label = typeof window.i18n === "function" ? window.i18n(key) : "";
+    const el = (label && tabs.find((t) => __t.text(t) === label)) || tabs[kind === "library" ? 1 : 0];
+    if (!el || !__t.visible(el)) throw new Error("wallpaper header tab " + kind + " not visible");
+    return el;
+  },
+  filterTab(type) {
+    const cw = __t.one("cloud-wallpaper");
+    if (!cw || !cw.shadowRoot) throw new Error("cloud-wallpaper not found");
+    const items = Array.from(cw.shadowRoot.querySelectorAll(".filter-list-wrap .filter-item"));
+    const idx = Array.isArray(cw._filterList) ? cw._filterList.findIndex((f) => f.type === type) : -1;
+    let el = idx >= 0 ? items[idx] : null;
+    if (!el && typeof window.i18n === "function") {
+      const keyMap = { cloud: "wallpaper_cloud", local: "local_wallpaper2", color: "solid_color_wallpaper", recent: "recently_use", collect: "my_collection" };
+      const label = keyMap[type] ? window.i18n(keyMap[type]) : type;
+      el = items.find((item) => __t.text(item) === label);
+    }
+    if (!el || !__t.visible(el)) throw new Error("cloud-wallpaper filter tab " + type + " not visible");
+    return el;
+  },
   async closeAll() {
     const edit = __t.one("modal-library-edit");
     const modal = edit && edit.shadowRoot && edit.shadowRoot.querySelector("infinito-modal[open]");
@@ -66,9 +89,9 @@ window.__w = {
   cloudItems() { return __t.all("wp-item").filter((el) => __t.visible(el)); },
   press(el, selector) { el.shadowRoot.querySelector(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })); },
   /** Wallpapers listed in the open tab of "pick one wallpaper", as the client holds them. */
-  async listed(label) {
-    this.tab("选择单张壁纸").click(); await this.wait(900);
-    this.tab(label).click(); await this.wait(3000);
+  async listed(type) {
+    this.panelTab("single").click(); await this.wait(900);
+    this.filterTab(type).click(); await this.wait(3000);
     // Two renderings: a card with like/collect controls (it holds the
     // wallpaper as a property), or the bare image with the wallpaper in a
     // data attribute.
@@ -79,7 +102,7 @@ window.__w = {
     return [...seen.values()];
   },
   async libraries() {
-    this.tab("选择壁纸源").click(); await this.wait(1500);
+    this.panelTab("library").click(); await this.wait(1500);
     const auto = __t.one("auto-wallpaper");
     return Array.from(auto.shadowRoot.querySelectorAll(".ws-item")).filter((el) => "userLibrary" in el.dataset)
       .map((el) => ({ id: el.dataset.psource, name: el.dataset.pname, cover: ((el.querySelector("img") || {}).src || "").split("?")[0], active: el.classList.contains("active") }));
@@ -87,7 +110,7 @@ window.__w = {
   editor() { return __t.one("modal-library-edit"); },
   images() { return Array.from(this.editor().shadowRoot.querySelectorAll(".library-item:not(.upload-button)")); },
   async newLibrary(files) {
-    this.tab("选择壁纸源").click(); await this.wait(1200);
+    this.panelTab("library").click(); await this.wait(1200);
     __t.one("auto-wallpaper").shadowRoot.querySelector(".wsn-item-label").click(); await this.wait(1200);
     const input = this.editor().shadowRoot.querySelector("#aitem-upload-input");
     const dt = new DataTransfer();
@@ -104,7 +127,7 @@ window.__w = {
     return this.state();
   },
   async openLibrary(id) {
-    this.tab("选择壁纸源").click(); await this.wait(1200);
+    this.panelTab("library").click(); await this.wait(1200);
     const el = Array.from(__t.one("auto-wallpaper").shadowRoot.querySelectorAll(".ws-item")).find((x) => x.dataset.psource === id);
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })); await this.wait(1800);
     return this.images().length;
@@ -202,10 +225,10 @@ async function main() {
     report("after a reload: the library still holds both images", (await ev(`__w.openLibrary(${JSON.stringify(lib.libraryId)})`)) === 2);
     await ev("__w.closeAll()");
     await ev("__w.openPanel()");
-    const recent = await ev(`__w.listed("最近使用")`);
+    const recent = await ev(`__w.listed("recent")`);
     report("recently used lists the library image",
       recent.some((w) => w.id === applied.id && w.type === "user-library"), recent);
-    const favourites = await ev(`__w.listed("我的收藏")`);
+    const favourites = await ev(`__w.listed("collect")`);
     report("my collection lists the cloud wallpaper and the library image",
       favourites.length === 2 && favourites.some((w) => w.id === collected) && favourites.some((w) => w.id === applied.id && w.type === "user-library"), favourites);
 
@@ -238,7 +261,7 @@ async function main() {
     await ev("__w.closeAll()");
     const out = await ev(`(async () => { const u = __w.user(); await u.exitAccount(); for (let i = 0; i < 40 && u.isLogin; i++) await __w.wait(250); await __w.wait(800); return u.isLogin; })()`);
     await ev("__w.openPanel()");
-    const recentOut = await ev(`__w.listed("最近使用")`);
+    const recentOut = await ev(`__w.listed("recent")`);
     const still = await ev("({ expired: __w.user().isExpired, state: __w.state() })");
     report("signed out: recently used still shows the library image", out === false && recentOut.some((w) => w.type === "user-library"), recentOut);
     report("signed out: no 'your session has expired' prompt", still.expired === false, still);

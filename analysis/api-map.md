@@ -153,12 +153,12 @@ _.jsonp(url, params, opts)
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
-| GET | V2 `/user/get_user_profile` [A][P] | 拉用户资料 | 无 | `code===0` 时 `data.{gender, name, avatar}`（写入 `userInfo`；`uid/secret/email/phone_number` 来自登录响应，不从这里取） |
-| POST | V2 `/user/update_profile/{uid}` [A] | 改资料 | path 为当前 `userInfo.uid`；body = 资料字段对象（透传，调用点传入 `{name, gender, avatar}` 一类字段） | 成功后本地同步改 `userInfo.{name, gender, avatar}` |
+| GET | V2 `/user/get_user_profile` [A][P] | 拉用户资料 | 无 | `code===0` 时客户端 `UserStore.getUserProfile`（`14.js:2781-2793`）会用 `data` 覆盖写入 `userInfo` 的 `name, gender, avatar, auto-backup, wp-color-update, backup-version-v2, email, phone_number, third_account, renderAI`。后端返回完整安全资料（含 `uid`、不包含 `secret`/`password`）：`auto-backup` 为当前自动备份条数（空时严格为 `0`，触发首次自动备份），`backup-version-v2: 1`（防误触发 V1 恢复），`wp-color-update: 0`，`third_account` 为 `[{platform, nick_name}]` 数组 |
+| POST | V2 `/user/update_profile/{uid}` [A] | 改资料 | path 为当前 `userInfo.uid`；body = 资料字段对象（透传，调用点传入 `{name, gender, avatar}` 一类字段） | 客户端 `UserStore.modifyProfile`（`14.js:2767-2774`）解构 `data.user.{name, gender, avatar}` 并写入 `userInfo`。后端返回 `data: { ...safeProfile, user: safeProfile }`（同时保留顶层安全字段以兼容旧调用方，均不含 `secret`/`password`） |
 | POST | V2 `/upload/avatar` [A] | 上传头像 | `FormData{file}`；头 `Content-Type: multipart/form-data` | `code===0` 即成功（否则弹"upload_avatar_failure"） |
 | GET | V2 `/get_concat_info` | 联系/修复信息 | 无 | `code===0` 时 `data`（原样返回给调用点；serviceworker 会缓存 1 小时）。**2026-11-14（Phase 2 M3）：返回 `config.json` 里 `contact` 配置的 `{email, qq, wechat}`，默认全为空（未配置联系方式，不编造假地址）** |
 
-`userInfo` 在代码里被实际读到的字段（`14.js` 统计）：`uid`、`secret`、`email`、`phone_number`、`name`、`gender`、`avatar`、`third_account`、`renderAI`，以及两个同步相关的标记 `backup-version-v2`、`auto-backup`（见 3.3）、`mobileuid`（错误上报过滤白名单里出现）。
+`userInfo` 在代码里被实际读到的字段（`14.js` 统计）：`uid`、`secret`（仅来自登录/注册，不由资料接口返回）、`email`、`phone_number`、`name`、`gender`、`avatar`、`third_account`（数组）、`renderAI`，以及同步相关标记 `backup-version-v2`、`auto-backup`、`wp-color-update`（见 3.3）、`mobileuid`（错误上报过滤白名单里出现）。
 
 ### 3.3 同步（核心）：上传 / 下载 / 恢复
 
@@ -300,8 +300,8 @@ serviceworker 的缓存路由（`serviceworker.js` 末尾，Workbox 路由，按
 {
   "userInfo": {"uid": "...", "secret": "...", "email": "...", "phone_number": "...",
                "name": "...", "gender": "...", "avatar": "...",
-               "third_account": {...}, "renderAI": false,
-               "backup-version-v2": "...", "auto-backup": true},
+               "third_account": [], "renderAI": false,
+               "backup-version-v2": 1, "auto-backup": 0, "wp-color-update": 0},
   "isLogin": true,
   "token": "<JWT>",
   "refreshToken": "<refreshToken>",
@@ -342,7 +342,7 @@ serviceworker 的缓存路由（`serviceworker.js` 末尾，Workbox 路由，按
 | P0 | `GET /search/list-tn` | 每次启动都发；返回空或错都会影响搜索框（但有本地缓存兜底：`hash` 不变时不更新） |
 | P0 | `POST /user/login`、`POST /user/register` | 登录/注册主流程；返回 `{code:0, data:{user, token, refreshToken}}` |
 | P0 | `POST /refresh_token` | token 快过期或 3010 时自动调；没有它登录态撑不过一次过期 |
-| P0 | `GET /user/get_user_profile` | 已登录启动时必发（`_proxy`）；返回 `{code:0, data:{gender, name, avatar}}` |
+| P0 | `GET /user/get_user_profile` | 已登录启动时必发（`_proxy`）；返回 `{code:0, data:{uid, name, gender, avatar, email, phone_number, third_account, renderAI, "auto-backup", "wp-color-update", "backup-version-v2"}}`（不含 `secret`/`password`） |
 | P0 | `GET /sync/list`、`GET /sync/download_url` + 文件直链 GET | 已登录启动时必发（`_proxy`）；`download_url` 返回的 `url` 必须能 GET 到备份 JSON（可先返回空列表让流程走"触发备份"分支） |
 | P1 | `GET /sync/token` + `POST /sync/done` | 备份上传闭环；没有它自动备份会失败（但页面仍可用） |
 | P1 | `GET /get_wallpaper_list`、`GET /random-wallpaper`、`GET /get_bing_wallpaper`、`GET /get_next_wallpaper` | 壁纸面板与换壁纸；首屏不依赖 |

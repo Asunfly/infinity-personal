@@ -812,17 +812,30 @@ def main():
                  '"manualSyncList","autosSyncList"],void 0,50);')
     if sync_init not in text:
         raise SystemExit("ERROR: sync store init not found")
-    boot = ('let __bootSyncRan=!1;const __bootSync=async()=>{if(__bootSyncRan)return;'
+    boot = ('let __bootSyncRan=!1,__bootSyncBusy=!1;'
+            'const __bootSync=async(fallback=!1)=>{if(__bootSyncRan||__bootSyncBusy)return;'
+            '__bootSyncBusy=!0;'
             'try{'
             'if(!(g.userStore&&g.userStore.isLogin&&C.isOpenSync&&C.firstSync))return;'
+            'if(g.userStore.userProfilePromise)try{await g.userStore.userProfilePromise}catch(_){}'
+            'if(C.backuping||C.downloading||(C.autoBackupPipe&&C.autoBackupPipe.websocketKeys&&C.autoBackupPipe.websocketKeys.length))return;'
             'await C.getSyncList();'
             'if(C.autosSyncList.length){C.autoRunGetAutoLatest();__bootSyncRan=!0;return}'
+            'if(!fallback&&0===g.userStore.userInfo["auto-backup"])return;'
+            'if(!j.every(s=>s.firstSync))return;'
+            'if(C.backuping||C.downloading||(C.autoBackupPipe&&C.autoBackupPipe.websocketKeys&&C.autoBackupPipe.websocketKeys.length))return;'
+            'const lk=localStorage.getItem("lock-auto-backup");'
+            'if(lk&&Date.now()-Number(lk)<4e3)return;'
+            'localStorage.setItem("lock-auto-backup",""+Date.now());'
+            'try{'
             'const d={};await n.a.all(j.map(async s=>{d[s.backupFileKey]=await s.getBackupData()}));'
             'C.changeRecoveredStatus(!0);'
-            'await C.toSync(!0,Object(r.j)(d),j.map(s=>s.backupFileKey).join(","));'
-            '__bootSyncRan=!0'
-            '}catch(e){console.log("[web-sync]",String(e))}};'
-            'setTimeout(__bootSync,2500),setTimeout(__bootSync,8000);')
+            'const res=await C.autoBackup(Object(r.j)(d),j.map(s=>s.backupFileKey).join(","));'
+            'if(!res||!res.error)__bootSyncRan=!0;'
+            '}finally{localStorage.removeItem("lock-auto-backup")}'
+            '}catch(e){console.log("[web-sync]",String(e))}'
+            'finally{__bootSyncBusy=!1}};'
+            'setTimeout(()=>__bootSync(!1),2500),setTimeout(()=>__bootSync(!0),8000);')
     text = text.replace(sync_init, sync_init + boot, 1)
     _write(level, text)
 

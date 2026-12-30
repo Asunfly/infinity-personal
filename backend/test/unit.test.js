@@ -969,3 +969,89 @@ test("scripts: extension-key.mjs reports and rotates without printing the key", 
   assert.notEqual(after, before);
   assert.ok(!out.includes(before) && !out.includes(after));
 });
+
+test("deploy: docker-compose.registry.yml forwards every env var from docker-compose.yml", () => {
+  const { execFileSync } = require("node:child_process");
+  const repoRoot = path.resolve(__dirname, "..", "..");
+  function parseComposeEnv(filename) {
+    const lines = fs.readFileSync(path.join(repoRoot, filename), "utf8").split(/\r?\n/);
+    const env = {};
+    let inEnv = false;
+    let envIndent = -1;
+    for (const line of lines) {
+      if (!inEnv) {
+        const m = /^(\s*)environment:\s*$/.exec(line);
+        if (m) { inEnv = true; envIndent = m[1].length; }
+        continue;
+      }
+      if (/^\s*(#.*)?$/.test(line)) continue;
+      const indent = /^(\s*)/.exec(line)[1].length;
+      if (indent <= envIndent) break;
+      const m = /^\s*([A-Z0-9_]+):\s*(.*?)\s*$/.exec(line);
+      assert.ok(m, `unexpected environment line in ${filename}: ${line}`);
+      env[m[1]] = m[2].replace(/^"(.*)"$/, "$1");
+    }
+    return env;
+  }
+  function expandTemplate(template, vars) {
+    return template.replace(/\$\{([A-Z0-9_]+)(?::([-?])([^}]*))?\}/g, (_, name, op, arg) => {
+      const val = vars[name];
+      if (val !== undefined && val !== "") return val;
+      if (op === "?") throw new Error(`missing required var ${name}: ${arg}`);
+      return op === "-" ? (arg || "") : "";
+    });
+  }
+  const sourceEnv = parseComposeEnv("docker-compose.yml");
+  const registryEnv = parseComposeEnv("docker-compose.registry.yml");
+  assert.ok(Object.keys(sourceEnv).length >= 13);
+  for (const required of ["ANON_UPLOAD", "ANON_UPLOAD_QUOTA_MB", "ANON_UPLOAD_MAX_KB", "EXTENSION_KEY"]) {
+    assert.ok(Object.hasOwn(sourceEnv, required), `docker-compose.yml missing ${required}`);
+    assert.ok(Object.hasOwn(registryEnv, required), `docker-compose.registry.yml missing ${required}`);
+  }
+  assert.deepEqual(registryEnv, sourceEnv, "registry compose must forward every environment variable identically");
+
+  const nonDefaults = {
+    PUBLIC_BASE_URL: "https://tab.example.com",
+    JWT_SECRET: "pinned-jwt-secret-0123456789abcdef",
+    ALLOW_REGISTER: "false",
+    TRUST_PROXY: "true",
+    MAX_UPLOAD_MB: "12",
+    UPLOAD_QUOTA_MB: "345",
+    ANON_UPLOAD: "off",
+    ANON_UPLOAD_QUOTA_MB: "55",
+    ANON_UPLOAD_MAX_KB: "777",
+    EXTENSION_KEY: "pinned_ext_key_0123456789",
+  };
+  const cfgDataDir = path.join(TMP, "compose-cfg");
+  const loadCfg = (composeEnv) => {
+    const rendered = Object.fromEntries(
+      Object.entries(composeEnv).map(([k, v]) => [k, expandTemplate(v, nonDefaults)]),
+    );
+    rendered.DATA_DIR = cfgDataDir;
+    const out = execFileSync(process.execPath, [
+      "-e",
+      "const { cfg } = require('./src/config'); console.log(JSON.stringify(cfg));",
+    ], {
+      cwd: path.join(repoRoot, "backend"),
+      env: Object.assign({}, process.env, rendered),
+      encoding: "utf8",
+    });
+    return JSON.parse(out);
+  };
+  const fromSource = loadCfg(sourceEnv);
+  const fromRegistry = loadCfg(registryEnv);
+  assert.deepEqual(fromRegistry, fromSource);
+  assert.deepEqual(fromRegistry.problems, []);
+  assert.equal(fromRegistry.host, "0.0.0.0");
+  assert.equal(fromRegistry.port, 17841);
+  assert.equal(fromRegistry.publicBaseUrl, "https://tab.example.com");
+  assert.equal(fromRegistry.jwtSecret, "pinned-jwt-secret-0123456789abcdef");
+  assert.equal(fromRegistry.allowRegister, false);
+  assert.equal(fromRegistry.trustProxy, true);
+  assert.equal(fromRegistry.maxUploadBytes, 12 * 1024 * 1024);
+  assert.equal(fromRegistry.uploadQuotaMb, 345);
+  assert.equal(fromRegistry.anonUpload, "off");
+  assert.equal(fromRegistry.anonUploadQuotaMb, 55);
+  assert.equal(fromRegistry.anonUploadMaxBytes, 777 * 1024);
+  assert.equal(fromRegistry.extensionKey, "pinned_ext_key_0123456789");
+});

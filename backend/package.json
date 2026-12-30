@@ -14,6 +14,7 @@
     "test:extension": "node ../scripts/test-extension-download.mjs",
     "test:multiuser": "node ../scripts/test-multiuser.mjs",
     "test:notes": "node ../scripts/test-notes.mjs",
+    "test:review": "node ../scripts/test-review-regression.mjs",
     "test:security": "node ../scripts/test-security.mjs",
     "test:sites": "node ../scripts/test-sites.mjs",
     "test:sites:extension": "node ../scripts/test-sites-extension.mjs",

@@ -1153,8 +1153,33 @@ document.getElementById("ok").onclick = function(){
   }
 
   /* ---- profile --------------------------------------------------- */
+  /* Client UserStore.getUserProfile overwrites userInfo with all profile
+   * fields (including email/phone/auto-backup/wp-color-update/backup-version-v2)
+   * and expects third_account as an array of {platform, nick_name}. Never
+   * include `secret` or `password` in profile or update_profile responses. */
+  const formatThirdAccount = (raw) => {
+    if (Array.isArray(raw)) return raw;
+    if (!raw || typeof raw !== "object") return [];
+    return Object.entries(raw).map(([platform, nick_name]) => ({
+      platform,
+      nick_name: typeof nick_name === "string" ? nick_name : "",
+    }));
+  };
+  const safeProfile = (u) => ({
+    uid: u.uid,
+    name: u.name || "",
+    gender: u.gender || "",
+    avatar: u.avatar || "",
+    email: u.email || "",
+    phone_number: u.phone_number || "",
+    third_account: formatThirdAccount(u.third_account),
+    renderAI: !!u.renderAI,
+    "auto-backup": listBackups(u.uid, "auto").length,
+    "wp-color-update": 0,
+    "backup-version-v2": 1,
+  });
   if (method === "GET" && p === "/v2/user/get_user_profile") {
-    return sendJson(res, 200, envelope({ gender: me.gender || "", name: me.name || "", avatar: me.avatar || "" }), req.headers.origin);
+    return sendJson(res, 200, envelope(safeProfile(me)), req.headers.origin);
   }
   const updProf = /^\/v2\/user\/update_profile\/([^/]+)$/.exec(p);
   if (method === "POST" && updProf) {
@@ -1168,7 +1193,10 @@ document.getElementById("ok").onclick = function(){
       me.avatar = avatar;
     }
     saveUser(me);
-    return sendJson(res, 200, envelope(publicUser(me)), req.headers.origin);
+    const profile = safeProfile(me);
+    // Client modifyProfile reads `data.user.{name, gender, avatar}`; keep
+    // top-level safe profile fields alongside `user` for older callers.
+    return sendJson(res, 200, envelope(Object.assign({}, profile, { user: profile })), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/upload/avatar") {
     const mp = parseMultipart(req, raw);
