@@ -354,6 +354,160 @@ async function main() {
   check("types that need an account still do", (await s.token("infinity-notes-img")).code === 4011);
   await s.stop();
 
+  console.log("== signed-in wallpaper library deletion: quota cleanup, reference safety & cross-user guard ==");
+  // Audit repro: tight UPLOAD_QUOTA_MB (~1572 bytes) with 1090-byte valid PNGs.
+  s = await start({ UPLOAD_QUOTA_MB: "0.0015" });
+  const postJson = async (pathname, body, headers = {}) => {
+    const r = await fetch(s.base + pathname, {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers),
+      body: JSON.stringify(body),
+    });
+    return r.json();
+  };
+  const doBackup = async (headers, payloadMap, type = "auto") => {
+    const keys = Object.keys(payloadMap);
+    const tok = await s.get(`/v2/sync/token?type=${type}&keys=${keys.join(",")}`, headers);
+    if (tok.code !== 0) throw new Error(`sync/token failed: ${JSON.stringify(tok)}`);
+    const recordTime = tok.data[0].timestamp;
+    for (const item of tok.data) {
+      const fd = new FormData();
+      fd.append("token", item.token);
+      fd.append("key", item.url);
+      fd.append("file", new Blob([JSON.stringify(payloadMap[item.key])], { type: "application/json" }), `${item.key}.json`);
+      const ur = await fetch(item.host, { method: "POST", body: fd });
+      if (!ur.ok) throw new Error(`sync upload failed: HTTP ${ur.status}`);
+    }
+    const done = await postJson("/v2/sync/done", { type, record_time: recordTime, keys }, headers);
+    if (done.code !== 0) throw new Error(`sync/done failed: ${JSON.stringify(done)}`);
+    return String(recordTime);
+  };
+
+  const wpUser = await s.register(`wp-quota-a-${Date.now()}@example.com`);
+  const wpAuth = { Authorization: `Bearer ${wpUser.token}` };
+  const wpTok = await s.get("/v2/upload/public_private_token?type=custom-wallpaper-library", wpAuth);
+  check("wallpaper library token granted", wpTok.code === 0 && wpTok.data.prefix === `uploads/custom-wallpaper-library/${wpUser.user.uid}/`, wpTok);
+
+  // Upload #1 (1090 bytes) -> 200; upload #2 (1090 bytes) -> 413 over quota.
+  const img1Key = `${wpTok.data.prefix}__wp_library__A/item-1.png`;
+  const img1 = await s.upload(wpTok.data.token, img1Key, png(1090), "item-1.png");
+  check("first 1090-byte wallpaper upload succeeds", img1.status === 200 && (await fetch(img1.json.url)).status === 200, img1);
+  const libCreate = await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__A",
+    libraryName: "Library A",
+    wallpapers: [{ id: "__wp_library_item__1", key: img1.json.key, url: img1.json.url, libraryId: "__wp_library__A" }],
+  }, wpAuth);
+  check("wallpaper library A created with item 1", libCreate.code === 0, libCreate);
+
+  const img2Key = `${wpTok.data.prefix}__wp_library__A/item-2.png`;
+  const blocked1 = await s.upload(wpTok.data.token, img2Key, png(1090), "item-2.png");
+  check("second same-size upload hits 413 quota limit", blocked1.status === 413 && blocked1.json.code === 4013, blocked1);
+
+  // Remove single item -> old file immediately 404 AND same-size upload immediately 200 (no 60s wait!).
+  const rmItem = await postJson("/v2/remove_wallpaper_library_item", {
+    libraryId: "__wp_library__A",
+    libraryItemId: "__wp_library_item__1",
+    ext: "png",
+  }, wpAuth);
+  check("remove_wallpaper_library_item succeeds", rmItem.code === 0, rmItem);
+  check("removed item file is immediately gone (404)", (await fetch(img1.json.url)).status === 404);
+  const img2 = await s.upload(wpTok.data.token, img2Key, png(1090), "item-2.png");
+  check("same-size upload immediately succeeds after removing item (usageCache invalidated)", img2.status === 200, img2);
+
+  // Attach img2 to Library A, verify 413 on img3, then remove whole Library A -> 404 & immediate 200!
+  await postJson("/v2/add_images_to_library", {
+    libraryId: "__wp_library__A",
+    wallpapers: [{ id: "__wp_library_item__2", key: img2.json.key, url: img2.json.url, libraryId: "__wp_library__A" }],
+  }, wpAuth);
+  const img3Key = `${wpTok.data.prefix}__wp_library__A/item-3.png`;
+  check("third same-size upload hits 413 while img2 is in Library A", (await s.upload(wpTok.data.token, img3Key, png(1090), "item-3.png")).status === 413);
+  const rmLib = await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__A" }, wpAuth);
+  check("remove_wallpaper_library succeeds", rmLib.code === 0, rmLib);
+  check("removed library image is immediately gone (404)", (await fetch(img2.json.url)).status === 404);
+  const img3 = await s.upload(wpTok.data.token, img3Key, png(1090), "item-3.png");
+  check("same-size upload immediately succeeds after removing whole library", img3.status === 200, img3);
+
+  // Reference safety 1: image referenced in Library B1 + Library B2 survives removing B1, freed after removing B2.
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__B1",
+    libraryName: "Lib B1",
+    wallpapers: [{ id: "__wp_library_item__3a", key: img3.json.key, url: img3.json.url, libraryId: "__wp_library__B1" }],
+  }, wpAuth);
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__B2",
+    libraryName: "Lib B2",
+    wallpapers: [{ id: "__wp_library_item__3b", key: img3.json.key, url: img3.json.url, libraryId: "__wp_library__B2" }],
+  }, wpAuth);
+  await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__B1" }, wpAuth);
+  check("file still referenced in Library B2 survives deleting Library B1 (200)", (await fetch(img3.json.url)).status === 200);
+  await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__B2" }, wpAuth);
+  check("file is deleted once removed from all libraries (404)", (await fetch(img3.json.url)).status === 404);
+
+  // Reference safety 2: image referenced in me.avatar survives library deletion, freed when avatar changes.
+  const imgAvKey = `${wpTok.data.prefix}__wp_library__AV/av.png`;
+  const imgAv = await s.upload(wpTok.data.token, imgAvKey, png(1090), "av.png");
+  check("avatar-ref test upload succeeds", imgAv.status === 200, imgAv);
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__AV",
+    libraryName: "Lib AV",
+    wallpapers: [{ id: "__wp_library_item__av", key: imgAv.json.key, url: imgAv.json.url, libraryId: "__wp_library__AV" }],
+  }, wpAuth);
+  await postJson(`/v2/user/update_profile/${wpUser.user.uid}`, { avatar: imgAv.json.url }, wpAuth);
+  await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__AV" }, wpAuth);
+  check("file referenced by me.avatar survives library deletion (200)", (await fetch(imgAv.json.url)).status === 200);
+  await postJson(`/v2/user/update_profile/${wpUser.user.uid}`, { avatar: "" }, wpAuth);
+  check("deferred file is reclaimed once me.avatar no longer references it (404)", (await fetch(imgAv.json.url)).status === 404);
+
+  // Reference safety 3: image referenced in a retained backup snapshot survives library deletion,
+  // then is reclaimed once pruneBackups removes that snapshot (without touching brand-new unattached uploads).
+  const imgBkKey = `${wpTok.data.prefix}__wp_library__BK/bk.png`;
+  const imgBk = await s.upload(wpTok.data.token, imgBkKey, png(1090), "bk.png");
+  const unattachedKey = `${wpTok.data.prefix}__wp_library__FRESH/new.png`;
+  const unattached = await s.upload(wpTok.data.token, unattachedKey, png(200), "new.png");
+  check("backup-ref and brand-new unattached uploads succeed", imgBk.status === 200 && unattached.status === 200, { imgBk, unattached });
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__BK",
+    libraryName: "Lib BK",
+    wallpapers: [{ id: "__wp_library_item__bk", key: imgBk.json.key, url: imgBk.json.url, libraryId: "__wp_library__BK" }],
+  }, wpAuth);
+  await doBackup(wpAuth, { wallpaper: { url: imgBk.json.url, rawUrl: imgBk.json.url } });
+  await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__BK" }, wpAuth);
+  check("file referenced in retained backup snapshot survives library deletion (200)", (await fetch(imgBk.json.url)).status === 200);
+  // Push 3 newer auto backups without imgBk so pruneBackups removes the old snapshot.
+  await doBackup(wpAuth, { wallpaper: { url: "https://example.invalid/clean-1.jpg" } });
+  await doBackup(wpAuth, { wallpaper: { url: "https://example.invalid/clean-2.jpg" } });
+  await doBackup(wpAuth, { wallpaper: { url: "https://example.invalid/clean-3.jpg" } });
+  check("deferred file is reclaimed after pruneBackups drops the snapshot referencing it (404)", (await fetch(imgBk.json.url)).status === 404);
+  check("brand-new unattached upload is never touched by backup-prune reclaim (200)", (await fetch(unattached.json.url)).status === 200);
+  const imgAfterReclaim = await s.upload(wpTok.data.token, `${wpTok.data.prefix}__wp_library__BK/after.png`, png(1090), "after.png");
+  check("quota is immediately available again after backup-prune reclaim", imgAfterReclaim.status === 200, imgAfterReclaim);
+
+  // Cross-user security: User A putting User B's file URL/key in User A's library & deleting it MUST NOT delete User B's file.
+  const wpUserB = await s.register(`wp-quota-b-${Date.now()}@example.com`);
+  const wpAuthB = { Authorization: `Bearer ${wpUserB.token}` };
+  const wpTokB = await s.get("/v2/upload/public_private_token?type=custom-wallpaper-library", wpAuthB);
+  const bobImg = await s.upload(wpTokB.data.token, `${wpTokB.data.prefix}__wp_library__BOB/bob.png`, png(1090), "bob.png");
+  check("User B uploads own wallpaper image", bobImg.status === 200 && (await fetch(bobImg.json.url)).status === 200, bobImg);
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__EVIL",
+    libraryName: "Cross User Attempt",
+    wallpapers: [{ id: "__wp_library_item__steal", key: bobImg.json.key, url: bobImg.json.url, libraryId: "__wp_library__EVIL" }],
+  }, wpAuth);
+  await postJson("/v2/remove_wallpaper_library_item", {
+    libraryId: "__wp_library__EVIL",
+    libraryItemId: "__wp_library_item__steal",
+    ext: "png",
+  }, wpAuth);
+  check("User B's file survives User A's remove_wallpaper_library_item (200)", (await fetch(bobImg.json.url)).status === 200);
+  await postJson("/v2/create_wallpaper_library", {
+    libraryId: "__wp_library__EVIL2",
+    libraryName: "Cross User Attempt 2",
+    wallpapers: [{ id: "__wp_library_item__steal2", key: bobImg.json.key, url: bobImg.json.url, libraryId: "__wp_library__EVIL2" }],
+  }, wpAuth);
+  await postJson("/v2/remove_wallpaper_library", { libraryId: "__wp_library__EVIL2" }, wpAuth);
+  check("User B's file survives User A's remove_wallpaper_library (200)", (await fetch(bobImg.json.url)).status === 200);
+  await s.stop();
+
   console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);
 }
 

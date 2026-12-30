@@ -22,6 +22,7 @@ const {
   addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
   listSyncEvents, getStoreRevs,
   listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
+  addPendingUploadDelete, removePendingUploadDelete, listPendingUploadDeletes,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha,
@@ -35,6 +36,7 @@ const {
 } = require("./auth");
 const { rateLimit } = require("./ratelimit");
 const anon = require("./anon-upload");
+const { cleanupRemovedWallpaperUploads, reclaimPendingUploads } = require("./upload-cleanup");
 const { ensurePackage, extensionInfo } = require("./extension-package");
 const { wallpaperList, wallpaperListForSource, ENGINES } = require("./content");
 const wallpaperUpstream = require("./wallpaper-upstream");
@@ -451,6 +453,20 @@ function overQuota(uid, incoming) {
 function addUsage(uid, bytes) {
   const hit = usageCache.get(uid);
   if (hit) hit.bytes += bytes;
+}
+function uploadCleanupDeps(user) {
+  return {
+    uploadDir: cfg.uploadDir,
+    listLibraries,
+    findUserByUid,
+    listBackupRecordIds,
+    syncTypeDir,
+    addPendingUploadDelete,
+    removePendingUploadDelete,
+    listPendingUploadDeletes,
+    onUnlinked: (ownerUid) => usageCache.delete(ownerUid),
+    user,
+  };
 }
 /** An uploaded image must be a raster format we recognise from its bytes;
  * the client-declared type and file name decide nothing. */
@@ -1220,6 +1236,7 @@ document.getElementById("ok").onclick = function(){
       me.avatar = avatar;
     }
     saveUser(me);
+    if (body.avatar !== undefined) reclaimPendingUploads(uid, uploadCleanupDeps(me));
     const profile = safeProfile(me);
     // Client modifyProfile reads `data.user.{name, gender, avatar}`; keep
     // top-level safe profile fields alongside `user` for older callers.
@@ -1239,6 +1256,7 @@ document.getElementById("ok").onclick = function(){
     if (!rel) return sendJson(res, 200, errEnvelope(4000, "upload failed"), req.headers.origin);
     const url = `${B}/files/${rel}`;
     me.avatar = url; saveUser(me);
+    reclaimPendingUploads(uid, uploadCleanupDeps(me));
     return sendJson(res, 200, envelope({ url }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/get_concat_info") {
@@ -1261,10 +1279,15 @@ document.getElementById("ok").onclick = function(){
     // The client and its settings UI keep at most 3 auto + 3 manual
     // backup nodes. Prune legacy extra rows (and their files) on read so an
     // existing database converges without a separate migration.
+    let prunedAny = false;
     for (const t of ["auto", "manual"]) {
-      for (const recordId of pruneBackups(uid, t, 3)) removeBackupFiles(uid, t, recordId);
+      for (const recordId of pruneBackups(uid, t, 3)) {
+        removeBackupFiles(uid, t, recordId);
+        prunedAny = true;
+      }
       pruneOrphanSyncDirs(uid, t);
     }
+    if (prunedAny) reclaimPendingUploads(uid, uploadCleanupDeps(me));
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     const auto = listBackups(uid, "auto");
     const have = auto.length ? latestSnapshot(uid, "auto") : null;
@@ -1325,8 +1348,13 @@ document.getElementById("ok").onclick = function(){
       const fresh = known && known.size ? uploaded.filter((k) => known.has(k)) : uploaded;
       addBackup(uid, type, String(recordTime), "pc", keys, recordTime, fresh);
     }
-    for (const recordId of pruneBackups(uid, type, 3)) removeBackupFiles(uid, type, recordId);
+    let pruned = false;
+    for (const recordId of pruneBackups(uid, type, 3)) {
+      removeBackupFiles(uid, type, recordId);
+      pruned = true;
+    }
     pruneOrphanSyncDirs(uid, type);
+    if (pruned) reclaimPendingUploads(uid, uploadCleanupDeps(me));
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
     const store_revs = type === "auto"
       ? activeStoreRevs(uid, type, latestSnapshot(uid, type))
@@ -1642,14 +1670,23 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, envelope(libraryImages({ wallpapers: findLibraryItems(ids) })), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library") {
-    deleteLibrary(uid, str(body.libraryId, 128));
+    const libId = str(body.libraryId, 128);
+    const existing = libId ? findOwnLibrary(libId) : null;
+    deleteLibrary(uid, libId);
+    if (existing && Array.isArray(existing.wallpapers) && existing.wallpapers.length) {
+      cleanupRemovedWallpaperUploads(uid, existing.wallpapers, uploadCleanupDeps(me));
+    }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
   if (method === "POST" && p === "/v2/remove_wallpaper_library_item") {
-    const lib = findOwnLibrary(body.libraryId);
+    const lib = findOwnLibrary(str(body.libraryId, 128));
     if (lib) {
-      lib.wallpapers = lib.wallpapers.filter((w) => (w.id || w._id) !== body.libraryItemId);
-      upsertLibrary(uid, lib);
+      const removed = lib.wallpapers.filter((w) => (w.id || w._id) === body.libraryItemId);
+      if (removed.length) {
+        lib.wallpapers = lib.wallpapers.filter((w) => (w.id || w._id) !== body.libraryItemId);
+        upsertLibrary(uid, lib);
+        cleanupRemovedWallpaperUploads(uid, removed, uploadCleanupDeps(me));
+      }
     }
     return sendJson(res, 200, envelope({}), req.headers.origin);
   }
@@ -1814,10 +1851,12 @@ document.getElementById("ok").onclick = function(){
     return sendJson(res, 200, { city: { cid: c.cid, city: c.name, name: c.name, country: c.country } }, req.headers.origin);
   }
   if (method === "GET" && p === "/weather/forecast") {
-    // No envelope: the client reads .forecast directly.
+    // No envelope: the client reads .forecast directly. On cold-cache outage
+    // answer HTTP 503 with `{ forecast: null, unavailable: true, ... }` instead
+    // of fabricating temperatures.
     if (tooMany(req, res, "weather", 120, 60 * 1000)) return;
     const out = await getForecast(str(q.get("cid"), 64));
-    return sendJson(res, 200, out, req.headers.origin);
+    return sendJson(res, out && out.unavailable ? 503 : 200, out, req.headers.origin);
   }
   if (method === "GET" && p === "/weather/city/list") {
     if (tooMany(req, res, "weather", 120, 60 * 1000)) return;

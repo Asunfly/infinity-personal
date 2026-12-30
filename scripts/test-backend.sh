@@ -195,22 +195,37 @@ RAND_WP="$(curl -sSf "$B/random-wallpaper")"
 echo "${RAND_WP:0:300}"
 printf '%s' "$RAND_WP" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d.get('success') is True and len(d.get('data', [])) >= 1, d"
 
-echo "== weather forecast (7 days, today first) =="
-curl -sSf "$B/weather/forecast?lang=zh-CN&cid=101010100" | python3 -c "
-import json, sys, datetime
-d = json.load(sys.stdin)
-f = d['forecast']['items']
-assert len(f) == 7, f
-allowed_dates = {
-    datetime.date.today().isoformat(),
-    datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
-}
-assert f[0]['time'] in allowed_dates, (f[0], allowed_dates)
-for day in f:
-    for k in ('time','conditionCode','tmpMax','tmpMin','windScale','cond_txt_d','cond_code_d','wind_dir'):
-        assert k in day and day[k] != '', (k, day)
-    assert isinstance(day['tmpMax'], (int, float)) and isinstance(day['tmpMin'], (int, float)), day
-print('forecast shape OK, today:', f[0])
+echo "== weather forecast (7 days live or honest 503 unavailable offline) =="
+WF_RAW="$(curl -sS -w '\n%{http_code}' "$B/weather/forecast?lang=zh-CN&cid=101010100")"
+printf '%s' "$WF_RAW" | python3 -c "
+import json, os, sys, datetime
+raw = sys.stdin.read()
+body, code_str = raw.rsplit('\n', 1)
+code = int(code_str)
+d = json.loads(body)
+if code == 200:
+    assert d.get('source') in ('open-meteo', 'cache'), d
+    assert isinstance(d.get('stale'), bool) and isinstance(d.get('updatedAt'), (int, float)), d
+    f = d['forecast']['items']
+    assert len(f) == 7, f
+    today = datetime.date.today()
+    allowed_dates = {
+        (today - datetime.timedelta(days=1)).isoformat(),
+        today.isoformat(),
+        (today + datetime.timedelta(days=1)).isoformat(),
+    }
+    assert f[0]['time'] in allowed_dates, (f[0], allowed_dates)
+    for day in f:
+        for k in ('time','conditionCode','tmpMax','tmpMin','windScale','cond_txt_d','cond_code_d','wind_dir'):
+            assert k in day and day[k] != '', (k, day)
+        assert isinstance(day['tmpMax'], (int, float)) and isinstance(day['tmpMin'], (int, float)), day
+    print('forecast live OK, source:', d.get('source'), 'today:', f[0])
+else:
+    assert os.environ.get('LIVE_NET') != '1', f'LIVE_NET=1 requires 200 forecast, got {code}: {d}'
+    assert code == 503, (code, d)
+    assert d.get('forecast') is None and d.get('unavailable') is True, d
+    assert d.get('error') == 'weather_unavailable' and d.get('source') == 'none' and d.get('message'), d
+    print('forecast offline honest 503 OK:', d)
 "
 
 echo "== weather city locate =="

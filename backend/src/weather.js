@@ -2,9 +2,9 @@
 /**
  * Real weather (Open-Meteo, free, no key) and Bing daily wallpaper.
  * Results are cached in the kv table (forecast 30 min, geocoding 24 h,
- * Bing one image per day); on network failure the cached value is served,
- * and only if there is no cache at all does the forecast fall back to the
- * old canned shape so the widget never breaks.
+ * Bing one image per day); on network failure any previously cached real
+ * forecast is returned with stale metadata, and when no cached forecast
+ * exists an honest unavailable response is returned (never fabricated weather).
  */
 const fs = require("fs");
 const path = require("path");
@@ -14,6 +14,8 @@ const { cfg } = require("./config");
 const FETCH_TIMEOUT_MS = 8000;
 const FORECAST_TTL_MS = 30 * 60 * 1000;
 const GEOCODE_TTL_MS = 24 * 60 * 60 * 1000;
+const FORECAST_CACHE_PREFIX = "weather:forecast:v3:";
+const WEATHER_UNAVAILABLE_MESSAGE = "暂时无法获取天气";
 
 /* The 8 HeWeather cids the old canned list knew, with real coordinates. */
 const CITY_REGISTRY = {
@@ -71,8 +73,6 @@ function defaultCity() {
   return resolveCity(cid) || { cid: "101010100", ...CITY_REGISTRY["101010100"] };
 }
 
-/* Last-resort canned forecast (the old shape) — only used when the network
- * is down AND there is no cached forecast. Keeps the widget alive. */
 /* One day of the client's forecast contract. The extension renders
  * `forecast.items[]` with camelCase fields (time/conditionCode/tmpMax/
  * tmpMin/windScale) and maps conditionCode to the local weather icons;
@@ -98,14 +98,18 @@ function forecastItem(date, conditionCode, tmpMax, tmpMin, windScale, text) {
   };
 }
 
-function cannedForecast() {
-  const days = [];
-  const conds = ["晴", "多云", "晴", "多云", "小雨", "晴", "多云"];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(Date.now() + i * 86400000);
-    days.push(forecastItem(d.toISOString().slice(0, 10), "100", 28 - i, 18 - i, "2级", conds[i]));
-  }
-  return { forecast: { items: days } };
+function weatherUpstreamDisabled() {
+  const raw = String(process.env.WEATHER_UPSTREAM || "").trim().toLowerCase();
+  return ["off", "0", "false", "no", "disabled"].includes(raw);
+}
+function weatherUpstreamBase() {
+  const raw = String(process.env.WEATHER_UPSTREAM_BASE || "").trim();
+  return raw ? raw.replace(/\/+$/, "") : "https://api.open-meteo.com";
+}
+function forecastUrl(city) {
+  return `${weatherUpstreamBase()}/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
+    `&daily=weathercode,temperature_2m_max,temperature_2m_min,windspeed_10m_max,winddirection_10m_dominant` +
+    `&timezone=auto&forecast_days=7`;
 }
 
 async function fetchJson(url) {
@@ -113,31 +117,45 @@ async function fetchJson(url) {
   if (!r.ok) throw new Error(`HTTP ${r.status} from ${url}`);
   return r.json();
 }
-function cacheGet(key, ttlMs) {
+function cacheGetStale(key) {
   try {
     const raw = kvGet(key);
     if (!raw) return null;
     const o = JSON.parse(raw);
-    if (Date.now() - o.ts > ttlMs) return null;
-    return o.data;
+    if (!o || typeof o !== "object" || !Number.isFinite(Number(o.ts))) return null;
+    return { data: o.data, ts: Number(o.ts) };
   } catch (e) { return null; }
 }
-function cacheSet(key, data) {
-  try { kvSet(key, JSON.stringify({ ts: Date.now(), data })); } catch (e) { /* cache is best-effort */ }
+function cacheGet(key, ttlMs) {
+  const entry = cacheGetStale(key);
+  if (!entry || Date.now() - entry.ts > ttlMs) return null;
+  return entry.data;
+}
+function cacheSet(key, data, ts = Date.now()) {
+  try { kvSet(key, JSON.stringify({ ts, data })); } catch (e) { /* cache is best-effort */ }
 }
 
 async function getForecast(cid) {
   const city = resolveCity(cid) || defaultCity();
-  // v2: old cache entries held a bare array; the client and service worker
-  // both expect forecast.items[], so use a fresh key.
-  const key = `weather:forecast:v2:${city.cid}`;
+  // v3: timezone=auto replaces the old hardcoded Asia/Shanghai queries so
+  // non-China cities always align to their own local calendar days.
+  const key = `${FORECAST_CACHE_PREFIX}${city.cid}`;
+  const cached = cacheGetStale(key);
+  const validCached = cached && cached.data && cached.data.forecast &&
+    Array.isArray(cached.data.forecast.items) && cached.data.forecast.items.length > 0
+    ? cached : null;
+  if (validCached && Date.now() - validCached.ts <= FORECAST_TTL_MS) {
+    return Object.assign({}, validCached.data, {
+      stale: false,
+      updatedAt: validCached.ts,
+      source: "cache",
+    });
+  }
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
-      `&daily=weathercode,temperature_2m_max,temperature_2m_min,windspeed_10m_max,winddirection_10m_dominant` +
-      `&timezone=Asia%2FShanghai&forecast_days=7`;
-    const j = await fetchJson(url);
+    if (weatherUpstreamDisabled()) throw new Error("weather upstream disabled");
+    const j = await fetchJson(forecastUrl(city));
     const d = j.daily;
-    if (!d || !Array.isArray(d.time)) throw new Error("open-meteo: no daily data");
+    if (!d || !Array.isArray(d.time) || !d.time.length) throw new Error("open-meteo: no daily data");
     const items = d.time.map((date, i) => {
       const c = wmoToCond(d.weathercode[i]);
       const item = forecastItem(
@@ -151,14 +169,30 @@ async function getForecast(cid) {
       item.wind_dir = windDir(d.winddirection_10m_dominant[i]);
       return item;
     });
-    const out = { forecast: { items } };
-    cacheSet(key, out);
-    return out;
+    const now = Date.now();
+    const payload = { forecast: { items } };
+    if (typeof j.timezone === "string" && j.timezone) payload.timezone = j.timezone;
+    cacheSet(key, payload, now);
+    return Object.assign({}, payload, {
+      stale: false,
+      updatedAt: now,
+      source: "open-meteo",
+    });
   } catch (e) {
-    const cached = cacheGet(key, FORECAST_TTL_MS);
-    if (cached) return cached;
-    // No cache at all: fall back to the canned shape rather than failing.
-    return cannedForecast();
+    if (validCached) {
+      return Object.assign({}, validCached.data, {
+        stale: true,
+        updatedAt: validCached.ts,
+        source: "cache",
+      });
+    }
+    return {
+      forecast: null,
+      unavailable: true,
+      error: "weather_unavailable",
+      message: WEATHER_UNAVAILABLE_MESSAGE,
+      source: "none",
+    };
   }
 }
 
@@ -169,6 +203,7 @@ async function searchCities(query) {
   }
   const key = `weather:geo:${q.toLowerCase()}`;
   try {
+    if (weatherUpstreamDisabled()) throw new Error("weather upstream disabled");
     const j = await fetchJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=zh&format=json`);
     const results = (j.results || []).map((r) => ({
       cid: `geo:${r.latitude},${r.longitude}`,
@@ -270,6 +305,6 @@ function pruneBingFiles() {
 
 module.exports = {
   CITY_REGISTRY, resolveCity, defaultCity, wmoToCond, windDir, beaufort,
-  getForecast, searchCities, getBingWallpaper, cannedForecast, bingFile, latestBingFile,
-  FORECAST_TTL_MS, GEOCODE_TTL_MS,
+  forecastUrl, cacheGetStale, getForecast, searchCities, getBingWallpaper, bingFile, latestBingFile,
+  FORECAST_TTL_MS, GEOCODE_TTL_MS, FORECAST_CACHE_PREFIX, WEATHER_UNAVAILABLE_MESSAGE,
 };

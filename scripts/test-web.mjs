@@ -21,11 +21,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { startBackend } from "./lib/throwaway.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const BASE = (process.env.BASE_URL || "http://127.0.0.1:17841").replace(/\/+$/, "");
-const DB = path.join(ROOT, "backend", "data", "backend.db");
-const UPLOADS = path.join(ROOT, "backend", "data", "uploads");
+const EXPLICIT_BASE = (process.env.BASE_URL || "").replace(/\/+$/, "");
 const PROFILE = "/tmp/infinity-web-test-profile";
 const PORT = parseInt(process.env.CDP_PORT || "9353", 10);
 const EMAIL = `web-test-${Date.now()}@example.com`;
@@ -41,9 +40,20 @@ function report(step, ok, detail = "") {
 
 function findChrome() {
   const home = process.env.HOME || "";
+  const pwCandidates = [];
+  try {
+    const cache = path.join(home, "Library", "Caches", "ms-playwright");
+    if (fs.existsSync(cache)) {
+      const dirs = fs.readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d))
+        .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+      for (const d of dirs) {
+        pwCandidates.push(path.join(cache, d, `chrome-mac-${process.arch}`, "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"));
+      }
+    }
+  } catch (e) { /* ignore */ }
   const candidates = [
     process.env.CHROME,
-    `${home}/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
+    ...pwCandidates,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/opt/meta-chromium/chrome",
     "/usr/bin/chromium",
@@ -67,10 +77,21 @@ async function main() {
     console.error("FAIL no Chrome/Chromium binary found (set CHROME)");
     process.exit(1);
   }
+  let ownedBackend = null;
+  let BASE = EXPLICIT_BASE;
+  let DATA_DIR = process.env.DATA_DIR || path.join(ROOT, "backend", "data");
+  if (!BASE) {
+    ownedBackend = await startBackend();
+    BASE = ownedBackend.base;
+    DATA_DIR = ownedBackend.data;
+  }
+  const DB = path.join(DATA_DIR, "backend.db");
+  const UPLOADS = path.join(DATA_DIR, "uploads");
   try {
     const health = await getJson(`${BASE}/health`);
     if (!health.ok) throw new Error("health not ok");
   } catch (e) {
+    if (ownedBackend) await ownedBackend.stop();
     console.error(`FAIL backend is not reachable at ${BASE}/health (${e.message})`);
     process.exit(1);
   }
@@ -300,8 +321,8 @@ async function main() {
     }
     report("sync: uploaded files retrievable and non-empty", badFiles.length === 0, badFiles.join(",") || "ok");
 
-    // Local-only diagnostics (when BASE points at this checkout).
-    const IS_LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BASE);
+    // Local-only diagnostics (when BASE points at this checkout or our throwaway backend).
+    const IS_LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(BASE) && fs.existsSync(DB);
     if (IS_LOCAL) {
       try {
         const dbl = new DatabaseSync(DB, { readOnly: true });
@@ -324,6 +345,45 @@ async function main() {
     const regExceptions = events.slice(markReg).filter((e) => e.method === "Runtime.exceptionThrown");
     report("register: no console exception", regExceptions.length === 0, String(regExceptions.length));
     report("register: no failed request", failed.length === failedMark, String(failed.length - failedMark));
+
+    // 5. Cold-cache weather outage in real browser (self-contained throwaway backend with WEATHER_UPSTREAM=off).
+    if (!EXPLICIT_BASE) {
+      const outage = await startBackend({ WEATHER_UPSTREAM: "off" });
+      try {
+        const bjRes = await fetch(`${outage.base}/weather/forecast?lang=zh-CN&cid=101010100`);
+        const bjBody = await bjRes.json();
+        const nycRes = await fetch(`${outage.base}/weather/forecast?lang=zh-CN&cid=geo:40.7128,-74.006`);
+        const nycBody = await nycRes.json();
+        report("weather outage: cold-cache returns honest 503 without fake forecast",
+          bjRes.status === 503 && bjBody.forecast === null && bjBody.unavailable === true &&
+          nycRes.status === 503 && nycBody.forecast === null && nycBody.unavailable === true,
+          `bj=${bjRes.status} nyc=${nycRes.status}`);
+
+        const markOutage = events.length;
+        const failedOutage = failed.length;
+        await send("Page.navigate", { url: `${outage.base}/` }, sessionId);
+        await sleep(5000);
+        const outageUi = await evalJs(`(async () => {
+          const ws = window.__IPS && window.__IPS._.sync && window.__IPS._.sync().stores.find((s) => s.backupFileKey === "weather");
+          let addErr = null;
+          if (ws) {
+            try { await ws.addCity("101010100", "北京"); } catch (e) { addErr = e && e.message ? e.message : String(e); }
+          }
+          return {
+            hasMain: !!document.querySelector("newtab-main"),
+            weatherCount: ws ? ws.formateList.length : -1,
+            addErr,
+          };
+        })()`);
+        const outageExceptions = events.slice(markOutage).filter((e) => e.method === "Runtime.exceptionThrown").length;
+        report("weather outage: new-tab renders with 0 uncaught errors and no fabricated forecast",
+          outageUi.hasMain && outageUi.weatherCount === 0 && !!outageUi.addErr && outageExceptions === 0 && failed.length === failedOutage,
+          JSON.stringify({ ...outageUi, exceptions: outageExceptions, failed: failed.length - failedOutage }));
+      } finally {
+        await outage.stop();
+      }
+    }
+
     const shot = await send("Page.captureScreenshot", { format: "png" }, sessionId);
     if (shot.result?.data) fs.writeFileSync("/tmp/infinity-web-test.png", Buffer.from(shot.result.data, "base64"));
     console.log(`test account: ${EMAIL} (password ${PASSWORD})`);
@@ -333,6 +393,7 @@ async function main() {
   } finally {
     if (chrome) chrome.kill("SIGTERM");
     else { try { execSync(`pkill -f "user-data-dir=${PROFILE}" || true`); } catch (e) {} }
+    if (ownedBackend) await ownedBackend.stop();
   }
 
   const failedSteps = results.filter((r) => !r.ok);

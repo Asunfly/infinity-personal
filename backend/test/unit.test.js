@@ -299,9 +299,11 @@ test("captcha: db create/get/refresh/consume", () => {
   assert.ok(db.getCaptcha(token));
 });
 
-/* ---------------- weather (pure mappings) ---------------- */
-test("weather: wmoToCond mapping", () => {
-  const { wmoToCond, windDir, beaufort, resolveCity, defaultCity, cannedForecast } = require("../src/weather");
+/* ---------------- weather (pure mappings + timezone=auto + honest fallback) ---------------- */
+test("weather: wmoToCond mapping and timezone=auto URL", () => {
+  const weather = require("../src/weather");
+  const { wmoToCond, windDir, beaufort, resolveCity, defaultCity, forecastUrl } = weather;
+  assert.equal(weather.cannedForecast, undefined, "deceptive cannedForecast must be removed");
   assert.deepEqual(wmoToCond(0), { txt: "晴", code: "100" });
   assert.deepEqual(wmoToCond(2), { txt: "多云", code: "101" });
   assert.deepEqual(wmoToCond(3), { txt: "阴", code: "104" });
@@ -324,13 +326,100 @@ test("weather: wmoToCond mapping", () => {
   assert.equal(resolveCity("geo:31.2304,121.4737").lat, 31.2304);
   assert.equal(resolveCity("nope"), null);
   assert.equal(defaultCity().cid, "101010100");
-  const canned = cannedForecast();
-  const items = canned.forecast.items;
-  assert.equal(items.length, 7);
-  for (const d of items) {
-    assert.ok(d.time && d.conditionCode && d.windScale);
-    assert.ok(Number.isFinite(d.tmpMax) && Number.isFinite(d.tmpMin));
-    assert.ok(d.cond_txt_d && d.tmp_max && d.tmp_min && d.cond_code_d && d.wind_sc);
+  const nycUrl = forecastUrl(resolveCity("geo:40.7128,-74.006"));
+  assert.ok(nycUrl.includes("timezone=auto"), nycUrl);
+  assert.ok(!nycUrl.includes("Asia%2FShanghai") && !nycUrl.includes("Asia/Shanghai"), nycUrl);
+  const bjUrl = forecastUrl(resolveCity("101010100"));
+  assert.ok(bjUrl.includes("timezone=auto"), bjUrl);
+});
+
+test("weather: timezone=auto live fetch, stale expired-cache fallback, and honest cold-cache outage", async () => {
+  const weather = require("../src/weather");
+  const origFetch = global.fetch;
+  const origDisabled = process.env.WEATHER_UPSTREAM;
+  delete process.env.WEATHER_UPSTREAM;
+  const seenUrls = [];
+  const sampleDaily = (dates, maxs, mins, codes) => ({
+    timezone: "America/New_York",
+    daily: {
+      time: dates,
+      weathercode: codes,
+      temperature_2m_max: maxs,
+      temperature_2m_min: mins,
+      windspeed_10m_max: [12, 14, 10, 8, 22, 15, 9],
+      winddirection_10m_dominant: [90, 180, 270, 0, 45, 135, 315],
+    },
+  });
+  try {
+    // 1. Live fetch uses timezone=auto and caches real forecast.
+    const nycCid = "geo:40.7128,-74.006";
+    const nycKey = `${weather.FORECAST_CACHE_PREFIX}${nycCid}`;
+    db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
+    global.fetch = async (url) => {
+      seenUrls.push(String(url));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => sampleDaily(
+          ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"],
+          [5, 6, 4, 2, 1, 3, 7],
+          [-2, -1, -3, -5, -4, -2, 0],
+          [0, 2, 3, 71, 61, 1, 0],
+        ),
+      };
+    };
+    const live = await weather.getForecast(nycCid);
+    assert.equal(seenUrls.length, 1);
+    assert.ok(seenUrls[0].includes("timezone=auto"), seenUrls[0]);
+    assert.ok(!seenUrls[0].includes("Shanghai"), seenUrls[0]);
+    assert.equal(live.stale, false);
+    assert.equal(live.source, "open-meteo");
+    assert.equal(live.timezone, "America/New_York");
+    assert.ok(Number.isFinite(live.updatedAt) && live.updatedAt > 0);
+    assert.equal(live.forecast.items.length, 7);
+    assert.equal(live.forecast.items[0].time, "2026-12-29");
+    assert.equal(live.forecast.items[0].tmpMax, 5);
+    assert.equal(live.forecast.items[4].conditionCode, "305");
+    assert.equal(live.forecast.items[4].cond_txt_d, "小雨");
+
+    // 2. Fresh cache hit avoids redundant upstream calls.
+    const freshHit = await weather.getForecast(nycCid);
+    assert.equal(seenUrls.length, 1);
+    assert.equal(freshHit.stale, false);
+    assert.equal(freshHit.source, "cache");
+    assert.equal(freshHit.updatedAt, live.updatedAt);
+
+    // 3. Backdate cache past FORECAST_TTL_MS + simulate upstream failure -> stale cached real forecast.
+    const oldTs = Date.now() - weather.FORECAST_TTL_MS - 10 * 60 * 1000;
+    const rawEntry = JSON.parse(db.kvGet(nycKey));
+    rawEntry.ts = oldTs;
+    db.kvSet(nycKey, JSON.stringify(rawEntry));
+    const staleEntry = weather.cacheGetStale(nycKey);
+    assert.ok(staleEntry && staleEntry.ts === oldTs);
+
+    global.fetch = async () => { throw new Error("network unreachable"); };
+    const staleOut = await weather.getForecast(nycCid);
+    assert.equal(staleOut.stale, true);
+    assert.equal(staleOut.source, "cache");
+    assert.equal(staleOut.updatedAt, oldTs);
+    assert.equal(staleOut.unavailable, undefined);
+    assert.equal(staleOut.forecast.items[0].time, "2026-12-29");
+    assert.equal(staleOut.forecast.items[0].tmpMax, 5);
+
+    // 4. Cold cache + upstream failure across different cities -> honest unavailable (never fake 18-28C).
+    for (const cid of ["101010100", "101280601", "geo:51.5074,-0.1278"]) {
+      const cold = await weather.getForecast(cid);
+      assert.equal(cold.forecast, null);
+      assert.equal(cold.unavailable, true);
+      assert.equal(cold.error, "weather_unavailable");
+      assert.equal(cold.message, weather.WEATHER_UNAVAILABLE_MESSAGE);
+      assert.equal(cold.source, "none");
+    }
+  } finally {
+    global.fetch = origFetch;
+    if (origDisabled !== undefined) process.env.WEATHER_UPSTREAM = origDisabled;
+    else delete process.env.WEATHER_UPSTREAM;
+    db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
   }
 });
 
@@ -1110,4 +1199,167 @@ test("deploy: docker-compose.registry.yml forwards every env var from docker-com
   assert.equal(fromRegistry.anonUploadQuotaMb, 55);
   assert.equal(fromRegistry.anonUploadMaxBytes, 777 * 1024);
   assert.equal(fromRegistry.extensionKey, "pinned_ext_key_0123456789");
+});
+
+
+/* ---------------- upload-cleanup (ownership, symlinks, reference safety) ---------------- */
+test("upload-cleanup: strict ownership validation rejects traversal, other users, and non-owned roots", () => {
+  const { isOwnedUploadKey, extractOwnedUploadKey, collectOwnedUploadKeysFromItem } = require("../src/upload-cleanup");
+  const uidA = "u_alice_01";
+  const uidB = "u_bob_02";
+
+  // Valid owned keys & URLs
+  assert.equal(isOwnedUploadKey(`uploads/custom-wallpaper-library/${uidA}/lib1/item1.png`, uidA), true);
+  assert.equal(isOwnedUploadKey(`wallpapers/${uidA}/pic.jpg`, uidA), true);
+  assert.equal(
+    extractOwnedUploadKey(`http://127.0.0.1:17841/files/uploads/custom-wallpaper-library/${uidA}/lib1/item1.png?imageView2/2/w/400`, uidA),
+    `uploads/custom-wallpaper-library/${uidA}/lib1/item1.png`,
+  );
+  assert.equal(
+    extractOwnedUploadKey(`/files/wallpapers/${uidA}/pic.jpg#frag`, uidA),
+    `wallpapers/${uidA}/pic.jpg`,
+  );
+  assert.equal(
+    extractOwnedUploadKey(`infinity-notes-img/${uidA}/note.png`, uidA),
+    `uploads/infinity-notes-img/${uidA}/note.png`,
+  );
+
+  // Rejected cross-user, traversal, encoded traversal, avatars/sync/_anon
+  for (const bad of [
+    `uploads/custom-wallpaper-library/${uidB}/lib1/item1.png`,
+    `http://127.0.0.1:17841/files/uploads/custom-wallpaper-library/${uidB}/lib1/item1.png`,
+    `uploads/custom-wallpaper-library/${uidA}/../${uidB}/item1.png`,
+    `http://127.0.0.1:17841/files/uploads/custom-wallpaper-library/${uidA}/../${uidB}/item1.png`,
+    `http://127.0.0.1:17841/files/uploads/custom-wallpaper-library/${uidA}/%2e%2e/${uidB}/item1.png`,
+    `uploads/custom-wallpaper-library/${uidA}/..\\${uidB}/item1.png`,
+    `uploads/custom-wallpaper-library/_anon/abcd/item1.png`,
+    `avatars/${uidA}/a.png`,
+    `sync/${uidA}/auto/1234/wallpaper.json`,
+    `uploads/custom-wallpaper-library/${uidA}/.hidden.png`,
+    `uploads/custom-wallpaper-library/${uidA}/bad\0name.png`,
+    `uploads/custom-wallpaper-library/${uidA}`,
+  ]) {
+    assert.equal(extractOwnedUploadKey(bad, uidA), null, `must reject: ${bad}`);
+  }
+  assert.equal(extractOwnedUploadKey(`uploads/custom-icon/_anon/x/a.png`, "_anon"), null);
+
+  // Collects deduplicated keys across url/rawUrl/rawSrc/thumb/key/src
+  const keys = collectOwnedUploadKeysFromItem({
+    url: `http://127.0.0.1:17841/files/uploads/custom-wallpaper-library/${uidA}/lib1/a.png`,
+    thumb: `http://127.0.0.1:17841/files/uploads/custom-wallpaper-library/${uidA}/lib1/a.png?w=200`,
+    rawSrc: `/files/wallpapers/${uidA}/b.jpg`,
+    key: `uploads/custom-wallpaper-library/${uidB}/lib1/other.png`,
+  }, uidA);
+  assert.deepEqual(keys.sort(), [
+    `uploads/custom-wallpaper-library/${uidA}/lib1/a.png`,
+    `wallpapers/${uidA}/b.jpg`,
+  ]);
+});
+
+test("upload-cleanup: refuses symlinks, safely prunes empty dirs, and preserves roots", () => {
+  const { safeUnlinkOwnedUpload } = require("../src/upload-cleanup");
+  const base = path.join(TMP, "cleanup-symlink-test");
+  const uploadDir = path.join(base, "uploads");
+  const uidA = "u_sym_a";
+  const uidB = "u_sym_b";
+  fs.mkdirSync(path.join(uploadDir, "uploads", "custom-wallpaper-library", uidA, "lib1"), { recursive: true });
+  fs.mkdirSync(path.join(uploadDir, "uploads", "custom-wallpaper-library", uidB), { recursive: true });
+
+  const victim = path.join(uploadDir, "uploads", "custom-wallpaper-library", uidB, "victim.png");
+  fs.writeFileSync(victim, "bob-bytes");
+  const outside = path.join(base, "outside.txt");
+  fs.writeFileSync(outside, "outside-bytes");
+
+  // 1. Symlink file inside uidA pointing at uidB's file must NOT be unlinked.
+  const fileLink = path.join(uploadDir, "uploads", "custom-wallpaper-library", uidA, "lib1", "link.png");
+  fs.symlinkSync(victim, fileLink);
+  const r1 = safeUnlinkOwnedUpload(uploadDir, uidA, `uploads/custom-wallpaper-library/${uidA}/lib1/link.png`);
+  assert.equal(r1.unlinked, false);
+  assert.equal(r1.reason, "symlink");
+  assert.ok(fs.existsSync(victim), "victim must survive");
+  assert.ok(fs.lstatSync(fileLink).isSymbolicLink(), "symlink itself is not unlinked");
+  fs.unlinkSync(fileLink);
+
+  // 2. Symlink directory inside uidA pointing at uidB's directory must NOT be followed.
+  const dirLink = path.join(uploadDir, "uploads", "custom-wallpaper-library", uidA, "linked-dir");
+  fs.symlinkSync(path.join(uploadDir, "uploads", "custom-wallpaper-library", uidB), dirLink);
+  const r2 = safeUnlinkOwnedUpload(uploadDir, uidA, `uploads/custom-wallpaper-library/${uidA}/linked-dir/victim.png`);
+  assert.equal(r2.unlinked, false);
+  assert.equal(r2.reason, "symlink");
+  assert.ok(fs.existsSync(victim), "victim via symlinked parent must survive");
+  fs.unlinkSync(dirLink);
+
+  // 3. Regular owned file is unlinked and empty lib1 + uidA dirs pruned, while uploads/custom-wallpaper-library and uploadDir stay intact.
+  const realFile = path.join(uploadDir, "uploads", "custom-wallpaper-library", uidA, "lib1", "real.png");
+  fs.writeFileSync(realFile, "alice-bytes");
+  const r3 = safeUnlinkOwnedUpload(uploadDir, uidA, `uploads/custom-wallpaper-library/${uidA}/lib1/real.png`);
+  assert.equal(r3.unlinked, true);
+  assert.equal(fs.existsSync(realFile), false);
+  assert.equal(fs.existsSync(path.join(uploadDir, "uploads", "custom-wallpaper-library", uidA, "lib1")), false);
+  assert.equal(fs.existsSync(path.join(uploadDir, "uploads", "custom-wallpaper-library", uidA)), false);
+  assert.equal(fs.existsSync(path.join(uploadDir, "uploads", "custom-wallpaper-library")), true);
+  assert.equal(fs.existsSync(path.join(uploadDir, "uploads")), true);
+  assert.equal(fs.existsSync(uploadDir), true);
+  assert.equal(fs.existsSync(outside), true);
+});
+
+test("routes: /weather/forecast returns HTTP 200 with stale metadata on expired cache and HTTP 503 on cold-cache outage", async () => {
+  const { handle } = require("../src/routes");
+  const weather = require("../src/weather");
+  const origFetch = global.fetch;
+  const origDisabled = process.env.WEATHER_UPSTREAM;
+  delete process.env.WEATHER_UPSTREAM;
+
+  const callForecast = async (cid) => {
+    let status = 0;
+    let body = "";
+    const req = { method: "GET", headers: { host: "127.0.0.1:17841" }, socket: { remoteAddress: "127.0.0.1" } };
+    const res = {
+      writeHead(code) { status = code; },
+      end(chunk) { body = chunk ? String(chunk) : ""; },
+    };
+    const u = new URL(`http://127.0.0.1:17841/weather/forecast?lang=zh-CN&cid=${encodeURIComponent(cid)}`);
+    await handle(req, res, u, {}, Buffer.alloc(0));
+    return { status, json: JSON.parse(body) };
+  };
+
+  try {
+    db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
+    // 1. Cold-cache upstream failure -> HTTP 503, no fabricated temperatures.
+    global.fetch = async () => { throw new Error("upstream down"); };
+    const coldBj = await callForecast("101010100");
+    const coldNyc = await callForecast("geo:40.7128,-74.006");
+    assert.equal(coldBj.status, 503);
+    assert.equal(coldNyc.status, 503);
+    assert.equal(coldBj.json.forecast, null);
+    assert.equal(coldBj.json.unavailable, true);
+    assert.equal(coldBj.json.error, "weather_unavailable");
+    assert.equal(coldBj.json.message, weather.WEATHER_UNAVAILABLE_MESSAGE);
+    assert.equal(coldNyc.json.forecast, null);
+    assert.equal(coldNyc.json.unavailable, true);
+
+    // 2. Seed an expired cached real forecast for New York -> HTTP 200 with stale: true & original updatedAt.
+    const oldTs = Date.now() - weather.FORECAST_TTL_MS - 300_000;
+    const nycKey = `${weather.FORECAST_CACHE_PREFIX}geo:40.7128,-74.006`;
+    db.kvSet(nycKey, JSON.stringify({
+      ts: oldTs,
+      data: {
+        timezone: "America/New_York",
+        forecast: {
+          items: [{ time: "2026-12-29", date: "2026-12-29", conditionCode: "100", tmpMax: 4, tmpMin: -3, windScale: "2级" }],
+        },
+      },
+    }));
+    const staleNyc = await callForecast("geo:40.7128,-74.006");
+    assert.equal(staleNyc.status, 200);
+    assert.equal(staleNyc.json.stale, true);
+    assert.equal(staleNyc.json.source, "cache");
+    assert.equal(staleNyc.json.updatedAt, oldTs);
+    assert.equal(staleNyc.json.forecast.items[0].tmpMax, 4);
+  } finally {
+    global.fetch = origFetch;
+    if (origDisabled !== undefined) process.env.WEATHER_UPSTREAM = origDisabled;
+    else delete process.env.WEATHER_UPSTREAM;
+    db.db.prepare("DELETE FROM kv WHERE key LIKE ?").run(`${weather.FORECAST_CACHE_PREFIX}%`);
+  }
 });

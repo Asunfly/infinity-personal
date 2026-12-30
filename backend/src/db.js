@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS verify_codes(
   target TEXT, purpose TEXT, code_hash TEXT, created_at INTEGER,
   attempts INTEGER DEFAULT 0, PRIMARY KEY(target, purpose)
 );
+CREATE TABLE IF NOT EXISTS pending_upload_deletes(
+  uid TEXT, storage_key TEXT, created_at INTEGER,
+  PRIMARY KEY(uid, storage_key)
+);
+CREATE INDEX IF NOT EXISTS idx_pending_upload_deletes_uid ON pending_upload_deletes(uid);
 `);
 // Lightweight migration for DBs created before the notifications.expand
 // column existed (M1 created the table without it).
@@ -195,7 +200,7 @@ function countUsers() {
 }
 function deleteUser(uid) {
   db.prepare("DELETE FROM users WHERE uid = ?").run(uid);
-  for (const t of ["backups", "sync_events", "sync_store_revs", "libraries", "likes", "collections", "colors", "refresh_tokens"]) {
+  for (const t of ["backups", "sync_events", "sync_store_revs", "libraries", "likes", "collections", "colors", "refresh_tokens", "pending_upload_deletes"]) {
     db.prepare(`DELETE FROM ${t} WHERE uid = ?`).run(uid);
   }
 }
@@ -395,6 +400,19 @@ function upsertLibrary(uid, lib) {
 function deleteLibrary(uid, libraryId) {
   db.prepare("DELETE FROM libraries WHERE uid = ? AND libraryId = ?").run(uid, libraryId);
 }
+function addPendingUploadDelete(uid, storageKey) {
+  db.prepare(`INSERT INTO pending_upload_deletes(uid, storage_key, created_at) VALUES(?, ?, ?)
+    ON CONFLICT(uid, storage_key) DO NOTHING`)
+    .run(String(uid), String(storageKey), Date.now());
+}
+function removePendingUploadDelete(uid, storageKey) {
+  db.prepare("DELETE FROM pending_upload_deletes WHERE uid = ? AND storage_key = ?")
+    .run(String(uid), String(storageKey));
+}
+function listPendingUploadDeletes(uid) {
+  return db.prepare("SELECT storage_key FROM pending_upload_deletes WHERE uid = ? ORDER BY created_at ASC")
+    .all(String(uid)).map((r) => String(r.storage_key));
+}
 function libraryRow(r) {
   return { uid: r.uid, libraryId: r.libraryId, libraryName: r.name, wallpapers: JSON.parse(r.wallpapers_json || "[]") };
 }
@@ -582,6 +600,7 @@ module.exports = {
   SYNC_EVENTS_KEEP, addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
   listSyncEvents, pruneSyncEvents, getStoreRevs,
   listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
+  addPendingUploadDelete, removePendingUploadDelete, listPendingUploadDeletes,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
   createCaptcha, getCaptcha, refreshCaptcha, consumeCaptcha, purgeCaptchas,
