@@ -568,7 +568,7 @@ async function main() {
 
     /* ---- the web edition, signed in ---------------------------------- */
     web = await browser.newPage(`${backend.base}/user-register/index.html`);
-    await web.waitFor("!!document.getElementById('register-form')", 20000, "sign-up page");
+    await web.waitFor("document.readyState === 'complete' && !!document.getElementById('register-form')", 20000, "sign-up page");
     await web.eval(`(() => {
       document.getElementById('email').value = ${JSON.stringify(`notes-w-${stamp}@example.com`)};
       document.getElementById('password').value = ${JSON.stringify(PASSWORD)};
@@ -623,6 +623,83 @@ async function main() {
     keep(small);
     await web.eval("__n.scale(1)");
     await web.send("Emulation.clearDeviceMetricsOverride", {});
+
+    /* Failed paste while text is selected must keep the selected text intact,
+     * and switching notes mid-upload on a single image must bind to Note A. */
+    const failCheck = await (async () => {
+      const beforeSaved = await web.eval("__n.saved()");
+      const selected = await web.eval(`(() => {
+        const b = __n.box();
+        b.focus();
+        const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        let node = null;
+        while ((node = walker.nextNode())) {
+          const idx = node.nodeValue.indexOf(${JSON.stringify(TEXT)});
+          if (idx >= 0) {
+            const range = document.createRange();
+            range.setStart(node, idx);
+            range.setEnd(node, idx + ${TEXT.length});
+            const sel = getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            return sel.toString();
+          }
+        }
+        return "";
+      })()`);
+      await web.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      const res = await paste(web, [shot(255)], {}, 0);
+      await web.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await sleep(400);
+      const afterHtml = await web.eval("__n.box().innerHTML");
+      const afterSaved = await web.eval("__n.saved()");
+      return {
+        selected,
+        beforeHas: beforeSaved.includes(TEXT),
+        afterHasDom: afterHtml.includes(TEXT) && !afterHtml.includes("uploading"),
+        afterHasSaved: afterSaved.includes(TEXT),
+        messages: res.messages,
+      };
+    })();
+    report("web: failed paste upload preserves selected text without leaving an uploading stub",
+      failCheck.selected === TEXT && failCheck.beforeHas && failCheck.afterHasDom && failCheck.afterHasSaved &&
+      failCheck.messages.some((m) => m.type === "error"), failCheck);
+
+    const switchCheck = await (async () => {
+      const ids = await web.eval(`(async () => {
+        await __n.notes().add({ title: "SwitchTargetB", content: "<p>TargetB</p>" });
+        const idB = __n.notes().checkedNote.id;
+        await __n.notes().add({ title: "SwitchSourceA", content: "<p>SourceA</p>" });
+        const idA = __n.notes().checkedNote.id;
+        return { idA, idB };
+      })()`);
+      await sleep(500);
+      await web.send("Network.emulateNetworkConditions", { offline: false, latency: 900, downloadThroughput: -1, uploadThroughput: -1 });
+      const pt = await web.eval("__n.end()");
+      for (const e of ["dragEnter", "dragOver", "drop"]) await web.dragFiles(e, pt.x, pt.y, [PNG]);
+      await web.waitFor("!!__n.box().querySelector('.note-img-wrapper.uploading')", 5000, "single upload placeholder");
+      await web.eval(`__n.notes().updateId(${JSON.stringify(ids.idB)})`);
+      await sleep(4000);
+      await web.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await sleep(1000);
+      const res = await web.eval(`(() => {
+        const list = __n.notes().list;
+        const a = list.find((n) => n.id === ${JSON.stringify(ids.idA)});
+        const b = list.find((n) => n.id === ${JSON.stringify(ids.idB)});
+        return { a: a ? a.content : "", b: b ? b.content : "" };
+      })()`);
+      // Restore focus back to the original note with the 4 pictures for the phone checks below.
+      await web.eval(`(() => {
+        const orig = __n.notes().list.find((n) => String(n.content || "").includes(${JSON.stringify(TEXT)}));
+        if (orig) __n.notes().updateId(orig.id);
+      })()`);
+      await sleep(400);
+      return res;
+    })();
+    report("web: single-image upload switched mid-flight lands in original Note A and leaves Note B clean",
+      switchCheck.a.includes("note-img-wrapper") && !switchCheck.a.includes("uploading") &&
+      !switchCheck.b.includes("note-img-wrapper"), switchCheck);
+
     report("web: no console exception", web.exceptions.length === 0,
       web.exceptions.slice(0, 3).map((e) => (e.exception && e.exception.description) || e.text).join(" | ").slice(0, 400));
     await web.screenshot("/tmp/infinity-notes-web.png");

@@ -178,10 +178,10 @@ _.jsonp(url, params, opts)
 
 | 方法 | 路径 | 用途 | 请求字段 | 响应中被使用的字段 |
 |---|---|---|---|---|
-| GET | V2 `/sync/list` [A][P] | 同步记录列表 | 无 | `code===0` 时 `meta.auto[]`、`meta.manual[]`，每项 `{_id, _platform}` → 客户端映射为 `{id: _id, time: fmtTime(Number(_id)), platform: _platform ?? "pc"}` |
+| GET | V2 `/sync/list` [A][P] | 同步记录列表 | 无 | `code===0` 时 `meta.auto[]`、`meta.manual[]`，每项 `{_id, _platform}` → 客户端映射为 `{id: _id, time: fmtTime(Number(_id)), platform: _platform ?? "pc"}`；私有后端额外提供 `meta.missing[]` 与 `meta.store_revs`（`{ [storeKey]: "<recordId>" }`，无自动备份时为 `{}`） |
 | GET | V2 `/sync/token` [A] | 取上传凭证（自动备份） | query `{type: "auto", keys: "<fileKey 逗号列表>"}` | `code===0` 且 `data` 非空；`data[]` 每项 `{url, key, token, host}`；随后逐项 `POST FormData{token, key, file}` 到 `host`（OSS 直传，`multipart/form-data`，超时 180s），成功后 `localStorage.setItem("pre-sync-id", <timestamp>)`。**2026-11-14（Phase 2 M3）：token 是真实 HMAC 签名（`auth.js signUploadToken`），前缀 = 该条目的完整 key；上传端（`/oss-upload`）验签 + 验过期 + 验 key 以前缀开头，无效返回 HTTP 403** |
 | GET | V2 `/sync/token` [A] | 取上传凭证（手动备份） | query `{type: "manual", keys: "data"}` | `data[0]` 的 `{token, url, timestamp, host}`；同样 FormData 直传到 `host`（同上，真实签名 token） |
-| POST | V2 `/sync/done` [A] | 上传完成确认（自动） | body `{type: "auto", websocketkeys: <fileKey 列表>, keys: <同左>, record_time: <timestamp>}` | `code===0` 时 `meta[]`（同 `/sync/list` 的项结构）→ 更新自动备份列表 |
+| POST | V2 `/sync/done` [A] | 上传完成确认（自动） | body `{type: "auto", websocketkeys: <fileKey 列表>, keys: <同左>, record_time: <timestamp>}` | `code===0` 时 `meta[]`（同 `/sync/list` 的项结构，保持数组以兼容旧客户端）→ 更新自动备份列表；私有后端在 `data` 内附带 `{ store_revs }`（按 store 记录最新提交 `record_id`） |
 | POST | V2 `/sync/done` [A] | 上传完成确认（手动） | body `{type: "manual", keys: "data", record_time: <timestamp>}` | 同上 |
 | GET | V2 `/sync/download_url` [A] | 取下载地址 | query `{id, type: "auto"/"manual", keys: "all"}` | `code===0` 时 `data[]` 每项 `{url, fileKey}`；随后逐项 `GET url + "&timestampid=" + (id==="latest" ? Date.now() : id)`（超时 180s）；manual 按 `fileKey` 合并成一个对象，auto 按 `fileKey` 分组；下载内容按 `backupFileKey` 分发给各 store 的 `mergeRemote()` |
 | GET | V2 `/sync/recover_basic` [A] | 免费版 V1 数据恢复 | 无；`timeout: 200s` | `code===0` 时 `data`（整个 V1 数据包，结构未展开；随后 `useRemote(data)` 合并，再触发一次备份） |
@@ -201,13 +201,14 @@ _.jsonp(url, params, opts)
   否则未变化的 key 会随旧记录被清理而从云端消失。`backups.keys_json` 记录快照里的全部 key，
   `backups.fresh_json` 记录当次真正上传的 key。
 - 记录按提交顺序（行 id）排序，`meta[0]` 永远是刚提交的那条——客户端把它当作自己的 `syncId`。
-- `/sync/download_url?id=latest` 增加可选参数 `base`（客户端补丁 `patch_sync_base`：已完成首次同步的客户端
-  传自己的 `syncId`）：`base` 是现存记录且不是最新一条时，只返回其后各条记录 `fresh_json` 的并集；
-  否则返回完整快照。`keys` 参数不是 `all` 时按它再过滤。
+- **持久变更历史与按 store 版本（2026-12-30 升级）**：磁盘快照与 `backups` 表继续只保留最新 3 条（维持 UI 与磁盘占用不变），同时在 SQLite 新增 `sync_events`（每个 `(uid, type)` 保留最近 500 次提交的 `record_id` 与 `fresh_json`）和 `sync_store_revs`（每个 `(uid, type, store_key)` 仅在 key 属于 `fresh` 时更新最新 `record_id`，不计入结转 key 或缺失 store 补传）。旧库在首次读/写/清理时自动从既有 `backups` 回填，`deleteUser` 同步清理两张表。
+- `/sync/download_url?id=latest` 增加可选参数 `base`（客户端补丁 `patch_sync_base`：已完成首次同步的客户端传自己的 `syncId`）：
+  - 若请求显式指定了 `keys` 子集（非空且不为 `all`），直接按 `keys` 返回目标 store，不被 `base` 过滤掉（便于客户端按 `store_revs` 精准拉取落后 store）。
+  - 若 `keys` 为 `all` 或省略且带 `base`：在 `sync_events`（回退 `backups`）中查找 `base`——即使 `base` 已超出 3 快照上限，只要仍在 500 次提交窗口内，仍只返回其后各条记录 `fresh_json` 的并集；`base` 已是最新记录时返回空数组 `[]`；仅当 `base` 缺失或不在窗口内时才回退返回完整快照。
 - `id=<记录 id>` 返回该条记录的全部 key（“恢复到此节点”）。
-- `/sync/list` 的 `meta` 多一个 `missing`：云端没有任何副本的 key（7 个 store 里被旧版本清掉的那些）。
-  客户端补丁 `patch_sync_store` 在完成首次同步后对这些 store 调 `restartAutoBackupReaction(true)` 重新入队上传；
-  服务端在 `/sync/done` 里把“此前云端没有的 key”记为非 fresh，所以带 `base` 的设备不会被这次补传覆盖。
+- `/sync/list` 的 `meta` 包含 `missing`（云端没有任何副本的 key）与 `store_revs`（`auto` 各 store 的最新 `record_id` 映射，无备份时为 `{}`）；`/sync/done` 保持 `meta` 为备份列表数组不变，并在 `data` 中返回 `{ store_revs }`。
+  客户端补丁 `patch_sync_store` 在完成首次同步后对 `missing` 中的 store 调 `restartAutoBackupReaction(true)` 重新入队上传；
+  服务端在 `/sync/done` 里把“已有云端快照时此前没有副本的 key”记为非 fresh（首次全量备份的 key 均记为 fresh），所以带 `base` 的设备不会被补传覆盖，也不会推进该 store 的 `store_revs`。
 
 ### 3.4 壁纸与收藏（核心）
 

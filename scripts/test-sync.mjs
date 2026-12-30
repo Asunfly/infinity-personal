@@ -85,7 +85,7 @@ function device(token) {
     await upload(pending);
     const d = await done(pending);
     if (d.code !== 0) throw new Error(`sync/done: ${JSON.stringify(d)}`);
-    return { record: pending.record, list: d.meta.map((m) => m._id) };
+    return { record: pending.record, list: d.meta.map((m) => m._id), storeRevs: d.data && d.data.store_revs, raw: d };
   };
   const read = async (query) => {
     const dl = await api("GET", `/v2/sync/download_url?${query}`, { token });
@@ -156,8 +156,14 @@ async function main() {
     same(await a.read(`id=latest&type=auto&keys=all&base=${r4.record}`), { note: { store: "note", v: 5 } }));
   check("base two records back: everything uploaded since",
     same(await a.read(`id=latest&type=auto&keys=all&base=${r3.record}`), { site: { store: "site", v: 4 }, note: { store: "note", v: 5 } }));
-  check("base is the newest record: the whole snapshot", same(await a.read(`id=latest&type=auto&keys=all&base=${r5.record}`), expect5));
-  check("base was pruned: the whole snapshot", same(await a.read(`id=latest&type=auto&keys=all&base=${r1.record}`), expect5));
+  check("base is the newest record: empty delta (nothing changed after head)",
+    same(await a.read(`id=latest&type=auto&keys=all&base=${r5.record}`), {}));
+  check("base was pruned from 3-snapshot table: durable sync_events still narrows to changed stores only",
+    same(await a.read(`id=latest&type=auto&keys=all&base=${r1.record}`),
+      { site: { store: "site", v: 4 }, setting: { store: "setting", v: 3 }, note: { store: "note", v: 5 } }));
+  check("explicit keys= with id=latest is honored even when base is head",
+    same(await a.read(`id=latest&type=auto&keys=note&base=${r5.record}`), { note: { store: "note", v: 5 } }) &&
+    same(await a.read(`id=latest&type=auto&keys=note,todo&base=${r5.record}`), { note: { store: "note", v: 5 }, todo: { store: "todo", v: 1 } }));
   check("base is garbage: the whole snapshot",
     same(await a.read("id=latest&type=auto&keys=all&base=..%2F..%2Fx"), expect5) &&
     same(await a.read("id=latest&type=auto&keys=all&base="), expect5));
@@ -172,6 +178,9 @@ async function main() {
   check("a key whose file never arrived keeps its previous content",
     ghostDone.code === 0 && same(afterGhost.todo, { store: "todo", v: 1 }) && same(afterGhost.site, { store: "site", v: 6 }), afterGhost);
   check("...and does not count as changed", same(await a.read(`id=latest&type=auto&keys=all&base=${r5.record}`), { site: { store: "site", v: 6 } }));
+  check("...and does not advance store_revs for the missing upload",
+    ghostDone.data && ghostDone.data.store_revs.site === ghost.record && ghostDone.data.store_revs.todo === r1.record,
+    ghostDone.data && ghostDone.data.store_revs);
   const empty = await a.ask("auto", { site: { store: "site", v: 7 } });
   const emptyDone = await a.done(empty); // nothing uploaded at all
   check("done without any uploaded file is refused", emptyDone.code === 4000, emptyDone);
@@ -206,7 +215,7 @@ async function main() {
 
   console.log("== another account sees none of it ==");
   const mallory = device((await register(`sync-m-${Date.now()}@example.com`)).token);
-  check("no records", same((await mallory.list()).meta, { auto: [], manual: [], missing: [] }));
+  check("no records", same((await mallory.list()).meta, { auto: [], manual: [], missing: [], store_revs: {} }));
   check("latest is 'not found'", (await mallory.read("id=latest&type=auto&keys=all")).code === 4004);
   check("a foreign record id is 'not found', with or without base",
     (await mallory.read(`id=${slow.record}&type=auto&keys=all`)).code === 4004 &&
@@ -232,12 +241,16 @@ async function main() {
   check("latest gathers the newest copy of every store across old records",
     same(legacyLatest, { site: { store: "site", v: "old-3" }, setting: { store: "setting", v: "old-1" }, todo: { store: "todo", v: "old-1" } }), legacyLatest);
   check("an old record by id is served as it was written", same(await o.read("id=1000002&type=auto&keys=all"), { site: { store: "site", v: "old-2" } }));
+  check("legacy pre-migration rows backfill meta.store_revs on read",
+    same((await o.list()).meta.store_revs, { setting: "1000001", todo: "1000001", site: "1000003" }), (await o.list()).meta.store_revs);
   check("base works across old records", same(await o.read("id=latest&type=auto&keys=all&base=1000001"), { site: { store: "site", v: "old-3" } }));
   const n1 = await o.backup({ note: { store: "note", v: "new-1" } });
   const healed = { site: { store: "site", v: "old-3" }, setting: { store: "setting", v: "old-1" }, todo: { store: "todo", v: "old-1" }, note: { store: "note", v: "new-1" } };
   check("the next backup completes itself from the old records", same(await o.read(`id=${n1.record}&type=auto&keys=all`), healed));
   check("...so pruning the old record that held setting/todo loses nothing",
     !fs.existsSync(path.join(oldDir, "1000001")) && same(await o.read("id=latest&type=auto&keys=all"), healed));
+  check("pruned legacy base 1000001 still resolves via backfilled sync_events",
+    same(await o.read("id=latest&type=auto&keys=all&base=1000001"), { site: { store: "site", v: "old-3" } }));
 
   console.log("== stores the cloud lost before records were snapshots ==");
   // That account's cloud never had wallpaper/searcher/weather, and `note`
@@ -246,15 +259,63 @@ async function main() {
     same((await o.list()).meta.missing.slice().sort(), ["searcher", "wallpaper", "weather"]), (await o.list()).meta.missing);
   check("a restored store does not count as changed for devices that are in step",
     same(await o.read("id=latest&type=auto&keys=all&base=1000003"), {}));
+  check("a restored store does not advance store_revs",
+    same(n1.storeRevs, { setting: "1000001", todo: "1000001", site: "1000003" }), n1.storeRevs);
   const n2 = await o.backup({ wallpaper: { store: "wallpaper", v: "mine" }, searcher: { store: "searcher", v: "mine" }, weather: { store: "weather", v: "mine" }, site: { store: "site", v: "new-2" } });
   check("uploading them completes the cloud", same((await o.list()).meta.missing, []) &&
     same(await o.read("id=latest&type=auto&keys=all"), Object.assign({}, healed, { site: { store: "site", v: "new-2" },
       wallpaper: { store: "wallpaper", v: "mine" }, searcher: { store: "searcher", v: "mine" }, weather: { store: "weather", v: "mine" } })));
   check("...a device in step is told about the real change only, and keeps its own copy of the restored stores",
     same(await o.read(`id=latest&type=auto&keys=all&base=${n1.record}`), { site: { store: "site", v: "new-2" } }));
+  check("sync/done store_revs advances only the genuinely updated key (site)",
+    same(n2.storeRevs, { setting: "1000001", todo: "1000001", site: n2.record }), n2.storeRevs);
   const n3 = await o.backup({ wallpaper: { store: "wallpaper", v: "changed" } });
   check("once the cloud has a store, a new upload of it is a change again",
     same(await o.read(`id=latest&type=auto&keys=all&base=${n2.record}`), { wallpaper: { store: "wallpaper", v: "changed" } }) && !!n3.record);
+  check("...and updates store_revs for wallpaper",
+    same(n3.storeRevs, { setting: "1000001", todo: "1000001", site: n2.record, wallpaper: n3.record }), n3.storeRevs);
+
+  console.log("== durable sync_events (>3 backups) & per-store store_revs ==");
+  const carol = await register(`sync-c-${Date.now()}@example.com`);
+  const c1 = device(carol.token);
+  const c2 = device((await api("POST", "/v2/user/login", { body: { email: carol.user.email, password: md5("secret-pass-1") } })).data.token);
+  const t0 = await c1.backup(full(0));
+  const expectRevs0 = Object.fromEntries(STORES.map((k) => [k, t0.record]));
+  check("first backup populates store_revs in sync/done data (while keeping meta an array) and sync/list meta",
+    Array.isArray(t0.raw.meta) && same(t0.storeRevs, expectRevs0) && same((await c1.list()).meta.store_revs, expectRevs0),
+    { done: t0.storeRevs, list: (await c1.list()).meta.store_revs });
+  const t1 = await c1.backup({ note: { store: "note", v: "from-A" } });
+  const t2 = await c2.backup({ setting: { store: "setting", v: 1 } });
+  const expectRevs2 = Object.assign({}, expectRevs0, { note: t1.record, setting: t2.record });
+  check("A uploads note -> T1, B uploads setting -> T2: store_revs has note=T1 and setting=T2",
+    same(t2.storeRevs, expectRevs2) && same((await c2.list()).meta.store_revs, expectRevs2),
+    { done: t2.storeRevs, list: (await c2.list()).meta.store_revs });
+  check("B requesting explicit keys=note with base=T2 still receives A's note",
+    same(await c2.read(`id=latest&type=auto&keys=note&base=${t2.record}`), { note: { store: "note", v: "from-A" } }));
+  let lastSetting = t2;
+  for (let v = 2; v <= 6; v++) {
+    lastSetting = await c2.backup({ setting: { store: "setting", v } });
+  }
+  const cList = await c2.list();
+  check("3-snapshot cap still applies to backups list",
+    cList.meta.auto.length === 3 && !cList.meta.auto.some((m) => m._id === t0.record || m._id === t1.record),
+    cList.meta.auto.map((m) => m._id));
+  check("after 6 setting backups beyond the 3-snapshot limit, base=T1 still returns ONLY setting (NOT note)",
+    same(await c1.read(`id=latest&type=auto&keys=all&base=${t1.record}`), { setting: { store: "setting", v: 6 } }));
+  check("after 6 setting backups, store_revs preserves note=T1 and advances setting to latest",
+    same(cList.meta.store_revs, Object.assign({}, expectRevs0, { note: t1.record, setting: lastSetting.record })),
+    cList.meta.store_revs);
+
+  console.log("== deleteUser cleans sync_events and sync_store_revs ==");
+  const delRes = await api("POST", `/v2/user/delete/${carol.user.uid}`, { token: carol.token, body: {} });
+  const dbCheck = new DatabaseSync(path.join(DATA, "backend.db"));
+  const leftBackups = dbCheck.prepare("SELECT COUNT(*) AS n FROM backups WHERE uid = ?").get(carol.user.uid).n;
+  const leftEvents = dbCheck.prepare("SELECT COUNT(*) AS n FROM sync_events WHERE uid = ?").get(carol.user.uid).n;
+  const leftRevs = dbCheck.prepare("SELECT COUNT(*) AS n FROM sync_store_revs WHERE uid = ?").get(carol.user.uid).n;
+  dbCheck.close();
+  check("deleteUser removes backups, sync_events, and sync_store_revs",
+    delRes.code === 0 && leftBackups === 0 && leftEvents === 0 && leftRevs === 0,
+    { code: delRes.code, leftBackups, leftEvents, leftRevs });
 
   console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);
 }

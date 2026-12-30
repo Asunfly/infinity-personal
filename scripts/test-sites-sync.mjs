@@ -24,13 +24,15 @@
  *
  *   node scripts/test-sites-sync.mjs
  */
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, PAGE_HELPERS, sleep } from "./lib/cdp.mjs";
 import { DRIVER } from "./lib/sites-driver.mjs";
+import { startBackend, existingBackend, fetchExtension } from "./lib/throwaway.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const BASE = "http://127.0.0.1:17841";
+const EXT_DIR = "/tmp/infinity-sites-sync-ext-pkg";
 const EMAIL = `sites-sync-${Date.now()}@example.com`;
 const PASSWORD = "Test1234";
 const GARDEN = "__secret_garden__";
@@ -57,10 +59,11 @@ async function boot(page) {
 }
 
 async function main() {
-  const health = await fetch(`${BASE}/health`).then((r) => r.json()).catch(() => null);
-  if (!health || !health.ok) { console.error(`FAIL backend is not reachable at ${BASE}/health`); process.exit(1); }
+  const backend = process.env.BASE_URL ? existingBackend(process.env.BASE_URL) : await startBackend();
+  const BASE = backend.base;
+  const extensionDir = await fetchExtension(BASE, EXT_DIR);
   const webBrowser = await launch({ profile: "/tmp/infinity-sites-sync-web", port: 9361 });
-  const extBrowser = await launch({ profile: "/tmp/infinity-sites-sync-ext", port: 9362, extensionDir: path.join(ROOT, "rebuild") });
+  const extBrowser = await launch({ profile: "/tmp/infinity-sites-sync-ext", port: 9362, extensionDir });
   let web = null;
   let ext = null;
   try {
@@ -262,6 +265,8 @@ async function main() {
   } finally {
     await webBrowser.close();
     await extBrowser.close();
+    await backend.stop();
+    try { fs.rmSync(EXT_DIR, { recursive: true, force: true }); } catch (e) { /* best effort */ }
   }
   const failed = results.filter((r) => !r.ok);
   console.log(failed.length ? `\nFAILED: ${failed.length} of ${results.length} checks` : `\nOK: ${results.length} cross-client sync checks passed`);

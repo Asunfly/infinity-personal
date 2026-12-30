@@ -181,11 +181,17 @@ test("db: colors add/list/set/delete", () => {
 });
 test("db: deleteUser cascades", () => {
   const u = db.createUser({ email: "gone@test.local", password: "x", name: "Gone" });
-  db.addBackup(u.uid, "full", "r1", "chrome", [], 1);
+  db.addBackup(u.uid, "auto", "r1", "chrome", ["site", "note"], 1, ["site", "note"]);
   db.setLiked(u.uid, "wp1", true);
+  assert.equal(db.listSyncEvents(u.uid, "auto").length, 1);
+  assert.deepEqual(db.getStoreRevs(u.uid, "auto"), { site: "r1", note: "r1" });
   db.deleteUser(u.uid);
   assert.equal(db.findUserByUid(u.uid), null);
-  assert.equal(db.listBackups(u.uid, "full").length, 0);
+  assert.equal(db.listBackups(u.uid, "auto").length, 0);
+  assert.equal(db.listSyncEvents(u.uid, "auto").length, 0);
+  assert.deepEqual(db.getStoreRevs(u.uid, "auto"), {});
+  assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM sync_events WHERE uid = ?").get(u.uid).n, 0);
+  assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM sync_store_revs WHERE uid = ?").get(u.uid).n, 0);
   assert.equal(db.listLiked(u.uid).length, 0);
 });
 
@@ -442,6 +448,56 @@ test("db: a backup records what was uploaded apart from what it holds", () => {
   db.addBackup(uid, "auto", "2", "pc", ["setting"], 2);
   assert.deepEqual(db.listBackups(uid, "auto")[0].fresh, ["setting"]);
   assert.deepEqual(db.listBackupRecordIds(uid, "auto").sort(), ["1", "2"]);
+});
+test("db: sync_events outlives 3-snapshot backup pruning and prunes to rolling window", () => {
+  const uid = "u-sync-events";
+  assert.equal(db.SYNC_EVENTS_KEEP, 500);
+  for (let i = 1; i <= 10; i++) {
+    db.addBackup(uid, "auto", String(2000 + i), "pc", ["site", "setting"], 2000 + i, ["setting"]);
+  }
+  db.pruneBackups(uid, "auto", 3);
+  assert.deepEqual(db.listBackups(uid, "auto").map((r) => r.id), ["2010", "2009", "2008"]);
+  const events = db.listSyncEvents(uid, "auto");
+  assert.equal(events.length, 10);
+  assert.equal(events[0].id, "2010");
+  assert.equal(events[9].id, "2001");
+  db.pruneSyncEvents(uid, "auto", 4);
+  assert.deepEqual(db.listSyncEvents(uid, "auto").map((r) => r.id), ["2010", "2009", "2008", "2007"]);
+});
+test("db: sync_store_revs updates only for fresh keys (never carried-forward or empty fresh)", () => {
+  const uid = "u-store-revs";
+  db.addBackup(uid, "auto", "10", "pc", ["site", "note", "setting"], 10, ["site", "note", "setting"]);
+  db.addBackup(uid, "auto", "20", "pc", ["site", "note", "setting"], 20, ["note"]);
+  db.addBackup(uid, "auto", "30", "pc", ["site", "note", "setting"], 30, ["setting"]);
+  db.addBackup(uid, "auto", "40", "pc", ["site", "note", "setting", "todo"], 40, []);
+  assert.deepEqual(db.getStoreRevs(uid, "auto"), { site: "10", note: "20", setting: "30" });
+});
+test("db: pre-migration backups backfill sync_events and sync_store_revs on read and before prune", () => {
+  const uid1 = "u-legacy-read";
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts) VALUES(?, 'auto', ?, 'pc', ?, ?)")
+    .run(uid1, "101", JSON.stringify(["setting", "todo"]), 101);
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts) VALUES(?, 'auto', ?, 'pc', ?, ?)")
+    .run(uid1, "102", JSON.stringify(["site"]), 102);
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts) VALUES(?, 'auto', ?, 'pc', ?, ?)")
+    .run(uid1, "103", JSON.stringify(["site"]), 103);
+  assert.deepEqual(db.getStoreRevs(uid1, "auto"), { setting: "101", todo: "101", site: "103" });
+  assert.deepEqual(db.listSyncEvents(uid1, "auto").map((e) => e.id), ["103", "102", "101"]);
+
+  // Pre-migration snapshot rows where oldest row already carries forward older stores
+  const uid2 = "u-legacy-prune";
+  const all = ["site", "setting", "note", "todo"];
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, 'auto', ?, 'pc', ?, ?, ?)")
+    .run(uid2, "201", JSON.stringify(all), 201, JSON.stringify(["setting"]));
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, 'auto', ?, 'pc', ?, ?, ?)")
+    .run(uid2, "202", JSON.stringify(all), 202, JSON.stringify(["note"]));
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, 'auto', ?, 'pc', ?, ?, ?)")
+    .run(uid2, "203", JSON.stringify(all), 203, JSON.stringify(["setting"]));
+  db.db.prepare("INSERT INTO backups(uid, type, record_id, platform, keys_json, ts, fresh_json) VALUES(?, 'auto', ?, 'pc', ?, ?, ?)")
+    .run(uid2, "204", JSON.stringify(all), 204, JSON.stringify(["site"]));
+  // Pruning BEFORE any read must still backfill all 4 rows into sync_events & sync_store_revs
+  assert.deepEqual(db.pruneBackups(uid2, "auto", 3), ["201"]);
+  assert.deepEqual(db.listSyncEvents(uid2, "auto").map((e) => e.id), ["204", "203", "202", "201"]);
+  assert.deepEqual(db.getStoreRevs(uid2, "auto"), { todo: "201", note: "202", setting: "203", site: "204" });
 });
 test("content: wallpaperList", () => {  const list = wallpaperList();
   assert.equal(list.length, 8);

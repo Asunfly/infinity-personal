@@ -17,7 +17,7 @@ import {strict as assert} from 'node:assert';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const useExt = process.argv.includes('--extension');
 if (process.argv.includes('--help')) {
-  console.log('用法: node scripts/test-review-regression.mjs [--extension] [--only=offline-2,offline-3,skipped,tabs,paste,images,profile,first-backup]（也可在 backend/ 下运行 npm run test:review -- ...）。first-backup 仅在扩展模式运行。');
+  console.log('用法: node scripts/test-review-regression.mjs [--extension] [--only=offline-2,offline-3,offline-merge,skipped,tabs,paste,images,profile,first-backup]（也可在 backend/ 下运行 npm run test:review -- ...）。first-backup 仅在扩展模式运行。');
   process.exit(0);
 }
 const only = process.argv.find(x => x.startsWith('--only='))?.slice(7).split(',');
@@ -238,6 +238,48 @@ async function offline(count, ctx) {
   return {pass:hasLocal && after.draft && (history[0] || after.queued),
     evidence:{updates,baseRetained,offered,before,after,hasLocal,cloudContainsDraftNewestFirst:history}};
 }
+async function offlineMerge(ctx) {
+  const {a,b,open} = await pair(ctx);
+  const {titles,ready,cloud} = ctx;
+  // Device A goes offline, adds a distinct note AND updates baseline locally.
+  await network(a,true);
+  await add(a,'offline-A');
+  await js(a, async () => {
+    const n = notes().list.find(x => x.title === 'baseline');
+    await notes().updateNote(Object.assign({}, n, { content: '<p>baseline-from-A</p>' }));
+    return true;
+  });
+  await sleep(6000);
+  const beforeDisk = await disk(a);
+  assert.ok(beforeDisk.titles.includes('offline-A') && beforeDisk.pending.includes('note'));
+  await a.close();
+  // Device B stays online and adds another distinct note.
+  await add(b,'online-B');
+  await until(async () => (await titles()).includes('online-B'), '设备 B 的并发笔记');
+  await ready(b);
+  // Device A reopens online: must auto-merge BOTH notes with no modal and upload merged result.
+  const reopened = await open();
+  await until(async () => {
+    const t = await titles();
+    return t.includes('offline-A') && t.includes('online-B');
+  }, '并发离线笔记自动合并上传', 30000);
+  await ready(reopened);
+  const stateA = await state(reopened);
+  await reload(b);
+  await until(async () => {
+    const t = (await state(b)).titles;
+    return t.includes('offline-A') && t.includes('online-B');
+  }, '设备 B 拉取合并后的笔记', 25000);
+  const cloudNotes = (await cloud('note'))?.list || [];
+  const cloudTitles = cloudNotes.map(n => n.title);
+  const baselineContent = cloudNotes.find(n => n.title === 'baseline')?.content || '';
+  const stateB = await state(b);
+  const hasBoth = list => list.includes('offline-A') && list.includes('online-B') && list.includes('baseline');
+  return {
+    pass: !stateA.modal && hasBoth(stateA.titles) && hasBoth(stateB.titles) && hasBoth(cloudTitles) && baselineContent.includes('baseline-from-A') && reopened.exceptions.length === 0,
+    evidence: { modal: stateA.modal, stateA: stateA.titles, stateB: stateB.titles, cloudTitles, baselineContent, exceptions: reopened.exceptions.length },
+  };
+}
 async function skipped(ctx) {
   const {a,b} = await pair(ctx);
   const {titles,ready,ids} = ctx;
@@ -331,8 +373,30 @@ async function images({client,dir,ready,cloud}) {
   await sleep(650);
   const control = widths(await p.eval('notes().list.map(n=>({title:n.title,content:n.content}))')).A.slice(-2);
   assert.deepEqual(control,[300,400]);
+  const singleFile = [await saveImage(p,path.join(dir,'single.png'),'green',250,100)];
+  async function dropFiles(list) {
+    const pt = await js(p, () => {
+      const room = __t.one('note-editor').shadowRoot.querySelector('.edit-wrapper').getBoundingClientRect();
+      const r = box().getBoundingClientRect(), scale = r.width/box().offsetWidth;
+      return {x:Math.round(Math.min(r.right,room.right)-30*scale),y:Math.round(Math.min(r.bottom,room.bottom)-12*scale)};
+    });
+    for (const e of ['dragEnter','dragOver','drop']) await p.dragFiles(e,pt.x,pt.y,list);
+  }
+  await pick('A'); await sleep(400);
+  const beforeSingleCount = widths(await p.eval('notes().list.map(n=>({title:n.title,content:n.content}))')).A.length;
+  await network(p,false,1100);
+  await dropFiles(singleFile);
+  await p.waitFor('!!box().querySelector(".note-img-wrapper.uploading")',4000,'单图上传中');
+  await pick('B');
+  await sleep(4500);
+  await network(p,false);
+  await sleep(5500);
+  const singleLocal = widths(await p.eval('notes().list.map(n=>({title:n.title,content:n.content}))'));
+  const singleCloud = widths((await cloud()).list);
   const ok = result => result.B.length===0 && result.A.join(',')==='300,400';
-  return {pass:ok(snapshot) && ok(local),evidence:{droppedOnA:[300,400],local,cloud:snapshot,control}};
+  const okSingle = result => result.B.length===0 && result.A.length===beforeSingleCount+1 && result.A.at(-1)===250;
+  return {pass:ok(snapshot) && ok(local) && okSingle(singleLocal) && okSingle(singleCloud) && p.exceptions.length===0,
+    evidence:{droppedOnA:[300,400],local,cloud:snapshot,control,singleLocal,singleCloud,exceptions:p.exceptions.length}};
 }
 
 async function profile({client,api,email}) {
@@ -444,6 +508,7 @@ async function sameBrowser({client,titles,ready,ids}) {
 const cases = {
   'offline-2': {fn:ctx => offline(2,ctx)},
   'offline-3': {fn:ctx => offline(3,ctx)},
+  'offline-merge': {fn:offlineMerge},
   'skipped': {fn:skipped},
   'tabs': {fn:sameBrowser},
   'paste': {fn:failedPaste, env:{UPLOAD_QUOTA_MB:'0.0001'}},

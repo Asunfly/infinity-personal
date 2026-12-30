@@ -1883,7 +1883,7 @@
           error: t
         };
         const e = {};
-        return e.auto = t.meta.auto.map(formatBackupRecord), e.manual = groupBackupsByPlatform(t.meta.manual.map(formatBackupRecord)), e.missing = t.meta.missing, {
+        return e.auto = t.meta.auto.map(formatBackupRecord), e.manual = groupBackupsByPlatform(t.meta.manual.map(formatBackupRecord)), e.missing = t.meta.missing, e.store_revs = t.meta.store_revs, {
           data: e
         };
       } catch (t) {
@@ -1961,7 +1961,8 @@
         return 0 !== i.code ? {
           error: i
         } : {
-          data: i.meta.map(formatBackupRecord)
+          data: i.meta.map(formatBackupRecord),
+          store_revs: i.data && i.data.store_revs
         };
       } catch (t) {
         return postErrorCollect("autoBackup", t), {

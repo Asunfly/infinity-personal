@@ -122,31 +122,145 @@ def patch_site_store(text, label):
 
 # ---------------------------------------------------------------- sync store
 def patch_sync_store(text, label):
-    """Hand the sync store to the helper and keep the cloud's garden when
-    the first-sync prompt is answered with "keep my local data".
+    """Hand the sync store to the helper, wire per-store watermarks, offline
+    conflict protection, selective pipe cleanup, and keep the cloud's garden
+    when the first-sync prompt is answered with "keep my local data".
 
     The sync store lives in the same two chunks as the site store.
     """
     w = lambda what: "%s: sync store %s" % (label, what)
-    # The array of stores the sync store backs up (site, setting, note, ...).
+    # The array of stores the sync store backs up (site, setting, note, ...),
+    # and the mobx module namespace used inside SyncStore.
     found = re.findall(r'getAllBackupData=async\(\)=>\{const \w+=\{\};return await \w+\.a\.all\((\w+)\.map\(', text)
     if len(found) != 1:
         raise SystemExit("ERROR: %s: expected 1 match, found %d" % (w("store list"), len(found)))
+    mobx_found = re.findall(r'Object\((\w+)\.i\)\(\(\)=>\{this\.autosSyncList=\w+\.auto,this\.manualSyncList=\w+\.manual\}\)', text)
+    if len(mobx_found) != 1:
+        raise SystemExit("ERROR: %s: expected 1 match, found %d" % (w("mobx"), len(mobx_found)))
     text = _sub(
         text,
         r'(\w+)\.initSyncStore\(\w+\.\w,\["autoBackupPipe","syncId","lastSyncTime","isOpenSync","isRecovered",'
         r'"recoverErrorTimes","prerender","waitMergeData","waitMergeId","manualSyncList","autosSyncList"\],'
         r'void 0,50\);(?=.{0,400}?\b(\w+)\.userStore\b)',
-        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore,%s);' % found[0],
+        r'\g<0>window.__IPS&&window.__IPS.attachSync(\1,()=>\2.userStore,%s,%s);' % (found[0], mobx_found[0]),
         w("attach"))
-    # /v2/sync/list also names the stores the cloud has no copy of.
+    # /v2/sync/list: pass missing + store_revs through to the helper.
     text = _sub(
         text,
         r'Object\((\w+)\.i\)\(\(\)=>\{this\.autosSyncList=(\w+)\.auto,this\.manualSyncList=\2\.manual\}\)\}'
         r'async getDetail\(',
         r'Object(\1.i)(()=>{this.autosSyncList=\2.auto,this.manualSyncList=\2.manual}),'
-        r'window.__IPS&&window.__IPS.cloudMissing(\2.missing)}async getDetail(',
+        r'window.__IPS&&(window.__IPS.onSyncList?window.__IPS.onSyncList(\2):window.__IPS.cloudMissing(\2.missing))}async getDetail(',
         w("list"))
+    # getAutoLatest: check per-store watermarks so a partial upload never skips
+    # untouched remote stores, and always release lock-auto-recover.
+    text = _sub(
+        text,
+        r'this\.getAutoLatest=async\((\w+)="all"\)=>\{'
+        r'const (\w+)=localStorage\.getItem\("lock-auto-recover"\);'
+        r'if\(\2&&Date\.now\(\)-Number\(\2\)<3e3\)return;'
+        r'if\(localStorage\.setItem\("lock-auto-recover",""\+Date\.now\(\)\),await this\.getSyncList\(\),0===this\.autosSyncList\.length\)\{'
+        r'const \1=(\w+)\.userStore\.userInfo\["backup-version-v2"\];'
+        r'if\(\3\.userStore\.userInfo\["auto-backup"\]&&!\1\)\{'
+        r'const \1=\3\.userStore\.userInfo\.email\?"basic":"pro";'
+        r'await this\.getV1RemoteData\(\1\)\}else this\.tiggerBackup\(\);return\}'
+        r'const (\w+)=this\.autosSyncList\[0\];'
+        r'if\(\(null==\4\?void 0:\4\.id\)===this\.syncId\|\|this\.waitMergeId===\(null==\4\?void 0:\4\.id\)\)return;'
+        r'const (\w+)=localStorage\.getItem\("pre-sync-id"\);'
+        r'\5&&\(null==\4\?void 0:\4\.id\)===\5\|\|\(await this\.getDetail\(\4\.id,"auto",\1,!1,!0\),localStorage\.removeItem\("lock-auto-recover"\)\)\}',
+        r'this.getAutoLatest=async(\1="all")=>{'
+        r'const \2=localStorage.getItem("lock-auto-recover");'
+        r'if(\2&&Date.now()-Number(\2)<3e3)return;'
+        r'localStorage.setItem("lock-auto-recover",""+Date.now());'
+        r'try{'
+        r'if(await this.getSyncList(),0===this.autosSyncList.length){'
+        r'const \1=\3.userStore.userInfo["backup-version-v2"];'
+        r'if(\3.userStore.userInfo["auto-backup"]&&!\1){'
+        r'const \1=\3.userStore.userInfo.email?"basic":"pro";'
+        r'await this.getV1RemoteData(\1)}else this.tiggerBackup();return}'
+        r'const \4=this.autosSyncList[0];'
+        r'if(window.__IPS&&window.__IPS.pullAutoLatest){await window.__IPS.pullAutoLatest(this,\4,\1);return}'
+        r'if((null==\4?void 0:\4.id)===this.syncId||this.waitMergeId===(null==\4?void 0:\4.id))return;'
+        r'const \5=localStorage.getItem("pre-sync-id");'
+        r'\5&&(null==\4?void 0:\4.id)===\5||await this.getDetail(\4.id,"auto",\1,!1,!0)'
+        r'}finally{localStorage.removeItem("lock-auto-recover")}}',
+        w("getAutoLatest"))
+    # autoBackup: advance local storeRevs ONLY for stores uploaded in this backup
+    # and schedule a pull for any untouched remote store that is ahead.
+    text = _sub(
+        text,
+        r'async autoBackup\((\w+),(\w+)=""\)\{const (\w+)=await this\.toSync\(!0,\1,\2\);'
+        r'return \3\.error\|\|Object\((\w+)\.i\)\(\(\)=>\{this\.autosSyncList=\3\.data\}\),\3\}',
+        r'async autoBackup(\1,\2=""){const \3=await this.toSync(!0,\1,\2);'
+        r'return \3.error||(Object(\4.i)(()=>{this.autosSyncList=\3.data}),'
+        r'window.__IPS&&window.__IPS.onAutoBackupDone&&window.__IPS.onAutoBackupDone(this,Object.keys(\1||{}),\3)),\3}',
+        w("autoBackup"))
+    # getDetail: record local storeRevs for downloaded stores on auto sync.
+    text = _sub(
+        text,
+        r'(\w+)\?(\w+)\?null==(\w+)\|\|\3\.error\(i18n\("sync_fail"\)\):'
+        r'this\.downloadEnd\(\1\.message\|\|"download error"\):'
+        r'\(await this\.useRemote\((\w+),\2\),this\.downloadEnd\(null,(\w+)\),this\.tiggerBackup\(\)\)',
+        r'\1?\2?null==\3||\3.error(i18n("sync_fail")):'
+        r'this.downloadEnd(\1.message||"download error"):'
+        r'(await this.useRemote(\4,\2),'
+        r'!\2&&!this.waitMergeId&&window.__IPS&&window.__IPS.onDownloadApplied&&window.__IPS.onDownloadApplied(this,Object.keys(\4||{}),\5),'
+        r'this.downloadEnd(null,\5),this.tiggerBackup())',
+        w("getDetail"))
+    # showModalAndCheckType: record local storeRevs once first-sync choice finishes.
+    text = _sub(
+        text,
+        r'this\.downloadEnd\(null,this\.waitMergeId\),this\.tiggerBackup\(\),'
+        r'Object\((\w+)\.i\)\(\(\)=>\{this\.waitMergeData=null,this\.waitMergeId=null\}\)',
+        r'window.__IPS&&window.__IPS.onDownloadApplied&&window.__IPS.onDownloadApplied(this,Object.keys(this.waitMergeData||{}),this.waitMergeId),'
+        r'this.downloadEnd(null,this.waitMergeId),this.tiggerBackup(),'
+        r'Object(\1.i)(()=>{this.waitMergeData=null,this.waitMergeId=null})',
+        w("first sync modal done"))
+    # useRemote (recovered auto pull): protect dirty local stores and merge notes non-destructively.
+    text = _sub(
+        text,
+        r'else if\(this\.isRecovered\)await (\w+)\.a\.all\((\w+)\.map\(async (\w+)=>\{'
+        r'if\(null==(\w+)\?void 0:\4\[\3\.backupFileKey\]\)'
+        r'if\((\w+)\)try\{await \3\.mergeRemote\(\4\[\3\.backupFileKey\],!0\)\}catch\(\w+\)\{\}'
+        r'else\{\3\.stopAutoBackupReaction\(\);try\{await \3\.mergeRemote\(\4\[\3\.backupFileKey\],!0\)\}catch\(\w+\)\{\}\3\.restartAutoBackupReaction\(\)\}'
+        r'\}\)\),(\w+)\(null\)',
+        r'else if(this.isRecovered)await \1.a.all(\2.map(async \3=>{'
+        r'if(null==\4?void 0:\4[\3.backupFileKey])'
+        r'if(\5)try{await \3.mergeRemote(\4[\3.backupFileKey],!0)}catch(e){}'
+        r'else if(window.__IPS&&window.__IPS.applyRemoteStore)await window.__IPS.applyRemoteStore(this,\3,\4[\3.backupFileKey]);'
+        r'else{\3.stopAutoBackupReaction();try{await \3.mergeRemote(\4[\3.backupFileKey],!0)}catch(e){}\3.restartAutoBackupReaction()}'
+        r'})),\6(null)',
+        w("useRemote recovered"))
+    # pushAutoBackupPipe + cleanupPipe: track per-key push timestamps and only clear uploaded keys.
+    text = _sub(
+        text,
+        r'pushAutoBackupPipe\((\w+)\)\{(\w+)\.userStore\.isLogin&&this\.isOpenSync&&\('
+        r'Object\.keys\(\1\)\.forEach\((\w+)=>\{'
+        r'this\.autoBackupPipe\.data\[\3\]=\1\[\3\],'
+        r'this\.autoBackupPipe\.websocketKeys\.includes\(\3\)\|\|this\.autoBackupPipe\.websocketKeys\.push\(\3\)\}\),'
+        r'this\.autoBackupPipe\.timestamp=Date\.now\(\)\)\}',
+        r'pushAutoBackupPipe(\1){\2.userStore.isLogin&&this.isOpenSync&&('
+        r'Object.keys(\1).forEach(\3=>{'
+        r'this.autoBackupPipe.data[\3]=\1[\3],'
+        r'this.autoBackupPipe.websocketKeys.includes(\3)||this.autoBackupPipe.websocketKeys.push(\3)}),'
+        r'this.autoBackupPipe.timestamp=Date.now(),'
+        r'window.__IPS&&window.__IPS.recordPipePush&&window.__IPS.recordPipePush(this,\1))}',
+        w("pushAutoBackupPipe"))
+    text = _sub(
+        text,
+        r'const\{error:(\w+)\}=await (\w+)\.autoBackup\(Object\((\w+)\.j\)\((\w+)\),(\w+)\.join\(","\)\);'
+        r'if\(\1\)return;\2\.cleanupPipe\((\w+)\),localStorage\.removeItem\("lock-auto-backup"\)',
+        r'const{error:\1}=await \2.autoBackup(Object(\3.j)(\4),\5.join(","));'
+        r'if(\1)return;'
+        r'(window.__IPS&&window.__IPS.cleanupPipe?window.__IPS.cleanupPipe(\2,\6,Object.keys(\4)):\2.cleanupPipe(\6)),'
+        r'localStorage.removeItem("lock-auto-backup")',
+        w("cleanupPipe"))
+    # Logout / sync off: clear persisted per-uid watermarks alongside pre-sync-id.
+    text = _sub(
+        text,
+        r'localStorage\.removeItem\("pre-sync-id"\)',
+        r'(localStorage.removeItem("pre-sync-id"),window.__IPS&&window.__IPS.clearStoreRevs&&window.__IPS.clearStoreRevs())',
+        w("clear storeRevs"))
     text = _sub(
         text,
         r'if\((\w+)&&\1\[(\w+)\.backupFileKey\]\)if\(1===(\w+)\)\2\.restartAutoBackupReaction\(!0\);'
@@ -206,6 +320,29 @@ def patch_main_chunk(text, label):
         r'firstUpdated\(\)\{var (\w+);(if\(this\.editBox\)\{if\(document\.execCommand\("defaultParagraphSeparator")',
         r'firstUpdated(){var \1;window.__IPS&&window.__IPS.attachNotes&&window.__IPS.attachNotes(this);\2',
         w("notes panel"))
+    # Notes image upload (paste, drop, and toolbar button): delegate to helper
+    # so failed uploads restore selected text and note switches never crash or
+    # leak images into the wrong note.
+    img_pat = (
+        r'async handleInsertImg\(\{detail:(\w+)\}\)\{'
+        r'await this\.reStorePosition\(\);'
+        r'const \w+=(\w+)\.a\.randomId\("note-"\),\{file:(\w+)\}=\1;'
+        r'if\(\(null==\3\?void 0:\3\.size\)>16048584\)return void (\w+)\.message\.error\(Object\((\w+)\.i18n\)\("note_upload_img_15"\)\);'
+        r'.{0,1100}?src=\$\{(\w+)\.a\}'
+    )
+    img_matches = list(re.finditer(img_pat, text, re.S))
+    if len(img_matches) != 1:
+        raise SystemExit("ERROR: %s: expected 1 match, found %d" % (w("notes handleInsertImg"), len(img_matches)))
+    m = img_matches[0]
+    detail_v, util_m, _file_v, msg_m, i18n_m, loading_m = m.groups()
+    head = "async handleInsertImg({detail:%s}){" % detail_v
+    hook = (
+        head +
+        "if(window.__IPS&&window.__IPS.handleInsertImg)return window.__IPS.handleInsertImg("
+        "this,%s,{randomId:%s.a.randomId,message:%s.message,i18n:function(k){return Object(%s.i18n)(k)},loadingSrc:%s.a});"
+        % (detail_v, util_m, msg_m, i18n_m, loading_m)
+    )
+    text = text[:m.start()] + hook + text[m.start() + len(head):]
     return text
 
 
@@ -319,14 +456,21 @@ def patch_sync_base(text):
     text, calls = re.subn(
         r'\.getSyncDetail\((\w+)\?"latest":(\w+),(\w+),(\w+)\)',
         r'.getSyncDetail(\1?"latest":\2,\3,\4,\1&&this.isRecovered?this.syncId:"")', text)
-    # The list of backups: pass the server's `missing` hint through.
+    # The list of backups: pass the server's `missing` hint and `store_revs` through.
     text, lists = re.subn(
         r'return (\w+)\.auto=(\w+)\.meta\.auto\.map\((\w+)\),\1\.manual=(\w+)\(\2\.meta\.manual\.map\(\3\)\),'
         r'\{data:\1\}',
         r'return \1.auto=\2.meta.auto.map(\3),\1.manual=\4(\2.meta.manual.map(\3)),'
-        r'\1.missing=\2.meta.missing,{data:\1}', text)
+        r'\1.missing=\2.meta.missing,\1.store_revs=\2.meta.store_revs,{data:\1}', text)
     if lists != defs:
         raise SystemExit("ERROR: sync list API: expected %d match(es), found %d" % (defs, lists))
+    # Auto backup commit (/sync/done): pass `data.store_revs` alongside `meta`.
+    text, dones = re.subn(
+        r'(const (\w+)=await \w+\.a\.post\(\w+\.y\+"/sync/done",\{type:"auto",websocketkeys:\w+,keys:\w+,'
+        r'record_time:\w+\[0\]\.timestamp\},\{_auth:!0\}\);return 0!==\2\.code\?\{error:\2\}:\{data:\2\.meta\.map\((\w+)\))(\})',
+        r'\1,store_revs:\2.data&&\2.data.store_revs\4', text)
+    if dones != defs:
+        raise SystemExit("ERROR: sync done API: expected %d match(es), found %d" % (defs, dones))
     return text, defs, calls
 
 

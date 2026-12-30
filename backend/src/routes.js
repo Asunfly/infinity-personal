@@ -20,6 +20,7 @@ const {
   publicUser, createUser, findUserByEmail, findUserByPhone, findUserByUid,
   saveUser, deleteUser, bumpTokenEpoch,
   addBackup, listBackups, findBackup, pruneBackups, listBackupRecordIds,
+  listSyncEvents, getStoreRevs,
   listLibraries, upsertLibrary, deleteLibrary, findLibrary, findLibraryItems,
   setLiked, listLiked, setCollected, listCollected,
   listColors, addColor, setColors, deleteColor,
@@ -367,15 +368,41 @@ function nextSyncStamp(uid, type) {
   lastSyncStamp.set(k, ts);
   return ts;
 }
-/** Keys uploaded by records committed after `baseId`, or null when that
- * record is unknown (pruned, never existed) or is already the newest. */
+/** Keys uploaded by records committed after `baseId`, or null when `baseId`
+ * is missing or unknown (never existed, or fell off the durable sync_events
+ * window). When `baseId` is already the newest commit (`at === 0`), returns an
+ * empty Set so `download_url?id=latest&base=<latest>` yields `data: []`
+ * instead of pushing unchanged stores back over unsynced local edits. */
 function changedSince(uid, type, baseId) {
-  const list = listBackups(uid, type);
-  const at = baseId ? list.findIndex((r) => String(r.id) === String(baseId)) : -1;
-  if (at <= 0) return null;
+  if (!baseId) return null;
+  const target = String(baseId);
+  const events = listSyncEvents(uid, type);
+  let at = events.findIndex((r) => String(r.id) === target);
+  let source = events;
+  if (at < 0) {
+    // Fallback for any pre-migration backup rows not yet in sync_events.
+    const backups = listBackups(uid, type);
+    at = backups.findIndex((r) => String(r.id) === target);
+    if (at < 0) return null;
+    source = backups;
+  }
   const changed = new Set();
-  for (const rec of list.slice(0, at)) for (const k of validSyncKeys(rec.fresh)) changed.add(k);
+  for (const rec of source.slice(0, at)) {
+    for (const k of validSyncKeys(rec.fresh)) changed.add(k);
+  }
   return changed;
+}
+/** Per-store latest committed record_id map, scoped to keys present in
+ * `snapshot` when provided so damaged clouds never report a missing store
+ * as present in `store_revs`. */
+function activeStoreRevs(uid, type, snapshot) {
+  const revs = getStoreRevs(uid, type);
+  if (!snapshot) return revs;
+  const out = {};
+  for (const [k, v] of Object.entries(revs)) {
+    if (snapshot.has(k)) out[k] = v;
+  }
+  return out;
 }
 
 /** Everything a deleted account stored on disk. */
@@ -1246,6 +1273,7 @@ document.getElementById("ok").onclick = function(){
       manual: listBackups(uid, "manual").map(fmt),
       // With no backup at all the client uploads everything by itself.
       missing: have ? BACKUP_STORES.filter((k) => !have.has(k)) : [],
+      store_revs: have ? activeStoreRevs(uid, "auto", have) : {},
     }), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/token") {
@@ -1289,30 +1317,39 @@ document.getElementById("ok").onclick = function(){
     if (!findBackup(uid, type, String(recordTime))) {
       const known = type === "auto" ? latestSnapshot(uid, type) : null;
       const keys = type === "auto" ? carryForward(uid, type, dir, uploaded) : uploaded;
-      // A store the cloud held no copy of is being restored, not changed
-      // (see BACKUP_STORES): it must not replace what the other devices of
-      // the account have, so it does not count as uploaded-after-`base`.
-      const fresh = known ? uploaded.filter((k) => known.has(k)) : uploaded;
+      // A store the cloud held no copy of (when the cloud already has a snapshot)
+      // is being restored, not changed (see BACKUP_STORES): it must not replace
+      // what the other devices of the account have, so it does not count as
+      // uploaded-after-`base`. On the very first backup (`known.size === 0`),
+      // every uploaded store is fresh so initial per-store revisions are stored.
+      const fresh = known && known.size ? uploaded.filter((k) => known.has(k)) : uploaded;
       addBackup(uid, type, String(recordTime), "pc", keys, recordTime, fresh);
     }
     for (const recordId of pruneBackups(uid, type, 3)) removeBackupFiles(uid, type, recordId);
     pruneOrphanSyncDirs(uid, type);
     const fmt = (r) => ({ _id: String(r.id), _platform: r.platform || "pc" });
-    return sendJson(res, 200, envelope({}, listBackups(uid, type).map(fmt)), req.headers.origin);
+    const store_revs = type === "auto"
+      ? activeStoreRevs(uid, type, latestSnapshot(uid, type))
+      : getStoreRevs(uid, type);
+    return sendJson(res, 200, envelope({ store_revs }, listBackups(uid, type).map(fmt)), req.headers.origin);
   }
   if (method === "GET" && p === "/v2/sync/download_url") {
     const id = str(q.get("id"), 32) || "latest";
     const type = syncType(q.get("type") || "auto");
+    const wanted = str(q.get("keys"), 900).trim();
+    const explicitSubset = !!(wanted && wanted !== "all");
     // key -> id of the record directory that holds it
     let files = new Map();
     if (type && id === "latest") {
       files = latestSnapshot(uid, type);
-      // A client that names the record it is already in step with (`base`)
-      // only needs what was uploaded after it. Handing it the unchanged
-      // stores too would overwrite edits it has not backed up yet. Without
-      // a usable base (new device, old client, pruned record) it gets all.
-      const changed = changedSince(uid, type, str(q.get("base"), 32));
-      if (changed) for (const k of [...files.keys()]) if (!changed.has(k)) files.delete(k);
+      // When the client asks for an explicit subset (`keys=note,...`), honor
+      // those keys directly without letting `base` strip them. Otherwise,
+      // narrow by durable `sync_events` committed after `base` so unchanged
+      // stores are never pushed over unsynced local edits.
+      if (!explicitSubset) {
+        const changed = changedSince(uid, type, str(q.get("base"), 32));
+        if (changed) for (const k of [...files.keys()]) if (!changed.has(k)) files.delete(k);
+      }
     } else if (type) {
       const rec = findBackup(uid, type, id);
       const base = syncTypeDir(uid, type);
@@ -1322,8 +1359,7 @@ document.getElementById("ok").onclick = function(){
         }
       }
     }
-    const wanted = str(q.get("keys"), 900);
-    if (wanted && wanted !== "all") {
+    if (explicitSubset) {
       const only = new Set(syncKeys(wanted));
       for (const k of [...files.keys()]) if (!only.has(k)) files.delete(k);
     }

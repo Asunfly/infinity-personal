@@ -353,16 +353,25 @@
   var deps = null;
   var dispose = null;
   var syncDeps = null;
+  function mobxRef() {
+    return deps && deps.mobx || syncDeps && syncDeps.mobx || null;
+  }
   function act(fn) {
-    return deps && deps.mobx && deps.mobx.i ? deps.mobx.i(fn) : fn();
+    var m = mobxRef();
+    return m && m.i ? m.i(fn) : fn();
+  }
+  function toJS(value) {
+    var m = mobxRef();
+    return m && m.j ? m.j(value) : value;
   }
   /** Called by the bundle once the sync store exists. `stores` are the
    * stores it backs up (site, setting, note, ...). */
-  function attachSync(syncStore, getUserStore, stores) {
+  function attachSync(syncStore, getUserStore, stores, mobx) {
     if (syncStore) syncDeps = {
       sync: syncStore,
       user: getUserStore,
-      stores: stores || []
+      stores: stores || [],
+      mobx: mobx || null
     };
   }
   function signedInAndSyncing() {
@@ -376,6 +385,420 @@
     } catch (e) {
       return false;
     }
+  }
+
+  /* ---------------- per-store watermarks & offline protection ---------------- */
+  var STORE_REVS_PREFIX = "ips-store-revs:";
+  var serverStoreRevs = null;
+  var lastSyncUid = "";
+  var pipeKeyTs = {};
+  var stalePullTimer = 0;
+  function noteTimestamp(note) {
+    if (!note || typeof note !== "object") return 0;
+    var u = Number(note.updatetime);
+    if (isFinite(u) && u > 0) return u;
+    var t = Number(note.time);
+    return isFinite(t) && t > 0 ? t : 0;
+  }
+  /**
+   * Non-destructive merge of two note snapshots `{list, checkedId}`.
+   * Preserves all distinct note IDs from both sides; resolves same-ID edits
+   * by highest `updatetime || time || 0` (preferring local on tie). Keeps
+   * `local.checkedId` when present in the merged list.
+   */
+  function mergeNotes(localData, remoteData) {
+    var localList = localData && Array.isArray(localData.list) ? localData.list : [];
+    var remoteList = remoteData && Array.isArray(remoteData.list) ? remoteData.list : [];
+    var remoteById = {};
+    remoteList.forEach(function (item) {
+      if (!item || typeof item !== "object" || !item.id) return;
+      var id = String(item.id);
+      if (!remoteById[id] || noteTimestamp(item) > noteTimestamp(remoteById[id])) {
+        remoteById[id] = item;
+      }
+    });
+    var merged = [];
+    var seen = {};
+    localList.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (!item.id) {
+        merged.push(plain(item));
+        return;
+      }
+      var id = String(item.id);
+      if (seen[id]) return;
+      seen[id] = true;
+      var r = remoteById[id];
+      merged.push(plain(r && noteTimestamp(r) > noteTimestamp(item) ? r : item));
+    });
+    remoteList.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (!item.id) {
+        merged.push(plain(item));
+        return;
+      }
+      var id = String(item.id);
+      if (seen[id]) return;
+      seen[id] = true;
+      merged.push(plain(remoteById[id] || item));
+    });
+    var hasId = function (id) {
+      return !!id && merged.some(function (n) {
+        return n && n.id === id;
+      });
+    };
+    var localChecked = localData && localData.checkedId;
+    var remoteChecked = remoteData && remoteData.checkedId;
+    var checkedId = hasId(localChecked) ? localChecked : hasId(remoteChecked) ? remoteChecked : merged[0] && merged[0].id || "";
+    return {
+      list: merged,
+      checkedId: checkedId
+    };
+  }
+  function normalizeStoreRevs(revs) {
+    if (!revs || typeof revs !== "object" || Array.isArray(revs)) return null;
+    var out = {};
+    Object.keys(revs).forEach(function (k) {
+      var v = revs[k];
+      if (v !== null && v !== undefined && String(v) !== "") out[k] = String(v);
+    });
+    return out;
+  }
+  /**
+   * Compare local per-store watermarks against server `store_revs`.
+   * Returns null when `remoteRevs` is unavailable (legacy server fallback),
+   * otherwise the list of store keys whose remote rev differs from local.
+   */
+  function staleStoreKeys(localRevs, remoteRevs, onlyKeys) {
+    var remote = normalizeStoreRevs(remoteRevs);
+    if (!remote) return null;
+    var local = normalizeStoreRevs(localRevs) || {};
+    var keys = Object.keys(remote);
+    if (Array.isArray(onlyKeys) && onlyKeys.length) {
+      keys = keys.filter(function (k) {
+        return onlyKeys.indexOf(k) >= 0;
+      });
+    }
+    return keys.filter(function (k) {
+      return local[k] !== remote[k];
+    });
+  }
+  function currentUid(allowLoggedOut) {
+    try {
+      var user = syncDeps && typeof syncDeps.user === "function" ? syncDeps.user() : null;
+      if (!user || !allowLoggedOut && !user.isLogin) return "";
+      var u = user.userInfo && user.userInfo.uid;
+      return u ? String(u) : "";
+    } catch (e) {
+      return "";
+    }
+  }
+  function readLocalStoreRevs(uid) {
+    if (!uid) return {};
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(STORE_REVS_PREFIX + uid);
+      return raw ? normalizeStoreRevs(JSON.parse(raw)) || {} : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function writeLocalStoreRevs(uid, revs) {
+    if (!uid) return;
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(STORE_REVS_PREFIX + uid, JSON.stringify(normalizeStoreRevs(revs) || {}));
+      }
+    } catch (e) {/* storage unavailable */}
+  }
+  function clearStoreRevs(explicitUid) {
+    serverStoreRevs = null;
+    pipeKeyTs = {};
+    if (stalePullTimer && typeof root.clearTimeout === "function") {
+      root.clearTimeout(stalePullTimer);
+      stalePullTimer = 0;
+    }
+    var uids = {};
+    [explicitUid, lastSyncUid, currentUid(false), currentUid(true)].forEach(function (u) {
+      if (u) uids[String(u)] = true;
+    });
+    try {
+      if (root.localStorage) {
+        Object.keys(uids).forEach(function (u) {
+          root.localStorage.removeItem(STORE_REVS_PREFIX + u);
+        });
+      }
+    } catch (e) {/* storage unavailable */}
+    lastSyncUid = "";
+    if (syncDeps && syncDeps.sync) syncDeps.sync._serverStoreRevs = null;
+  }
+  function onSyncList(data) {
+    try {
+      var uid = currentUid(false);
+      if (uid) lastSyncUid = uid;
+      var revs = normalizeStoreRevs(data && data.store_revs);
+      if (revs) {
+        serverStoreRevs = revs;
+      } else if (data && Array.isArray(data.auto) && data.auto.length === 0) {
+        serverStoreRevs = {};
+      }
+      if (syncDeps && syncDeps.sync) syncDeps.sync._serverStoreRevs = serverStoreRevs;
+      cloudMissing(data && data.missing);
+    } catch (e) {/* regular sync is unaffected */}
+  }
+  function onDownloadApplied(syncStore, keys, recordId) {
+    try {
+      var uid = currentUid(false);
+      if (!uid || !Array.isArray(keys) || !keys.length) return;
+      lastSyncUid = uid;
+      var localRevs = readLocalStoreRevs(uid);
+      var fallback = recordId ? String(recordId) : "";
+      keys.forEach(function (k) {
+        if (!k) return;
+        if (serverStoreRevs && serverStoreRevs[k]) {
+          localRevs[k] = String(serverStoreRevs[k]);
+        } else if (!serverStoreRevs && fallback) {
+          localRevs[k] = fallback;
+        }
+      });
+      writeLocalStoreRevs(uid, localRevs);
+    } catch (e) {/* regular sync is unaffected */}
+  }
+  function scheduleStalePull(syncStore, latestId, attempt) {
+    if (!syncStore || !latestId || typeof root.setTimeout !== "function") return;
+    var tries = attempt || 0;
+    if (tries > 10) return;
+    if (stalePullTimer && typeof root.clearTimeout === "function") {
+      root.clearTimeout(stalePullTimer);
+      stalePullTimer = 0;
+    }
+    stalePullTimer = root.setTimeout(function () {
+      stalePullTimer = 0;
+      if (!signedInAndSyncing() || !syncStore.isRecovered || syncStore.waitMergeId) return;
+      var uid = currentUid(false);
+      if (!uid) return;
+      var stale = staleStoreKeys(readLocalStoreRevs(uid), serverStoreRevs);
+      if (!stale || !stale.length) return;
+      var lockTs = 0;
+      try {
+        lockTs = Number(root.localStorage && root.localStorage.getItem("lock-auto-recover")) || 0;
+      } catch (e) {}
+      if (syncStore.downloading || syncStore.backuping || lockTs && Date.now() - lockTs < 3000) {
+        scheduleStalePull(syncStore, latestId, tries + 1);
+        return;
+      }
+      try {
+        if (root.localStorage) root.localStorage.setItem("lock-auto-recover", "" + Date.now());
+      } catch (e) {}
+      Promise.resolve().then(function () {
+        return syncStore.getDetail(latestId, "auto", stale.join(","), false, true);
+      }).then(function () {
+        try {
+          if (root.localStorage) root.localStorage.removeItem("lock-auto-recover");
+        } catch (e) {}
+      }, function () {
+        try {
+          if (root.localStorage) root.localStorage.removeItem("lock-auto-recover");
+        } catch (e) {}
+      });
+    }, tries === 0 ? 60 : 500);
+  }
+  function onAutoBackupDone(syncStore, uploadedKeys, result) {
+    try {
+      var uid = currentUid(false);
+      if (!uid) return;
+      lastSyncUid = uid;
+      var remoteRevs = normalizeStoreRevs(result && result.store_revs);
+      if (remoteRevs) {
+        serverStoreRevs = remoteRevs;
+        if (syncStore) syncStore._serverStoreRevs = remoteRevs;
+      }
+      var latestId = result && Array.isArray(result.data) && result.data[0] && result.data[0].id ? String(result.data[0].id) : syncStore && syncStore.syncId ? String(syncStore.syncId) : "";
+      var localRevs = readLocalStoreRevs(uid);
+      (Array.isArray(uploadedKeys) ? uploadedKeys : []).forEach(function (k) {
+        if (!k) return;
+        if (remoteRevs) {
+          if (remoteRevs[k]) localRevs[k] = remoteRevs[k];
+        } else if (latestId) {
+          localRevs[k] = latestId;
+        }
+      });
+      writeLocalStoreRevs(uid, localRevs);
+      if (syncStore && syncStore.isRecovered && latestId && remoteRevs) {
+        var stale = staleStoreKeys(localRevs, remoteRevs);
+        if (stale && stale.length) scheduleStalePull(syncStore, latestId, 0);
+      }
+    } catch (e) {/* regular sync is unaffected */}
+  }
+  function pullAutoLatest(syncStore, latest, requestedKeys) {
+    if (!syncStore || !latest || !latest.id) return Promise.resolve();
+    var latestId = String(latest.id);
+    if (syncStore.waitMergeId === latestId) return Promise.resolve();
+    var pre = "";
+    try {
+      pre = root.localStorage && root.localStorage.getItem("pre-sync-id") || "";
+    } catch (e) {}
+    if (!syncStore.isRecovered) {
+      if (latestId === String(syncStore.syncId || "") || pre && latestId === pre) return Promise.resolve();
+      return Promise.resolve(syncStore.getDetail(latestId, "auto", requestedKeys || "all", false, true));
+    }
+    var uid = currentUid(false);
+    if (uid) lastSyncUid = uid;
+    var onlyKeys = requestedKeys && requestedKeys !== "all" ? String(requestedKeys).split(",").map(function (s) {
+      return s.trim();
+    }).filter(Boolean) : null;
+    var stale = staleStoreKeys(readLocalStoreRevs(uid), serverStoreRevs, onlyKeys);
+    if (stale !== null) {
+      if (!stale.length) {
+        if (!onlyKeys && String(syncStore.syncId || "") !== latestId) {
+          act(function () {
+            syncStore.syncId = latestId;
+          });
+        }
+        var pipe = syncStore.autoBackupPipe;
+        if (pipe && Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.length && typeof syncStore.tiggerBackup === "function") {
+          syncStore.tiggerBackup();
+        }
+        return Promise.resolve();
+      }
+      return Promise.resolve(syncStore.getDetail(latestId, "auto", stale.join(","), false, true));
+    }
+    if (latestId === String(syncStore.syncId || "") || pre && latestId === pre) return Promise.resolve();
+    return Promise.resolve(syncStore.getDetail(latestId, "auto", requestedKeys || "all", false, true));
+  }
+  function isStoreDirty(syncStore, key) {
+    var pipe = syncStore && syncStore.autoBackupPipe;
+    if (!pipe || !key) return false;
+    if (Array.isArray(pipe.websocketKeys) && pipe.websocketKeys.indexOf(key) >= 0) return true;
+    return !!(pipe.data && Object.prototype.hasOwnProperty.call(pipe.data, key));
+  }
+  function keepInPipe(syncStore, key, data) {
+    if (!syncStore || !key) return;
+    act(function () {
+      var cur = syncStore.autoBackupPipe || {
+        data: {},
+        websocketKeys: [],
+        timestamp: 0
+      };
+      var nextData = Object.assign({}, toJS(cur.data) || {});
+      if (data !== undefined) nextData[key] = plain(data);
+      var nextKeys = Array.isArray(cur.websocketKeys) ? toJS(cur.websocketKeys).slice() : [];
+      if (nextKeys.indexOf(key) === -1) nextKeys.push(key);
+      var now = Math.max(Date.now(), (cur.timestamp || 0) + 1);
+      pipeKeyTs[key] = now;
+      syncStore.autoBackupPipe = {
+        data: nextData,
+        websocketKeys: nextKeys,
+        timestamp: now
+      };
+    });
+  }
+  function recordPipePush(syncStore, pushed) {
+    if (!syncStore || !pushed || typeof pushed !== "object") return;
+    var ts = syncStore.autoBackupPipe && syncStore.autoBackupPipe.timestamp || Date.now();
+    Object.keys(pushed).forEach(function (k) {
+      pipeKeyTs[k] = ts;
+    });
+  }
+  function cleanupPipe(syncStore, snapTs, uploadedKeys) {
+    if (!syncStore || !syncStore.autoBackupPipe) return;
+    var uploaded = {};
+    (Array.isArray(uploadedKeys) ? uploadedKeys : []).forEach(function (k) {
+      if (k) uploaded[k] = true;
+    });
+    var cur = syncStore.autoBackupPipe;
+    var curTs = cur.timestamp || 0;
+    var curData = toJS(cur.data) || {};
+    var curKeys = Array.isArray(cur.websocketKeys) ? toJS(cur.websocketKeys).slice() : [];
+    var allKeys = {};
+    curKeys.forEach(function (k) {
+      allKeys[k] = true;
+    });
+    Object.keys(curData).forEach(function (k) {
+      allKeys[k] = true;
+    });
+    var remainKeys = [];
+    var remainData = {};
+    Object.keys(allKeys).forEach(function (k) {
+      var keyTs = Object.prototype.hasOwnProperty.call(pipeKeyTs, k) ? pipeKeyTs[k] : curTs;
+      var canDrop = !!uploaded[k] && (curTs === snapTs || keyTs <= snapTs);
+      if (canDrop) {
+        delete pipeKeyTs[k];
+        return;
+      }
+      if (curKeys.indexOf(k) >= 0) remainKeys.push(k);
+      if (Object.prototype.hasOwnProperty.call(curData, k)) remainData[k] = curData[k];
+    });
+    act(function () {
+      if (!remainKeys.length && !Object.keys(remainData).length) {
+        syncStore.autoBackupPipe = {
+          data: {},
+          websocketKeys: [],
+          timestamp: 0
+        };
+      } else {
+        var nextTs = curTs === snapTs ? Math.max(Date.now(), curTs + 1) : curTs;
+        syncStore.autoBackupPipe = {
+          data: remainData,
+          websocketKeys: remainKeys,
+          timestamp: nextTs
+        };
+      }
+    });
+  }
+  function applyRemoteStore(syncStore, store, remoteData) {
+    if (!store || !remoteData) return Promise.resolve();
+    var key = store.backupFileKey;
+    if (!isStoreDirty(syncStore, key)) {
+      if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+      return Promise.resolve().then(function () {
+        return store.mergeRemote(remoteData, true);
+      }).then(function () {
+        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+      }, function () {
+        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+      });
+    }
+    var uid = currentUid(false);
+    var localRev = readLocalStoreRevs(uid)[key] || "";
+    var remoteRev = serverStoreRevs && serverStoreRevs[key] ? String(serverStoreRevs[key]) : "";
+    if (localRev && remoteRev && localRev === remoteRev) {
+      return Promise.resolve();
+    }
+    if (key === "note") {
+      var pipe = syncStore && syncStore.autoBackupPipe;
+      var localNote = store.firstSync === false && pipe && pipe.data && pipe.data.note ? toJS(pipe.data.note) : {
+        list: toJS(store.list),
+        checkedId: store.checkedId
+      };
+      var merged = mergeNotes(localNote, remoteData);
+      if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+      try {
+        act(function () {
+          store.list = merged.list;
+          store.checkedId = merged.checkedId;
+        });
+      } finally {
+        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+      }
+      keepInPipe(syncStore, "note", merged);
+      return Promise.resolve();
+    }
+    if (key === "todo" || key === "site") {
+      if (typeof store.stopAutoBackupReaction === "function") store.stopAutoBackupReaction();
+      return Promise.resolve().then(function () {
+        return store.mergeRemote(remoteData, false);
+      }).then(function () {
+        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        return typeof store.getBackupData === "function" ? store.getBackupData() : undefined;
+      }, function () {
+        if (typeof store.restartAutoBackupReaction === "function") store.restartAutoBackupReaction();
+        return undefined;
+      }).then(function (fresh) {
+        keepInPipe(syncStore, key, fresh);
+      });
+    }
+    // Scalar stores (setting, wallpaper, weather, searcher): preserve pending local edits.
+    return Promise.resolve();
   }
   /**
    * The server names the stores the cloud has no copy of. That happens to
@@ -933,7 +1356,219 @@
    * before the next one goes in. Left where it was, it spans the picture
    * and the next one would replace it. `place` sets the caret for the
    * first. */
+  function escapeAttr(val) {
+    return String(val == null ? "" : val).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function loadImageSize(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new root.Image();
+      img.onload = function () {
+        resolve({
+          width: img.width,
+          height: img.height
+        });
+      };
+      img.onerror = function () {
+        reject(new Error("image load failed"));
+      };
+      img.src = url;
+    });
+  }
+  function findNoteById(store, noteId) {
+    if (!store || !noteId || !Array.isArray(store.list)) return null;
+    for (var i = 0; i < store.list.length; i++) {
+      if (store.list[i] && store.list[i].id === noteId) return store.list[i];
+    }
+    return null;
+  }
+  function showNoteError(api, i18nKey, fallbackMsg) {
+    var msg = (api && typeof api.i18n === "function" ? api.i18n(i18nKey) : "") || fallbackMsg || i18nKey;
+    if (api && api.message && typeof api.message.error === "function") api.message.error(msg);else bubble("error", msg);
+  }
+  function buildNoteImageHtml(width, height, picName, src) {
+    return '<span class="note-img-wrapper" data-width="' + (Number(width) || 0) + '" data-height="' + (Number(height) || 0) + '" data-picture="' + escapeAttr(picName) + '"><img class="main-img" src="' + escapeAttr(src) + '"></span>';
+  }
+  function appendImageNodeToContainer(container, html) {
+    var doc = root.document;
+    var tmp = doc.createElement("div");
+    tmp.innerHTML = html;
+    var node = tmp.firstChild;
+    if (!node) return null;
+    var lastEl = container.lastElementChild;
+    if (lastEl && lastEl.tagName === "P") {
+      lastEl.appendChild(node);
+    } else {
+      container.appendChild(node);
+    }
+    return node;
+  }
+  function finalizePlaceholder(el, picName, url) {
+    el.classList.remove("uploading");
+    el.setAttribute("data-picture", picName);
+    var mainImg = el.querySelector(".main-img");
+    if (mainImg) mainImg.src = url;
+    var upText = el.querySelector(".uploading-text");
+    if (upText) upText.remove();
+  }
+  function restorePlaceholder(el, savedFragment) {
+    if (!el || !el.parentNode) return;
+    var parent = el.parentNode;
+    if (savedFragment && savedFragment.childNodes && savedFragment.childNodes.length) {
+      parent.replaceChild(savedFragment, el);
+    } else {
+      parent.removeChild(el);
+    }
+    if (typeof parent.normalize === "function") parent.normalize();
+  }
+  function updateTargetNoteInStore(store, targetNoteId, transformFn) {
+    var note = findNoteById(store, targetNoteId);
+    if (!note || typeof store.updateNote !== "function") return Promise.resolve();
+    var currentHtml = String(note.content || "");
+    var nextHtml = transformFn(currentHtml);
+    if (nextHtml === null || nextHtml === currentHtml) return Promise.resolve();
+    var payload = Object.assign({}, toJS(note), {
+      content: nextHtml,
+      time: +new Date()
+    });
+    return Promise.resolve(store.updateNote(payload));
+  }
+  /**
+   * Safe replacement for SideNotes.handleInsertImg (covers paste, drop, and
+   * toolbar button): preserves selected content if upload fails, and binds
+   * uploads to the original noteId so switching notes mid-upload never crashes
+   * or leaks images into the newly active note.
+   */
+  function handleInsertImg(panel, detail, api) {
+    if (!panel || !panel.store || !detail || !detail.file) return Promise.resolve();
+    var file = detail.file;
+    var targetNoteId = detail.__targetNoteId || panel.store.checkedNote && panel.store.checkedNote.id || "";
+    var isSameNote = function () {
+      return !!(panel.store && panel.store.checkedNote && (!targetNoteId || panel.store.checkedNote.id === targetNoteId) && panel.editBox);
+    };
+    if (file.size > 16048584) {
+      showNoteError(api, "note_upload_img_15", "Image exceeds 15MB limit");
+      return Promise.resolve();
+    }
+    var id = api && typeof api.randomId === "function" ? api.randomId("note-") : "note-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    var placeholderName = id + ".png";
+    var blobUrl = root.URL.createObjectURL(file);
+    var savedFragment = null;
+    var placeholderEl = null;
+    var width = 0;
+    var height = 0;
+    var revoked = false;
+    var revoke = function () {
+      if (revoked) return;
+      revoked = true;
+      try {
+        root.URL.revokeObjectURL(blobUrl);
+      } catch (e) {/* already revoked */}
+    };
+    var prep = isSameNote() && typeof panel.reStorePosition === "function" ? Promise.resolve(panel.reStorePosition()) : Promise.resolve();
+    return prep.then(function () {
+      return loadImageSize(blobUrl);
+    }).then(function (dims) {
+      width = dims.width;
+      height = dims.height;
+      if (isSameNote()) {
+        var doc = root.document;
+        var box = panel.editBox;
+        var sel = root.getSelection && root.getSelection();
+        var range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        if (!range || !box.contains(range.commonAncestorContainer)) {
+          range = doc.createRange();
+          range.selectNodeContents(box);
+          range.collapse(false);
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+        if (!range.collapsed) {
+          savedFragment = range.extractContents();
+        }
+        var loadingSrc = api && api.loadingSrc ? api.loadingSrc : "";
+        var placeholderHtml = '<span class="note-img-wrapper uploading" data-width="' + (Number(width) || 0) + '" data-height="' + (Number(height) || 0) + '" data-picture="' + escapeAttr(placeholderName) + '"><img class="main-img" src="' + escapeAttr(blobUrl) + '" />' + (loadingSrc ? '<img class="uploading-text" src="' + escapeAttr(loadingSrc) + '" />' : "") + '</span>';
+        var holder = doc.createElement("div");
+        holder.innerHTML = placeholderHtml;
+        var frag = doc.createDocumentFragment();
+        var child;
+        var last = null;
+        while (child = holder.firstChild) last = frag.appendChild(child);
+        placeholderEl = last;
+        range.insertNode(frag);
+        if (last && sel) {
+          var after = range.cloneRange();
+          after.setStartAfter(last);
+          after.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(after);
+        }
+        if (typeof panel.debounceHandleScrollCursor === "function") panel.debounceHandleScrollCursor();
+      }
+      return panel.store.upload(file, id);
+    }).then(function (res) {
+      var data = res && res.data;
+      if (!data || typeof data !== "object" || !data.url || !Object.keys(data).length) {
+        throw new Error(res && res.error || "upload failed");
+      }
+      var url = data.url;
+      var picName = typeof data.key === "string" && data.key.split("/")[2] || placeholderName;
+      var finishedHtml = buildNoteImageHtml(width, height, picName, url);
+      revoke();
+      if (isSameNote()) {
+        var box = panel.editBox;
+        var node = placeholderEl && box.contains(placeholderEl) ? placeholderEl : box.querySelector('span[data-picture="' + picName + '"]') || box.querySelector('span[data-picture="' + placeholderName + '"]');
+        if (node) {
+          finalizePlaceholder(node, picName, url);
+        } else {
+          appendImageNodeToContainer(box, finishedHtml);
+        }
+        return Promise.resolve(panel.updateContent({
+          content: box.innerHTML
+        }));
+      }
+      if (!targetNoteId) return null;
+      return updateTargetNoteInStore(panel.store, targetNoteId, function (html) {
+        var div = root.document.createElement("div");
+        div.innerHTML = html;
+        var existing = div.querySelector('span[data-picture="' + placeholderName + '"]') || div.querySelector('span[data-picture="' + picName + '"]');
+        if (existing) {
+          finalizePlaceholder(existing, picName, url);
+        } else {
+          appendImageNodeToContainer(div, finishedHtml);
+        }
+        return div.innerHTML;
+      });
+    }).then(null, function () {
+      revoke();
+      showNoteError(api, "upload_image_error", "Failed to upload image");
+      if (isSameNote()) {
+        var box = panel.editBox;
+        var node = placeholderEl && box.contains(placeholderEl) ? placeholderEl : box.querySelector('span[data-picture="' + placeholderName + '"]');
+        if (node) restorePlaceholder(node, savedFragment);
+        var cur = panel.store.checkedNote && String(panel.store.checkedNote.content || "");
+        if (box.innerHTML !== cur) {
+          return Promise.resolve(panel.updateContent({
+            content: box.innerHTML
+          }));
+        }
+        return null;
+      }
+      if (!targetNoteId) return null;
+      return updateTargetNoteInStore(panel.store, targetNoteId, function (html) {
+        if (html.indexOf(placeholderName) === -1) return null;
+        var div = root.document.createElement("div");
+        div.innerHTML = html;
+        var existing = div.querySelector('span[data-picture="' + placeholderName + '"]');
+        if (!existing) return null;
+        restorePlaceholder(existing, savedFragment);
+        return div.innerHTML;
+      });
+    });
+  }
   function insertPictures(panel, files, place) {
+    var targetNoteId = panel && panel.store && panel.store.checkedNote && panel.store.checkedNote.id || "";
     var chain = Promise.resolve();
     var placed = false;
     files.forEach(function (file) {
@@ -944,11 +1579,15 @@
           bubble("error", t("notePictureOnly"));
           return null;
         }
-        if (placed) panel.saveCursorPosition();else place();
-        placed = true;
+        var stillSame = !targetNoteId || !!(panel.store && panel.store.checkedNote && panel.store.checkedNote.id === targetNoteId);
+        if (stillSame) {
+          if (placed) panel.saveCursorPosition();else place();
+          placed = true;
+        }
         return panel.handleInsertImg({
           detail: {
-            file: file
+            file: file,
+            __targetNoteId: targetNoteId
           }
         });
       }).then(null, function () {/* the editor has said what went wrong */});
@@ -1162,6 +1801,15 @@
     attach: attach,
     attachSync: attachSync,
     cloudMissing: cloudMissing,
+    onSyncList: onSyncList,
+    onAutoBackupDone: onAutoBackupDone,
+    onDownloadApplied: onDownloadApplied,
+    pullAutoLatest: pullAutoLatest,
+    applyRemoteStore: applyRemoteStore,
+    recordPipePush: recordPipePush,
+    cleanupPipe: cleanupPipe,
+    clearStoreRevs: clearStoreRevs,
+    mergeNotes: mergeNotes,
     adoptGarden: adoptGarden,
     normalize: normalize,
     beforeMerge: beforeMerge,
@@ -1175,6 +1823,7 @@
     uploadToken: uploadToken,
     uploadTokenStale: uploadTokenStale,
     attachNotes: attachNotes,
+    handleInsertImg: handleInsertImg,
     state: state,
     // exported for tests
     _: {
@@ -1211,7 +1860,17 @@
           pictureTypes: PICTURE_TYPES.slice()
         };
       },
-      isPicture: isPicture
+      isPicture: isPicture,
+      mergeNotes: mergeNotes,
+      normalizeStoreRevs: normalizeStoreRevs,
+      staleStoreKeys: staleStoreKeys,
+      readLocalStoreRevs: readLocalStoreRevs,
+      writeLocalStoreRevs: writeLocalStoreRevs,
+      serverStoreRevs: function () {
+        return serverStoreRevs;
+      },
+      insertPictures: insertPictures,
+      handleInsertImg: handleInsertImg
     }
   };
 })(typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : this);

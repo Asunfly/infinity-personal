@@ -6425,18 +6425,27 @@ i-input {
       }, this.getAutoLatest = async (t = "all") => {
         const e = localStorage.getItem("lock-auto-recover");
         if (e && Date.now() - Number(e) < 3e3) return;
-        if (localStorage.setItem("lock-auto-recover", "" + Date.now()), await this.getSyncList(), 0 === this.autosSyncList.length) {
-          const t = g.userStore.userInfo["backup-version-v2"];
-          if (g.userStore.userInfo["auto-backup"] && !t) {
-            const t = g.userStore.userInfo.email ? "basic" : "pro";
-            await this.getV1RemoteData(t);
-          } else this.tiggerBackup();
-          return;
+        localStorage.setItem("lock-auto-recover", "" + Date.now());
+        try {
+          if (await this.getSyncList(), 0 === this.autosSyncList.length) {
+            const t = g.userStore.userInfo["backup-version-v2"];
+            if (g.userStore.userInfo["auto-backup"] && !t) {
+              const t = g.userStore.userInfo.email ? "basic" : "pro";
+              await this.getV1RemoteData(t);
+            } else this.tiggerBackup();
+            return;
+          }
+          const i = this.autosSyncList[0];
+          if (window.__IPS && window.__IPS.pullAutoLatest) {
+            await window.__IPS.pullAutoLatest(this, i, t);
+            return;
+          }
+          if ((null == i ? void 0 : i.id) === this.syncId || this.waitMergeId === (null == i ? void 0 : i.id)) return;
+          const o = localStorage.getItem("pre-sync-id");
+          o && (null == i ? void 0 : i.id) === o || (await this.getDetail(i.id, "auto", t, !1, !0));
+        } finally {
+          localStorage.removeItem("lock-auto-recover");
         }
-        const i = this.autosSyncList[0];
-        if ((null == i ? void 0 : i.id) === this.syncId || this.waitMergeId === (null == i ? void 0 : i.id)) return;
-        const o = localStorage.getItem("pre-sync-id");
-        o && (null == i ? void 0 : i.id) === o || (await this.getDetail(i.id, "auto", t, !1, !0), localStorage.removeItem("lock-auto-recover"));
       }, this.changeSyncStatus = (t) => {
         this.master = !1, this.downloading = t.downloading, this.backuping = t.backuping, this.isBackup = t.isBackup, this.syncFail = t.syncFail, this.syncFailMsg = t.syncFailMsg, this.syncSucsess = t.syncSucsess, (this.syncSucsess || this.syncFail) && this.syncEnd();
       };
@@ -6449,9 +6458,9 @@ i-input {
     }
     async autoBackup(t, e = "") {
       const i = await this.toSync(!0, t, e);
-      return i.error || Object(r.i)(() => {
+      return i.error || (Object(r.i)(() => {
         this.autosSyncList = i.data;
-      }), i;
+      }), window.__IPS && window.__IPS.onAutoBackupDone && window.__IPS.onAutoBackupDone(this, Object.keys(t || {}), i)), i;
     }
     async manualBackup() {
       const {
@@ -6507,7 +6516,7 @@ i-input {
       if (e) throw e;
       Object(r.i)(() => {
         this.autosSyncList = t.auto, this.manualSyncList = t.manual;
-      }), window.__IPS && window.__IPS.cloudMissing(t.missing);
+      }), window.__IPS && (window.__IPS.onSyncList ? window.__IPS.onSyncList(t) : window.__IPS.cloudMissing(t.missing));
     }
     async getDetail(t, e, o = "all", n = !1, r = !1) {
       let s, l;
@@ -6521,7 +6530,7 @@ i-input {
         data: c,
         error: p
       } = await a.d.getSyncDetail(r ? "latest" : t, e, o, r && this.isRecovered ? this.syncId : "");
-      n && (null == l || l()), p ? n ? null == s || s.error(i18n("sync_fail")) : this.downloadEnd(p.message || "download error") : (await this.useRemote(c, n), this.downloadEnd(null, t), this.tiggerBackup());
+      n && (null == l || l()), p ? n ? null == s || s.error(i18n("sync_fail")) : this.downloadEnd(p.message || "download error") : (await this.useRemote(c, n), !n && !this.waitMergeId && window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(c || {}), t), this.downloadEnd(null, t), this.tiggerBackup());
     }
     tiggerBackup() {
       var t;
@@ -6569,7 +6578,7 @@ i-input {
                 } catch (t) {}
                 t.restartAutoBackupReaction(!0);
               }
-            })), this.downloadEnd(null, this.waitMergeId), this.tiggerBackup(), Object(r.i)(() => {
+            })), window.__IPS && window.__IPS.onDownloadApplied && window.__IPS.onDownloadApplied(this, Object.keys(this.waitMergeData || {}), this.waitMergeId), this.downloadEnd(null, this.waitMergeId), this.tiggerBackup(), Object(r.i)(() => {
               this.waitMergeData = null, this.waitMergeId = null;
             });
           } catch (e) {
@@ -6629,11 +6638,11 @@ i-input {
         })), this.mergeType = 2, this.diffColorItems(), o(null);else if (this.isRecovered) await n.a.all(j.map(async (e) => {
           if (null == t ? void 0 : t[e.backupFileKey]) if (i) try {
             await e.mergeRemote(t[e.backupFileKey], !0);
-          } catch (t) {} else {
+          } catch (e) {} else if (window.__IPS && window.__IPS.applyRemoteStore) await window.__IPS.applyRemoteStore(this, e, t[e.backupFileKey]);else {
             e.stopAutoBackupReaction();
             try {
               await e.mergeRemote(t[e.backupFileKey], !0);
-            } catch (t) {}
+            } catch (e) {}
             e.restartAutoBackupReaction();
           }
         })), o(null);else {
@@ -6657,7 +6666,7 @@ i-input {
     pushAutoBackupPipe(t) {
       g.userStore.isLogin && this.isOpenSync && (Object.keys(t).forEach((e) => {
         this.autoBackupPipe.data[e] = t[e], this.autoBackupPipe.websocketKeys.includes(e) || this.autoBackupPipe.websocketKeys.push(e);
-      }), this.autoBackupPipe.timestamp = Date.now());
+      }), this.autoBackupPipe.timestamp = Date.now(), window.__IPS && window.__IPS.recordPipePush && window.__IPS.recordPipePush(this, t));
     }
     cleanupPipe(t) {
       t === this.autoBackupPipe.timestamp && (this.autoBackupPipe = {
@@ -6684,7 +6693,7 @@ i-input {
   I([r.g], SyncStore.prototype, "downloading", void 0), I([r.g], SyncStore.prototype, "backuping", void 0), I([r.g], SyncStore.prototype, "isBackup", void 0), I([r.g], SyncStore.prototype, "isOpenSync", void 0), I([r.g], SyncStore.prototype, "syncId", void 0), I([r.g], SyncStore.prototype, "lastSyncTime", void 0), I([r.g], SyncStore.prototype, "syncSucsess", void 0), I([r.g], SyncStore.prototype, "syncFail", void 0), I([r.g], SyncStore.prototype, "syncFailMsg", void 0), I([r.g], SyncStore.prototype, "autosSyncList", void 0), I([r.g], SyncStore.prototype, "waitMergeData", void 0), I([r.g], SyncStore.prototype, "waitMergeId", void 0), I([r.g], SyncStore.prototype, "manualSyncList", void 0), I([r.g], SyncStore.prototype, "isRecovered", void 0), I([r.g], SyncStore.prototype, "recoverErrorTimes", void 0), I([r.g], SyncStore.prototype, "master", void 0), I([r.g], SyncStore.prototype, "prerender", void 0), I([r.g], SyncStore.prototype, "autoBackupPipe", void 0), I([r.e], SyncStore.prototype, "autoSyncing", null), I([r.b], SyncStore.prototype, "changeSyncSwitch", null), I([r.b], SyncStore.prototype, "autoBackup", null), I([r.b], SyncStore.prototype, "manualBackup", null), I([r.b], SyncStore.prototype, "toSync", null), I([r.b], SyncStore.prototype, "backupEnd", null), I([r.b], SyncStore.prototype, "downloadEnd", null), I([r.b], SyncStore.prototype, "syncEnd", null), I([r.b], SyncStore.prototype, "getSyncList", null), I([r.b], SyncStore.prototype, "getDetail", null), I([r.b], SyncStore.prototype, "tiggerBackup", null), I([r.b], SyncStore.prototype, "getV1RemoteData", null), I([r.b], SyncStore.prototype, "changeRecoveredStatus", null), I([r.b], SyncStore.prototype, "getAutoLatest", void 0), I([r.b], SyncStore.prototype, "pushAutoBackupPipe", null), I([r.b], SyncStore.prototype, "cleanupPipe", null), I([r.b], SyncStore.prototype, "clearList", null), I([r.b], SyncStore.prototype, "changeSyncStatus", void 0);
   const syncStore = new SyncStore();
   syncStore.initSyncStore(A.j, ["autoBackupPipe", "syncId", "lastSyncTime", "isOpenSync", "isRecovered", "recoverErrorTimes", "prerender", "waitMergeData", "waitMergeId", "manualSyncList", "autosSyncList"], void 0, 50);
-  window.__IPS && window.__IPS.attachSync(syncStore, () => g.userStore, j);
+  window.__IPS && window.__IPS.attachSync(syncStore, () => g.userStore, j, r);
   Object(r.c)(() => {
     var t;
     if (syncStore.firstSync) {
@@ -6722,7 +6731,7 @@ i-input {
               error: e
             } = await syncStore.autoBackup(Object(r.j)(a), i.join(","));
             if (e) return;
-            syncStore.cleanupPipe(o), localStorage.removeItem("lock-auto-backup");
+            window.__IPS && window.__IPS.cleanupPipe ? window.__IPS.cleanupPipe(syncStore, o, Object.keys(a)) : syncStore.cleanupPipe(o), localStorage.removeItem("lock-auto-backup");
           } catch (t) {}
         })({
           data: t,
@@ -6749,7 +6758,7 @@ i-input {
   }), Object(r.c)(() => {
     syncStore.firstSync && (syncStore.isOpenSync && g.userStore.isLogin || (syncStore.changeRecoveredStatus(!1), Object(r.i)(() => {
       syncStore.syncId = "", syncStore.waitMergeId = null, syncStore.waitMergeData = null;
-    }), localStorage.removeItem("pre-sync-id")));
+    }), localStorage.removeItem("pre-sync-id"), window.__IPS && window.__IPS.clearStoreRevs && window.__IPS.clearStoreRevs()));
   }), Object(r.c)(() => {
     syncStore.firstSync && g.userStore.isLogin && 0 === g.userStore.userInfo["auto-backup"] && 0 === syncStore.autosSyncList.length && l.a.restartAutoBackupReaction(!0);
   }), Object(r.c)(() => {
@@ -26113,6 +26122,14 @@ i-dot-expanded {
     async handleInsertImg({
       detail: t
     }) {
+      if (window.__IPS && window.__IPS.handleInsertImg) return window.__IPS.handleInsertImg(this, t, {
+        randomId: c.a.randomId,
+        message: rt.message,
+        i18n: function (k) {
+          return Object(Z.i18n)(k);
+        },
+        loadingSrc: rn.a
+      });
       await this.reStorePosition();
       const e = c.a.randomId("note-"),
         {

@@ -386,3 +386,344 @@ test("notes: without a DOM (the service worker) nothing is attached", () => {
   assert.doesNotThrow(() => IPS.attachNotes(panel));
   assert.doesNotThrow(() => IPS.attachNotes(null));
 });
+
+/* ---- Wave 2: mergeNotes, storeRevs watermarks, offline conflict & pipe ---- */
+function makeStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+    dump() { return Object.fromEntries(map.entries()); },
+  };
+}
+
+test("mergeNotes: keeps all distinct notes, resolves same-ID by updatetime/time, tie prefers local", () => {
+  const local = {
+    checkedId: "n-local",
+    list: [
+      { id: "n-local", title: "Local Only", content: "<p>L</p>", updatetime: 100, time: 100 },
+      { id: "n-shared-local-newer", title: "Local Wins", content: "<p>LN</p>", updatetime: 300, time: 100 },
+      { id: "n-shared-remote-newer", title: "Stale Local", content: "<p>SL</p>", updatetime: 150, time: 150 },
+      { id: "n-tie", title: "Local Tie", content: "<p>LT</p>", updatetime: 200, time: 200 },
+      { id: "n-time-fallback", title: "Old Time", content: "<p>OT</p>", time: 50 },
+    ],
+  };
+  const remote = {
+    checkedId: "n-remote",
+    list: [
+      { id: "n-remote", title: "Remote Only", content: "<p>R</p>", updatetime: 120, time: 120 },
+      { id: "n-shared-local-newer", title: "Stale Remote", content: "<p>SR</p>", updatetime: 200, time: 200 },
+      { id: "n-shared-remote-newer", title: "Remote Wins", content: "<p>RN</p>", updatetime: 400, time: 400 },
+      { id: "n-tie", title: "Remote Tie", content: "<p>RT</p>", updatetime: 200, time: 200 },
+      { id: "n-time-fallback", title: "New Time", content: "<p>NT</p>", time: 90 },
+    ],
+  };
+  const localSnap = JSON.stringify(local);
+  const remoteSnap = JSON.stringify(remote);
+
+  const merged = IPS.mergeNotes(local, remote);
+  assert.equal(merged.checkedId, "n-local");
+  const byId = Object.fromEntries(merged.list.map((n) => [n.id, n]));
+  assert.deepEqual(Object.keys(byId).sort(), [
+    "n-local", "n-remote", "n-shared-local-newer", "n-shared-remote-newer", "n-tie", "n-time-fallback",
+  ]);
+  assert.equal(byId["n-local"].title, "Local Only");
+  assert.equal(byId["n-remote"].title, "Remote Only");
+  assert.equal(byId["n-shared-local-newer"].title, "Local Wins");
+  assert.equal(byId["n-shared-remote-newer"].title, "Remote Wins");
+  assert.equal(byId["n-tie"].title, "Local Tie");
+  assert.equal(byId["n-time-fallback"].title, "New Time");
+  // Inputs were not mutated; returned objects are clones.
+  assert.equal(JSON.stringify(local), localSnap);
+  assert.equal(JSON.stringify(remote), remoteSnap);
+  merged.list[0].title = "mutated";
+  assert.equal(local.list[0].title, "Local Only");
+});
+
+test("mergeNotes: checkedId fallback and empty/null/malformed safety", () => {
+  assert.deepEqual(IPS.mergeNotes(null, null), { list: [], checkedId: "" });
+  assert.deepEqual(IPS.mergeNotes(undefined, { list: null }), { list: [], checkedId: "" });
+  const rOnly = IPS.mergeNotes({ list: [], checkedId: "missing" }, { list: [{ id: "r1", title: "R1" }], checkedId: "r1" });
+  assert.equal(rOnly.checkedId, "r1");
+  assert.equal(rOnly.list.length, 1);
+  const fallbackFirst = IPS.mergeNotes(
+    { list: [null, { id: "a", title: "A" }], checkedId: "gone" },
+    { list: [{ id: "b", title: "B" }], checkedId: "also-gone" },
+  );
+  assert.equal(fallbackFirst.checkedId, "a");
+  assert.deepEqual(fallbackFirst.list.map((x) => x.id), ["a", "b"]);
+});
+
+test("staleStoreKeys: diffs per-store watermarks accurately and supports legacy null fallback", () => {
+  const { staleStoreKeys, normalizeStoreRevs } = IPS._;
+  assert.equal(staleStoreKeys({ note: "1" }, null), null);
+  assert.equal(staleStoreKeys({ note: "1" }, undefined), null);
+  assert.deepEqual(normalizeStoreRevs({ note: 100, setting: "200", empty: "", nil: null }), { note: "100", setting: "200" });
+  assert.deepEqual(staleStoreKeys({ note: "100", setting: "200" }, { note: "150", setting: "200" }), ["note"]);
+  assert.deepEqual(staleStoreKeys({ note: "150", setting: "200" }, { note: "150", setting: "200" }), []);
+  assert.deepEqual(staleStoreKeys({}, { note: "150", setting: "200" }), ["note", "setting"]);
+  assert.deepEqual(staleStoreKeys({}, { note: "150", setting: "200" }, ["note"]), ["note"]);
+});
+
+test("storeRevs: partial upload advances only uploaded stores, pulls untouched stale stores even when syncId === latestId", async () => {
+  const storage = makeStorage({ "pre-sync-id": "200" });
+  const timers = [];
+  const ips = load({
+    localStorage: storage,
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+  });
+  const pulls = [];
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    syncId: "100",
+    waitMergeId: null,
+    downloading: false,
+    backuping: false,
+    autoBackupPipe: { data: {}, websocketKeys: [], timestamp: 0 },
+    async getDetail(id, type, keys, manual, isLatest) {
+      pulls.push({ id, type, keys, manual, isLatest });
+      ips.onDownloadApplied(sync, String(keys).split(","), id);
+    },
+    tiggerBackup() {},
+  };
+  const user = { isLogin: true, userInfo: { uid: "u-alice" } };
+  ips.attachSync(sync, () => user, [], { i: (fn) => fn(), j: (v) => v });
+
+  // Baseline synced at T=100 for note & setting
+  ips.onSyncList({ auto: [{ id: "100" }], store_revs: { note: "100", setting: "100" } });
+  ips.onDownloadApplied(sync, ["note", "setting"], "100");
+  assert.deepEqual(ips._.readLocalStoreRevs("u-alice"), { note: "100", setting: "100" });
+
+  // Another device uploaded note=150; this device uploads setting=200 (partial upload)
+  sync.syncId = "200";
+  ips.onAutoBackupDone(sync, ["setting"], {
+    data: [{ id: "200" }],
+    store_revs: { note: "150", setting: "200" },
+  });
+  // ONLY setting advanced; note stayed at 100
+  assert.deepEqual(ips._.readLocalStoreRevs("u-alice"), { note: "100", setting: "200" });
+  // Immediate pull was scheduled for stale store "note"
+  assert.equal(timers.length, 1);
+
+  // Even BEFORE immediate timer runs (e.g. reload right after partial upload),
+  // pullAutoLatest MUST NOT be blocked by syncId === "200" or pre-sync-id === "200"!
+  await ips.pullAutoLatest(sync, { id: "200" }, "all");
+  assert.deepEqual(pulls, [{ id: "200", type: "auto", keys: "note", manual: false, isLatest: true }]);
+  assert.deepEqual(ips._.readLocalStoreRevs("u-alice"), { note: "150", setting: "200" });
+
+  // Once caught up, pullAutoLatest does not re-download
+  await ips.pullAutoLatest(sync, { id: "200" }, "all");
+  assert.equal(pulls.length, 1);
+
+  // Per-uid isolation & clearStoreRevs on logout
+  user.userInfo.uid = "u-bob";
+  assert.deepEqual(ips._.readLocalStoreRevs("u-bob"), {});
+  user.userInfo.uid = "u-alice";
+  user.isLogin = false;
+  ips.clearStoreRevs();
+  assert.deepEqual(ips._.readLocalStoreRevs("u-alice"), {});
+});
+
+test("applyRemoteStore: protects dirty offline edits, auto-merges notes, merges todo/site non-destructively, preserves scalar stores", async () => {
+  const storage = makeStorage();
+  const ips = load({ localStorage: storage });
+  const sync = {
+    isOpenSync: true,
+    isRecovered: true,
+    autoBackupPipe: {
+      data: { note: { list: [], checkedId: "" }, todo: {}, site: {}, setting: {} },
+      websocketKeys: ["note", "todo", "site", "setting"],
+      timestamp: 1000,
+    },
+  };
+  const user = { isLogin: true, userInfo: { uid: "u1" } };
+  ips.attachSync(sync, () => user, [], { i: (fn) => fn(), j: (v) => v });
+
+  // Baseline watermarks at 100; server moved note/todo/site/setting to 200, wallpaper stayed at 100
+  ips._.writeLocalStoreRevs("u1", { note: "100", todo: "100", site: "100", setting: "100", wallpaper: "100" });
+  ips.onSyncList({ auto: [{ id: "200" }], store_revs: { note: "200", todo: "200", site: "200", setting: "200", wallpaper: "100" } });
+
+  // 1. Dirty note with changed remote rev -> non-destructive merge + stays queued
+  const noteStore = {
+    backupFileKey: "note",
+    firstSync: true,
+    list: [{ id: "nA", title: "Offline A", updatetime: 500 }],
+    checkedId: "nA",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    mergeRemote() { throw new Error("must use mergeNotes, not overwrite"); },
+  };
+  await ips.applyRemoteStore(sync, noteStore, {
+    list: [{ id: "nB", title: "Online B", updatetime: 600 }],
+    checkedId: "nB",
+  });
+  assert.deepEqual(noteStore.list.map((n) => n.id).sort(), ["nA", "nB"]);
+  assert.equal(noteStore.checkedId, "nA");
+  assert.ok(sync.autoBackupPipe.websocketKeys.includes("note"));
+  assert.deepEqual(sync.autoBackupPipe.data.note.list.map((n) => n.id).sort(), ["nA", "nB"]);
+
+  // 2. Dirty todo & site with changed remote rev -> mergeRemote(remote, false) + stays queued
+  const calls = [];
+  const todoStore = {
+    backupFileKey: "todo",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    mergeRemote(remote, overwrite) { calls.push(["todo", overwrite]); },
+    async getBackupData() { return { todoList: ["merged"] }; },
+  };
+  const siteStore = {
+    backupFileKey: "site",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    mergeRemote(remote, overwrite) { calls.push(["site", overwrite]); },
+    async getBackupData() { return { sites: [["merged"]] }; },
+  };
+  await ips.applyRemoteStore(sync, todoStore, { todoList: ["r"] });
+  await ips.applyRemoteStore(sync, siteStore, { sites: [["r"]] });
+  assert.deepEqual(calls, [["todo", false], ["site", false]]);
+  assert.ok(sync.autoBackupPipe.websocketKeys.includes("todo"));
+  assert.ok(sync.autoBackupPipe.websocketKeys.includes("site"));
+
+  // 3. Dirty scalar store (setting) -> preserved, mergeRemote NOT called
+  let settingTouched = false;
+  const settingStore = {
+    backupFileKey: "setting",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    mergeRemote() { settingTouched = true; },
+  };
+  await ips.applyRemoteStore(sync, settingStore, { setting: { remote: true } });
+  assert.equal(settingTouched, false);
+
+  // 4. Dirty store whose remote rev did NOT change (wallpaper: 100 === 100) -> skipped completely
+  sync.autoBackupPipe.websocketKeys.push("wallpaper");
+  let wpTouched = false;
+  const wpStore = {
+    backupFileKey: "wallpaper",
+    mergeRemote() { wpTouched = true; },
+  };
+  await ips.applyRemoteStore(sync, wpStore, { url: "remote" });
+  assert.equal(wpTouched, false);
+
+  // 5. Clean store (weather not dirty) -> overwritten with mergeRemote(remote, true)
+  const weatherCalls = [];
+  const weatherStore = {
+    backupFileKey: "weather",
+    stopAutoBackupReaction() {},
+    restartAutoBackupReaction() {},
+    mergeRemote(remote, overwrite) { weatherCalls.push([remote, overwrite]); },
+  };
+  await ips.applyRemoteStore(sync, weatherStore, { unit: "C" });
+  assert.deepEqual(weatherCalls, [[{ unit: "C" }, true]]);
+});
+
+test("cleanupPipe: clears only uploaded unmodified entries and preserves concurrent edits", () => {
+  const ips = load();
+  const sync = {
+    autoBackupPipe: { data: { setting: { a: 1 } }, websocketKeys: ["setting"], timestamp: 1000 },
+  };
+  ips.attachSync(sync, () => ({ isLogin: true }), [], { i: (fn) => fn(), j: (v) => v });
+  ips.recordPipePush(sync, { setting: { a: 1 } });
+
+  // While "setting" (ts=1000) is uploading, "note" arrives at ts=2000
+  sync.autoBackupPipe.data.note = { list: ["draft"] };
+  sync.autoBackupPipe.websocketKeys.push("note");
+  sync.autoBackupPipe.timestamp = 2000;
+  ips.recordPipePush(sync, { note: { list: ["draft"] } });
+
+  ips.cleanupPipe(sync, 1000, ["setting"]);
+  assert.deepEqual(sync.autoBackupPipe.websocketKeys, ["note"]);
+  assert.deepEqual(Object.keys(sync.autoBackupPipe.data), ["note"]);
+
+  // Now "note" (ts=2000) starts uploading, and user edits "note" AGAIN at ts=3000 mid-upload
+  sync.autoBackupPipe.data.note = { list: ["draft-v2"] };
+  sync.autoBackupPipe.timestamp = 3000;
+  ips.recordPipePush(sync, { note: { list: ["draft-v2"] } });
+
+  ips.cleanupPipe(sync, 2000, ["note"]);
+  assert.deepEqual(sync.autoBackupPipe.websocketKeys, ["note"]);
+  assert.deepEqual(sync.autoBackupPipe.data.note, { list: ["draft-v2"] });
+
+  // Final upload of ts=3000 clears cleanly
+  ips.cleanupPipe(sync, 3000, ["note"]);
+  assert.deepEqual(sync.autoBackupPipe.websocketKeys, []);
+  assert.deepEqual(sync.autoBackupPipe.data, {});
+  assert.equal(sync.autoBackupPipe.timestamp, 0);
+});
+
+test("handleInsertImg: failed upload (resolved empty data) restores selection, revokes blob URL, and shows error", async () => {
+  const revoked = [];
+  const errors = [];
+  let replaced = null;
+  let normalized = false;
+  const savedFrag = { childNodes: [{ text: "SAVED" }] };
+  const placeholder = {
+    parentNode: {
+      replaceChild(frag, el) { replaced = { frag, el }; },
+      normalize() { normalized = true; },
+    },
+  };
+  const fakeBox = {
+    innerHTML: "<p>alpha SAVED omega</p>",
+    contains(n) { return n === placeholder || n === fakeBox; },
+    querySelector() { return placeholder; },
+  };
+  const fakeRange = {
+    collapsed: false,
+    commonAncestorContainer: fakeBox,
+    extractContents() { return savedFrag; },
+    insertNode() {},
+    cloneRange() { return { setStartAfter() {}, collapse() {} }; },
+  };
+  const fakeDoc = {
+    createElement() {
+      let child = placeholder;
+      return {
+        set innerHTML(_) {},
+        get firstChild() { const c = child; child = null; return c; },
+      };
+    },
+    createDocumentFragment() {
+      return { appendChild(c) { return c; } };
+    },
+  };
+  const ips = load({
+    document: fakeDoc,
+    URL: {
+      createObjectURL() { return "blob:test-1"; },
+      revokeObjectURL(u) { revoked.push(u); },
+    },
+    Image: class {
+      set src(_) { this.width = 120; this.height = 80; queueMicrotask(() => this.onload && this.onload()); }
+    },
+    getSelection() {
+      return { rangeCount: 1, getRangeAt() { return fakeRange; }, removeAllRanges() {}, addRange() {} };
+    },
+  });
+  let updateCalled = false;
+  const panel = {
+    editBox: fakeBox,
+    store: {
+      checkedNote: { id: "n1", content: "<p>alpha SAVED omega</p>" },
+      list: [{ id: "n1", content: "<p>alpha SAVED omega</p>" }],
+      async upload() { return { data: "", error: "quota exceeded" }; },
+    },
+    async reStorePosition() {},
+    updateContent() { updateCalled = true; },
+  };
+  await ips.handleInsertImg(panel, { file: { size: 100 } }, {
+    randomId: () => "note-fail-1",
+    message: { error(m) { errors.push(m); } },
+    i18n: (k) => k,
+    loadingSrc: "",
+  });
+  assert.deepEqual(revoked, ["blob:test-1"]);
+  assert.deepEqual(errors, ["upload_image_error"]);
+  assert.equal(replaced && replaced.frag, savedFrag);
+  assert.equal(replaced && replaced.el, placeholder);
+  assert.equal(normalized, true);
+  assert.equal(updateCalled, false);
+});

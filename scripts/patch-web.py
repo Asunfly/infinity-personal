@@ -272,6 +272,205 @@ def _patch_icon_referrer():
     print(f"  imported images: added no-referrer to {blob_total} blob fetches")
 
 
+def _patch_web_tabs_sync():
+    """Restore cross-tab sync on web without re-enabling Service Worker precaching.
+
+    Upstream web relays `slave.sendMessage(...)` ("tabs-sync",
+    "tabs-sync-status", "tabs-reload") through its Service Worker. Because
+    step 6 disables Service Worker registration to avoid stale precache,
+    cross-tab broadcasts silently dropped and concurrent tabs overwrote each
+    other's IndexedDB and cloud state.
+
+    Bridge every bundled copy of `slave` over native same-origin
+    `BroadcastChannel("infinity-tabs-sync")` (which delivers to all other
+    same-origin tabs and never echoes to the sender), and attach a
+    visibilitychange/focus safety fallback on `LocalSync` that reconciles
+    unlocked, non-dirty stores from IndexedDB when a hidden/blurred tab
+    returns without clobbering active edits or triggering auto-backup loops.
+    """
+    init_re = re.compile(
+        r'this\.initServiceworker=async\(\)=>\{try\{const\{createWorkBox:\w+\}'
+        r'=await \w+\.e\(\d+\)\.then\(\w+\.bind\(null,\d+\)\),\w+=await \w+\(\);'
+        r'if\(!\w+\)return;[\s\S]*?this\.channel\.postTask=this\.channel\.messageSW'
+        r'\}catch\(\w+\)\{console\.log\("slave初始化错误：",\w+\),'
+        r'this\.initReject\.forEach\(\w+=>\{\w+\(\)\}\)\}\}'
+    )
+    init_repl = (
+        'this.initServiceworker=()=>{const __sid=("object"==typeof window?'
+        '(window.__INF_TAB_ID||(window.__INF_TAB_ID=Math.random().toString(36).slice(2)+Date.now().toString(36))):'
+        'Math.random().toString(36).slice(2));'
+        'this._bcId=__sid;'
+        'if("function"==typeof BroadcastChannel){try{'
+        'const __bc=new BroadcastChannel("infinity-tabs-sync");'
+        '__bc.onmessage=__ev=>{const __d=__ev&&__ev.data;'
+        'if(!__d||"string"!=typeof __d.type||(__d.sender&&__d.sender===__sid))return;'
+        'this.messageScheduler.execTask(__d.type,__d.payload)};'
+        'this._bc=__bc}catch(__e){}}'
+        'const __done=Promise.resolve();'
+        'this.channel={active:__done,controlling:__done,postTask:__m=>{'
+        'if(__m&&"slave:bordcast-message"===__m.type&&__m.payload&&__m.payload.data&&this._bc){'
+        'try{this._bc.postMessage({type:__m.payload.data.type,payload:__m.payload.data.payload,sender:__sid})}catch(__e){}}'
+        'return Promise.resolve(null)}};'
+        'const __res=this.initResolve.splice(0);this.initReject.length=0;'
+        '__res.forEach(__fn=>{__fn()})}'
+    )
+
+    send_re = re.compile(
+        r'sendMessage\((\w+),(\w+)=""\)\{this\.postTask\("slave:bordcast-message",\{type:\1,payload:\2\}\)\}'
+    )
+    send_repl = (
+        r'sendMessage(\1,\2=""){'
+        r'if(this._bc){try{this._bc.postMessage({type:\1,payload:\2,sender:this._bcId});return}catch(__e){}}'
+        r'this.postTask("slave:bordcast-message",{type:\1,payload:\2})}'
+    )
+
+    local_re = re.compile(
+        r'const (?P<stores>\w+)=\{\},(?P<used>\w+)=new Set;class (?P<cls>\w+)\{'
+        r'constructor\(\)\{this\.firstSync=!1,this\.syncTabTime=0,this\._lockRollback=!1,'
+        r'this\.isRollbackFromStorage=!1,this\.backupFileKey="",this\.backupValueKeys=\[\],'
+        r'this\.rollbackFromStorage=\(\)=>null,this\.stopToStorageReaction=\(\)=>\{\},'
+        r'this\.stopAutoBackupReaction=\(\)=>\{\},this\.convertBackupEquals=\w+=>\w+\}'
+        r'async initSyncStore\((?P<st>\w+),(?P<keys>\w+),(?P<defs>\w+)=\{\},(?P<delay>\w+)=20\)\{'
+        r'const (?P<skey>\w+)=(?P=st)\.key;if\((?P=stores)\[(?P=skey)\]\)throw new Error\("storage key 重复"\);'
+        r'(?P=stores)\[(?P=skey)\]=this,0!==(?P=keys)\.length&&\(this\.rollbackFromStorage=async\(\)=>\{'
+        r'let \w+=!1;const \w+=Object\.create\(null\);'
+        r'Object\.keys\((?P=defs)\)\.forEach\(\w+=>\{(?P=keys)\.includes\(\w+\)&&\(\w+\[\w+\]=(?P=defs)\[\w+\]\)\}\);'
+        r'try\{const\{data:\w+,error:\w+\}=await (?P=st)\.read\(\);if\(\w+\)throw \w+;'
+        r'const \w+=\w+\?Object\.keys\(\w+\):\[\];\w+&&\w+\.forEach\(\w+=>\{(?P=keys)\.includes\(\w+\)&&\(\w+\[\w+\]=\w+\[\w+\]\)\}\),'
+        r'this\.firstSync\|\|\w+&&!(?P=keys)\.some\(\w+=>!\w+\.includes\(\w+\)\)\|\|\(\w+=!0\)\}'
+        r'catch\(\w+\)\{console\.error\("storageSync",\w+\)\}'
+        r'this\.isRollbackFromStorage=!0,this\.stopToStorageReaction\(\),this\.stopAutoBackupReaction\(\),'
+        r'Object\((?P<mobx>\w+)\.i\)\(\(\)=>\{for\(const \w+ in \w+\)this\[\w+\]=\w+\[\w+\];this\.firstSync\|\|\(this\.firstSync=!0\)\}\),'
+        r'this\.restartAutoBackupReaction\(\),'
+        r'this\.stopToStorageReaction=Object\((?P=mobx)\.h\)\(\(\)=>\{const \w+=\{\};'
+        r'return (?P=keys)\.forEach\(\w+=>\{\w+\[\w+\]=Object\((?P=mobx)\.j\)\(this\[\w+\]\)\}\),\w+\},'
+        r'\w+=>\{this\.isRollbackFromStorage=!1,(?P=st)\.create\(\w+\)\.then\(\(\)=>\{'
+        r'Object\((?P=mobx)\.i\)\(\(\)=>\{this\.syncTabTime=Date\.now\(\)\}\)\}\)\},'
+        r'\{equals:(?P=mobx)\.d\.structural,delay:(?P=delay),fireImmediately:\w+\}\)\},'
+        r'await this\.rollbackFromStorage\(\),'
+        r'Object\((?P=mobx)\.h\)\(\(\)=>this\.syncTabTime,\w+=>\{\w+&&(?P<slave>\w+)\.slave\.sendMessage\("tabs-sync",(?P=skey)\)\},\{delay:60\}\)\)\}'
+    )
+
+    def _local_repl(m):
+        g = m.groupdict()
+        stores, used, cls = g["stores"], g["used"], g["cls"]
+        st, keys, defs, delay, skey = g["st"], g["keys"], g["defs"], g["delay"], g["skey"]
+        mobx, slave = g["mobx"], g["slave"]
+        return (
+            f'const {stores}={{}},{used}=new Set;class {cls}{{'
+            f'constructor(){{this.firstSync=!1,this.syncTabTime=0,this._lockRollback=!1,'
+            f'this.isRollbackFromStorage=!1,this.backupFileKey="",this.backupValueKeys=[],'
+            f'this.rollbackFromStorage=()=>null,this.stopToStorageReaction=()=>{{}},'
+            f'this.stopAutoBackupReaction=()=>{{}},this.convertBackupEquals=t=>t,'
+            f'this._localWriting=0,this._rollingBack=!1,this._rollbackQueued=!1,'
+            f'this._rollbackQueuedVis=!0,this._lastDiskSnap=null}}'
+            f'async initSyncStore({st},{keys},{defs}={{}},{delay}=20){{'
+            f'const {skey}={st}.key;if({stores}[{skey}])throw new Error("storage key 重复");'
+            f'{stores}[{skey}]=this,0!=={keys}.length&&('
+            f'this.rollbackFromStorage=async(__vis)=>{{'
+            f'if(this.firstSync){{'
+            f'if(this._lockRollback||this._localWriting>0)return;'
+            f'if(__vis&&this.master&&(this.backuping||this.downloading))return;'
+            f'if(this._rollingBack){{this._rollbackQueued=!0;if(!__vis)this._rollbackQueuedVis=!1;return}}'
+            f'this._rollingBack=!0;this._rollbackQueuedVis=!0}}'
+            f'try{{'
+            f'let __fire=!1,__readErr=!1;const __next=Object.create(null);'
+            f'Object.keys({defs}).forEach(__k=>{{{keys}.includes(__k)&&(__next[__k]={defs}[__k])}});'
+            f'try{{const{{data:__data,error:__err}}=await {st}.read();if(__err)throw __err;'
+            f'const __ks=__data?Object.keys(__data):[];'
+            f'__data&&__ks.forEach(__k=>{{{keys}.includes(__k)&&(__next[__k]=__data[__k])}}),'
+            f'this.firstSync||__data&&!{keys}.some(__k=>!__ks.includes(__k))||(__fire=!0)}}'
+            f'catch(__err){{__readErr=!0,console.error("storageSync",__err)}}'
+            f'if(this.firstSync){{'
+            f'if(__readErr||this._lockRollback||this._localWriting>0)return;'
+            f'if(__vis&&this.master&&(this.backuping||this.downloading))return;'
+            f'const __cur=Object.create(null);for(const __k in __next)__cur[__k]=Object({mobx}.j)(this[__k]);'
+            f'if({mobx}.d.structural(__cur,__next)){{'
+            f'const __eq=Object.create(null);{keys}.forEach(__k=>{{__eq[__k]=Object({mobx}.j)(this[__k])}});'
+            f'this._lastDiskSnap=__eq;return}}'
+            f'if(__vis&&this._lastDiskSnap){{'
+            f'const __prev=Object.create(null);'
+            f'for(const __k in __next)if(__k in this._lastDiskSnap)__prev[__k]=this._lastDiskSnap[__k];'
+            f'if(!{mobx}.d.structural(__cur,__prev))return}}}}'
+            f'this.isRollbackFromStorage=!0,this.stopToStorageReaction(),this.stopAutoBackupReaction(),'
+            f'Object({mobx}.i)(()=>{{for(const __k in __next)this[__k]=__next[__k];this.firstSync||(this.firstSync=!0)}}),'
+            f'(()=>{{const __full=Object.create(null);{keys}.forEach(__k=>{{__full[__k]=Object({mobx}.j)(this[__k])}});this._lastDiskSnap=__full}})(),'
+            f'this.restartAutoBackupReaction(),'
+            f'this.stopToStorageReaction=Object({mobx}.h)(()=>{{const __snap={{}};return {keys}.forEach(__k=>{{__snap[__k]=Object({mobx}.j)(this[__k])}}),__snap}},'
+            f'__snap=>{{this.isRollbackFromStorage=!1,this._localWriting=(this._localWriting||0)+1,'
+            f'Promise.resolve().then(()=>({st}.create(__snap))).then(__r=>{{'
+            f'this._localWriting=Math.max(0,(this._localWriting||1)-1);'
+            f'if(!(__r&&__r.error))this._lastDiskSnap=__snap;'
+            f'Object({mobx}.i)(()=>{{this.syncTabTime=Date.now()}})}},()=>{{'
+            f'this._localWriting=Math.max(0,(this._localWriting||1)-1)}})}},'
+            f'{{equals:{mobx}.d.structural,delay:{delay},fireImmediately:__fire}})'
+            f'}}finally{{'
+            f'this._rollingBack=!1;'
+            f'if(this._rollbackQueued){{const __qv=this._rollbackQueuedVis;this._rollbackQueued=!1;this._rollbackQueuedVis=!0;this.rollbackFromStorage(__qv)}}}}'
+            f'}},await this.rollbackFromStorage(),'
+            f'Object({mobx}.h)(()=>this.syncTabTime,__t=>{{__t&&{slave}.slave.sendMessage("tabs-sync",{skey})}},{{delay:60}}))}}'
+        )
+
+    sync_tabs_re = re.compile(
+        r'const (?P<fn>\w+)=(?P<arg>\w+)=>\{const (?P<st>\w+)=(?P<stores>\w+)\[(?P=arg)\];'
+        r'\(null==(?P=st)\?void 0:(?P=st)\._lockRollback\)\|\|(?P=st)\.rollbackFromStorage\(\)\}'
+    )
+
+    def _sync_tabs_repl(m):
+        fn, arg, st, stores = m.group("fn"), m.group("arg"), m.group("st"), m.group("stores")
+        return (
+            f'const {fn}={arg}=>{{const {st}={stores}[{arg}];'
+            f'{st}&&!{st}._lockRollback&&{st}.firstSync&&{st}.rollbackFromStorage(!1)}};'
+            f'if("object"==typeof document&&"object"==typeof window&&!window.__INF_TABS_VIS_HOOKED){{'
+            f'window.__INF_TABS_VIS_HOOKED=!0;'
+            f'let __comp=!1,__lastIn=0,__wasHid="hidden"===document.visibilityState,__lastVis=0;'
+            f'document.addEventListener("compositionstart",()=>{{__comp=!0}},!0);'
+            f'document.addEventListener("compositionend",()=>{{__comp=!1,__lastIn=Date.now()}},!0);'
+            f'document.addEventListener("input",()=>{{__lastIn=Date.now()}},!0);'
+            f'const __isEd=()=>{{'
+            f'if(__comp||Date.now()-__lastIn<1500)return!0;'
+            f'let __el=document.activeElement;'
+            f'while(__el&&__el.shadowRoot&&__el.shadowRoot.activeElement)__el=__el.shadowRoot.activeElement;'
+            f'if(!__el)return!1;'
+            f'if(__el.isContentEditable){{'
+            f'if(__el.querySelector&&__el.querySelector("[data-picture]"))return!0;'
+            f'const __sel=window.getSelection&&window.getSelection();'
+            f'if(__sel&&!__sel.isCollapsed)return!0}}'
+            f'return!1}};'
+            f'const __syncVis=()=>{{'
+            f'if("visible"!==document.visibilityState)return;'
+            f'const __now=Date.now();if(__now-__lastVis<300)return;__lastVis=__now;'
+            f'if(__isEd())return;'
+            f'Object.keys({stores}).forEach(__k=>{{'
+            f'const __s={stores}[__k];'
+            f'if(!__s||__s._lockRollback||!__s.firstSync)return;'
+            f'if(__s.master&&(__s.backuping||__s.downloading))return;'
+            f'if(__s._localWriting>0)return;'
+            f'Promise.resolve(__s.rollbackFromStorage(!0)).catch(()=>{{}})}})}};'
+            f'document.addEventListener("visibilitychange",()=>{{'
+            f'if("hidden"===document.visibilityState)__wasHid=!0;'
+            f'else if("visible"===document.visibilityState&&__wasHid){{__wasHid=!1;__syncVis()}}}});'
+            f'window.addEventListener("blur",()=>{{__wasHid=!0}});'
+            f'window.addEventListener("focus",()=>{{if(__wasHid){{__wasHid=!1;__syncVis()}}}})'
+            f'}}'
+        )
+
+    init_count = _sub_all(init_re, init_repl, exts=(".js",))
+    send_count = _sub_all(send_re, send_repl, exts=(".js",))
+    local_count = _sub_all(local_re, _local_repl, exts=(".js",))
+    sync_tabs_count = _sub_all(sync_tabs_re, _sync_tabs_repl, exts=(".js",))
+
+    if init_count != 7:
+        raise SystemExit(f"ERROR: expected 7 slave.initServiceworker patches, found {init_count}")
+    if send_count != 7:
+        raise SystemExit(f"ERROR: expected 7 slave.sendMessage patches, found {send_count}")
+    if local_count != 3:
+        raise SystemExit(f"ERROR: expected 3 LocalSync.initSyncStore patches, found {local_count}")
+    if sync_tabs_count != 3:
+        raise SystemExit(f"ERROR: expected 3 syncTabsStore patches, found {sync_tabs_count}")
+    print(f"  multi-tab sync: BroadcastChannel bridge ({init_count} slave chunks) + visibility fallback ({local_count} LocalSync chunks)")
+
+
 def _patch_sites_features(level, chunk8):
     """Folder choice for added links + the secret garden (see patch_sites.py)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -562,6 +761,10 @@ def main():
     if sum(proxy.values()) == 0:
         raise SystemExit("ERROR: proxy dispatch not found in web bundles")
     print(f"  disabled service-worker proxy for {sum(proxy.values())} API clients")
+
+    # 6a. restore cross-tab sync via BroadcastChannel + visibilitychange
+    # fallback while keeping Service Worker precaching disabled.
+    _patch_web_tabs_sync()
 
     # 6b. The web build resolves i18n through an async locale cache, but the
     # wallpaper-source array is evaluated together with its module before

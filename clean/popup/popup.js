@@ -5099,7 +5099,7 @@
           error: t
         };
         const e = {};
-        return e.auto = t.meta.auto.map(Ot), e.manual = _t(t.meta.manual.map(Ot)), e.missing = t.meta.missing, {
+        return e.auto = t.meta.auto.map(Ot), e.manual = _t(t.meta.manual.map(Ot)), e.missing = t.meta.missing, e.store_revs = t.meta.store_revs, {
           data: e
         };
       } catch (t) {
@@ -5177,7 +5177,8 @@
         return 0 !== o.code ? {
           error: o
         } : {
-          data: o.meta.map(Ot)
+          data: o.meta.map(Ot),
+          store_revs: o.data && o.data.store_revs
         };
       } catch (t) {
         return vt("autoBackup", t), {
