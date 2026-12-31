@@ -1,5 +1,7 @@
 # Infinity Personal
 
+[![License: MIT + NO CLAUDE (MITNC-1.0)](https://img.shields.io/badge/License-MIT%20%2B%20NO%20CLAUDE-red.svg)](LICENSE)
+
 Infinity Pro Tab 的私有化自托管版本：包含 **Chrome/Edge 浏览器扩展**、**同源 Web 端** 与 **零依赖私有后端（Node.js >= 24 + SQLite）**。
 
 项目基于原版客户端快照剥离了 Infinity 官方域名、遥测、推广/联盟参数与 AI 聊天，所有账号、云同步、图标缓存、壁纸与天气能力均由自有服务端提供。
@@ -11,6 +13,19 @@ Infinity Pro Tab 的私有化自托管版本：包含 **Chrome/Edge 浏览器扩
 - **按域名动态打包扩展**：后端内置 `/extension/download`，按 `PUBLIC_BASE_URL` 自动生成并缓存绑定当前服务器的扩展 zip，无需另起构建服务。
 - **私有化增强**：支持添加/编辑链接选文件夹、秘密花园、笔记粘贴/拖拽插图、壁纸多源代理与本地缓存、风车按源随机换图。
 - **可靠同步与安全加固**：备份采用完整快照 + 模块级 CAS 并发控制 + 笔记/待办三路合并；支持多用户隔离、上传文件头校验、配额限制、SSRF 防护与容器非 root 只读运行。
+
+## 功能截图
+
+![新标签页主界面](docs/images/home.webp)
+*双端一致的新标签页主界面：支持站点分组、秘密花园、多搜索引擎与右下角风车换图*
+
+| 添加网站直选文件夹 & 秘密花园 | 笔记与粘贴 / 拖拽插图 |
+|---|---|
+| ![添加网站选文件夹与秘密花园](docs/images/folder-garden.webp) | ![笔记与插图上传](docs/images/notes-image.webp) |
+
+| 多源壁纸中心与自建壁纸库 | 私有账号、云同步与扩展下载 |
+|---|---|
+| ![壁纸中心](docs/images/wallpaper-center.webp) | ![私有账号与云同步](docs/images/account-sync.webp) |
 
 ## 快速开始
 
@@ -74,6 +89,7 @@ cd backend && ./start.sh    # 监听 http://127.0.0.1:17841
 ├── Dockerfile       运行时镜像定义（打包 backend/ + web/ + rebuild/）
 ├── docker-compose*.yml  Docker Compose 部署配置
 ├── .env.example     环境变量模板
+├── LICENSE          源码可用协议（MIT + NO CLAUDE / MITNC-1.0）
 └── VERSION          项目统一版本号（扩展、Web 与下载包共用）
 ```
 
@@ -82,3 +98,19 @@ cd backend && ./start.sh    # 监听 http://127.0.0.1:17841
 - **不要直接裸奔公网**：生产环境建议置于反向代理（HTTPS）之后，完成建号后设置 `ALLOW_REGISTER=false`。
 - **无邮件/短信通道**：注册直接采用邮箱+密码，忘记密码通过管理员脚本或服务端日志一次性验证码处理。
 - **隐私边界**：“秘密花园”仅在界面隐藏文件夹，数据在浏览器本地存储与服务端备份中仍为明文。
+
+## 特别鸣谢 · 🌈 Community
+
+<!-- 在此处手动补充社区链接与特别鸣谢内容 -->
+
+- 感谢[LinuxDo](https://linux.do/)社区，一切缘起[infinity pro 疑似报毒，为了长远计](https://linux.do/t/topic/1250428)
+- 特别鸣谢：社区佬友@[DarrenIce](https://github.com/DarrenIce)@[cilo](https://linux.do/u/cilo/summary)替小白修改屎山代码
+- 提前鸣谢：社区佬友@[kayak](https://linux.do/u/kayak/summary)说不定可以蹭一蹭龟壳，跑个docker，哎嘿嘿
+
+## 开源协议
+
+本项目采用 [**MIT + NO CLAUDE License (`MITNC-1.0`)**](LICENSE) 协议（SPDX：`LicenseRef-MITNC-1.0`），完整条款见根目录 [LICENSE](LICENSE) 与上游归档 [the-shop/mitnc (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)。
+
+- **个人、团队与商业使用**：除受限方外，免费享有 MIT 同等权限（使用、复制、修改、合并、发布、分发、再许可及商用）。
+- **NO CLAUDE 排除条款**：对 Anthropic, PBC 及其关联方、爬虫、训练与评测管线（含 Claude / Claude Code / ClaudeBot 等）保留全部权利，明确排除抓取、训练、微调、蒸馏、评测及任何用途，并声明保留文本与数据挖掘（TDM）权利；不影响独立第三方用户为自身非 Anthropic 目的正常使用。
+- **适用范围说明**：本协议适用于本项目自研后端、构建补丁与新增功能源码；原版客户端基线与第三方资源归属其各自版权方。
