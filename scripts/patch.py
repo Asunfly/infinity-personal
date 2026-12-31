@@ -133,7 +133,7 @@ def main():
 
     # 2b2c. folder field on the add/edit link forms and the secret garden
     # switch (helper: scripts/web-src/private-sites.js; shared with web).
-    patch_sites_features()
+    patch_sites_features(mock)
 
     # 2b3. account+password registration page, shared with the web build
     install_register_page(mock)
@@ -372,13 +372,14 @@ def patch_add_icon_flow():
         print(f"  add icon {rel}: cloud select {n_cloud}, cropper guard {n_edit}, "
               f"handle errors {n_handle}, submit errors {n_submit}")
 
-def patch_sites_features():
+def patch_sites_features(asset_base):
     """Folder choice for added links + the secret garden (see patch_sites.py)."""
     import patch_sites as ps
+    site_patch = lambda text, label: ps.patch_site_store(text, label, asset_base)
 
     targets = (
-        ("14.js", (ps.patch_site_store, ps.patch_sync_store, ps.patch_main_chunk, ps.patch_editicon)),
-        ("7.js", (ps.patch_site_store, ps.patch_sync_store)),
+        ("14.js", (site_patch, ps.patch_sync_store, ps.patch_main_chunk, ps.patch_editicon)),
+        ("7.js", (site_patch, ps.patch_sync_store)),
         (os.path.join("popup", "popup.js"), (ps.patch_editicon,)),
         (os.path.join("newtab", "newtab.js"), (ps.patch_first_paint,)),
         ("serviceworker.js", (ps.patch_service_worker,)),

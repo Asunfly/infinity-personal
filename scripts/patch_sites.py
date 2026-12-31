@@ -25,6 +25,7 @@ extension, level.*.js + 8.*.js on the web) with different minified names;
 whichever chunk registers first is the live one, so both are patched with
 name-agnostic patterns.
 """
+import json
 import os
 import re
 import shutil
@@ -59,9 +60,14 @@ def _sub(text, pattern, repl, what, expected=1):
 
 
 # ---------------------------------------------------------------- site store
-def patch_site_store(text, label):
+def patch_site_store(text, label, asset_base=""):
     """Persist/back up the hidden garden, keep it out of the upstream merge
-    and folder-collapse rules, and let submitSite honour a folder choice."""
+    and folder-collapse rules, and let submitSite honour a folder choice.
+
+    `asset_base` is the backend origin baked into the extension build (empty
+    for the web build, which is same-origin): the helper uses it to repair
+    root-relative /favicon and /legacy-icon paths already saved in local data.
+    """
     w = lambda what: "%s: site store %s" % (label, what)
 
     # A second persisted, observable key next to `sites`.
@@ -76,8 +82,8 @@ def patch_site_store(text, label):
         text,
         r'(\w+)\.initAutoBackup\("site",\["sites"\]\),Object\((\w+)\.h\)\(\(\)=>\[(\w+)\.b\.setting\.layout\.col,',
         r'\1.initAutoBackup("site",["sites","secretGarden"]),'
-        r'window.__IPS&&window.__IPS.attach({siteStore:\1,settingStore:\3.b,mobx:\2}),'
-        r'Object(\2.h)(()=>[\3.b.setting.layout.col,',
+        r'window.__IPS&&window.__IPS.attach({siteStore:\1,settingStore:\3.b,mobx:\2,assetBase:%s}),'
+        r'Object(\2.h)(()=>[\3.b.setting.layout.col,' % json.dumps(asset_base),
         w("backup keys / attach"))
 
     # mergeRemote: lift the garden out of both sides before the upstream

@@ -8092,6 +8092,13 @@ i-input {
           return __legacyIconUrl("https://infinity-permanent." + __H.inNewtab + path.slice(14) + query, prefix);
         }
         if (/^\/cdn\//.test(path)) return prefix + path;
+        // Root-relative backend asset paths saved by earlier private builds / the
+        // web edition: /favicon/<host>.png and /legacy-icon?u=... They work
+        // same-origin on the web, but in an extension page they would resolve to
+        // chrome-extension://<id>/... and 404, so put the backend origin in front.
+        if (/^\/(?!\/)/.test(u) && /^\/(?:favicon\/|legacy-icon(?:\?|$))/.test(u)) {
+          return prefix + u;
+        }
         if (host.slice(-__H.inNewtab.length - 1) === "." + __H.inNewtab) {
           return targetHost ? prefix + "/favicon/" + encodeURIComponent(targetHost) + ".png" : u;
         }
@@ -8307,7 +8314,8 @@ i-input {
   }), siteStore.initAutoBackup("site", ["sites", "secretGarden"]), window.__IPS && window.__IPS.attach({
     siteStore: siteStore,
     settingStore: s.b,
-    mobx: o
+    mobx: o,
+    assetBase: "http://127.0.0.1:17841"
   }), Object(o.h)(() => [s.b.setting.layout.col, s.b.setting.layout.row].join(","), () => {
     siteStore.firstSync && setTimeout(() => {
       Object(s.a)(!1);

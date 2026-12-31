@@ -1735,3 +1735,56 @@ test("Wave 5 hygiene: logout/!isOpenSync clears all sync keys (even after record
   assert.equal(ips._.serverStoreRevs(), null);
   assert.equal(ips._.serverFreshRevs(), null);
 });
+
+/* ---- legacy icon paths: root-relative backend URLs in the extension ---- */
+test("legacy normalizer: root-relative /favicon and /legacy-icon URLs get the backend origin in the extension", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts", "legacy-url-normalizer.js"), "utf8");
+  const make = (origin) => new Function("location", src + "\nreturn { __cleanLegacyIcon, __normalizeLegacySites };")(origin ? { origin } : undefined);
+  const base = "http://127.0.0.1:17841";
+  const ext = make("chrome-extension://abcdef");
+  assert.equal(ext.__cleanLegacyIcon("/favicon/192.168.8.10.png", "192.168.8.10", base), base + "/favicon/192.168.8.10.png");
+  assert.equal(ext.__cleanLegacyIcon("/favicon/host.png?x=1", "host", base), base + "/favicon/host.png?x=1");
+  assert.equal(ext.__cleanLegacyIcon("/legacy-icon?u=https%3A%2F%2Fa", "a", base), base + "/legacy-icon?u=https%3A%2F%2Fa");
+  // an absolute foreign URL is not a backend-relative asset and stays untouched
+  assert.equal(ext.__cleanLegacyIcon("https://other.example/favicon/x.png", "other.example", base), "https://other.example/favicon/x.png");
+  // official icons still go through the migration cache
+  assert.equal(ext.__cleanLegacyIcon("https://infinitypro-img.infinitynewtab.com/custom-icon/a.png", "x", base),
+    base + "/legacy-icon?u=" + encodeURIComponent("https://infinitypro-img.infinitynewtab.com/custom-icon/a.png"));
+  // the web build is same-origin and keeps the relative paths
+  const web = make(base);
+  assert.equal(web.__cleanLegacyIcon("/favicon/192.168.8.10.png", "192.168.8.10", base), "/favicon/192.168.8.10.png");
+  assert.equal(web.__cleanLegacyIcon("/legacy-icon?u=x", "a", base), "/legacy-icon?u=x");
+  // nested children are rewritten in place
+  const sites = [[{ target: "https://a.example/", bgImage: "/favicon/a.example.png",
+    children: [{ target: "https://b.example/", bgColorImage: "/legacy-icon?u=b" }] }]];
+  ext.__normalizeLegacySites(sites, base);
+  assert.equal(sites[0][0].bgImage, base + "/favicon/a.example.png");
+  assert.equal(sites[0][0].children[0].bgColorImage, base + "/legacy-icon?u=b");
+});
+
+test("page: locally stored root-relative icons are repaired in the extension with assetBase", () => {
+  const fakeMobx = { h: (data, cb) => { cb(); return () => {}; }, i: (fn) => fn(), j: (x) => x };
+  const settingStore = { firstSync: true, setting: { view: { secretGarden: false }, layout: { col: 6, row: 3 } } };
+  const makeStore = (sites) => ({
+    sites, secretGarden: null, firstSync: true, currentPageIndex: 0,
+    finishingSites() {}, addSite(item) { this.sites[this.sites.length - 1].push(item); return 0; },
+  });
+  const ips = load({ location: { origin: "chrome-extension://abcdef" } });
+  const siteStore = makeStore([[
+    { target: "https://a.example/", bgImage: "/favicon/a.example.png",
+      children: [{ target: "https://b.example/", bgColorImage: "/legacy-icon?u=b" }] },
+    { target: "https://c.example/", bgImage: "https://other.example/icon.png" },
+    { target: "https://d.example/", bgImage: "http://127.0.0.1:17841/favicon/d.example.png" },
+  ]]);
+  ips.attach({ siteStore, settingStore, mobx: fakeMobx, assetBase: "http://127.0.0.1:17841" });
+  assert.equal(siteStore.sites[0][0].bgImage, "http://127.0.0.1:17841/favicon/a.example.png");
+  assert.equal(siteStore.sites[0][0].children[0].bgColorImage, "http://127.0.0.1:17841/legacy-icon?u=b");
+  assert.equal(siteStore.sites[0][1].bgImage, "https://other.example/icon.png");
+  assert.equal(siteStore.sites[0][2].bgImage, "http://127.0.0.1:17841/favicon/d.example.png");
+
+  // the web build passes no assetBase: relative paths stay same-origin and untouched
+  const web = load({ location: { origin: "http://127.0.0.1:17841" } });
+  const webStore = makeStore([[{ target: "https://a.example/", bgImage: "/favicon/a.example.png" }]]);
+  web.attach({ siteStore: webStore, settingStore, mobx: fakeMobx });
+  assert.equal(webStore.sites[0][0].bgImage, "/favicon/a.example.png");
+});

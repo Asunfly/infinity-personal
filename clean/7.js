@@ -2950,7 +2950,8 @@
     }), siteStore.initAutoBackup("site", ["sites", "secretGarden"]), window.__IPS && window.__IPS.attach({
       siteStore: siteStore,
       settingStore: settingStoreModule.b,
-      mobx: mobx
+      mobx: mobx,
+      assetBase: "http://127.0.0.1:17841"
     }), Object(mobx.h)(() => [settingStoreModule.b.setting.layout.col, settingStoreModule.b.setting.layout.row].join(","), () => {
       siteStore.firstSync && setTimeout(() => {
         Object(settingStoreModule.a)(!1);

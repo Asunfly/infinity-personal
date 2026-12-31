@@ -2602,6 +2602,43 @@
       if (folder && typeof folder.close === "function") folder.close();
     } catch (e) {/* nothing open */}
   }
+  /** Old private builds and the web edition stored some site icons as
+   * root-relative backend paths (/favicon/<host>.png, /legacy-icon?u=...,
+   * /cdn/...). On the web they resolve against the backend origin; in an
+   * extension page they would resolve against chrome-extension:// and fail.
+   * When the bundle passes the backend origin (extensions only), put it in
+   * front of those paths. Safe to call repeatedly. */
+  function fixLegacySiteIcons(store, base) {
+    if (!store || typeof base !== "string" || !/^https?:\/\//i.test(base)) return;
+    var prefix = base.replace(/\/+$/, "");
+    try {
+      if (root.location && root.location.origin && root.location.origin !== "null" && String(root.location.origin).replace(/\/+$/, "") === prefix) return;
+    } catch (e) {/* no location: keep the prefix */}
+    var fix = function (value) {
+      if (typeof value !== "string") return value;
+      if (/^\/(?!\/)/.test(value) && /^\/(?:favicon\/|legacy-icon(?:\?|$)|cdn\/)/.test(value)) {
+        return prefix + value;
+      }
+      return value;
+    };
+    var walk = function (item) {
+      if (!item || typeof item !== "object") return;
+      if (typeof item.bgImage === "string") {
+        var bg = fix(item.bgImage);
+        if (bg !== item.bgImage) item.bgImage = bg;
+      }
+      if (typeof item.bgColorImage === "string") {
+        var bgi = fix(item.bgColorImage);
+        if (bgi !== item.bgColorImage) item.bgColorImage = bgi;
+      }
+      if (Array.isArray(item.children)) item.children.forEach(walk);
+    };
+    act(function () {
+      (store.sites || []).forEach(function (page) {
+        (page || []).forEach(walk);
+      });
+    });
+  }
   /**
    * Make the stores agree with the switch: garden in `sites` when on, in
    * the stash when off. Safe to call at any time; does nothing once the
@@ -2612,6 +2649,7 @@
     var store = deps.siteStore;
     var settings = deps.settingStore;
     if (!store || !settings || !store.firstSync || !settings.firstSync) return;
+    fixLegacySiteIcons(store, deps.assetBase);
     var on = gardenOn();
     var at = findGarden(store.sites);
     var readStash = function () {
