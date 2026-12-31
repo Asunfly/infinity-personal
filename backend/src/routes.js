@@ -1737,7 +1737,9 @@ document.getElementById("ok").onclick = function(){
         if (item) return sendJson(res, 200, envelope(item), req.headers.origin);
       } catch (e) { /* local fallback */ }
     }
-    const all = wallpaperListForSource(source).filter((w) => w._id !== id);
+    const fallbackSource = source === "all" ? "" : source;
+    let all = wallpaperListForSource(fallbackSource).filter((w) => w._id !== id);
+    if (!all.length) all = wallpaperList().filter((w) => w._id !== id);
     const one = all[Math.floor(Math.random() * all.length)] || wallpaperList()[0];
     return sendJson(res, 200, envelope(one ? {
       _id: one._id, source: one.source, src: one.src, rawUrl: one.rawUrl, url: one.url,

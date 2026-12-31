@@ -2144,6 +2144,7 @@
         if (!this._lockLoadRandomP) {
           this._lockLoadRandomP = !0, this.startRotateWindmill();
           try {
+            if ("object" == typeof window && window.__IPS && window.__IPS.windmillSwitch && (await window.__IPS.windmillSwitch(this))) return;
             const {
               data: e,
               error: t

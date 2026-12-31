@@ -690,9 +690,13 @@ test("site-catalog: snapshot has no affiliate/tracking URLs", () => {
 });
 test("wallpaper-upstream: allowlist and normalizer", () => {
   assert.equal(wallpaperUpstream.allowedSource(""), true);
+  assert.equal(wallpaperUpstream.allowedSource("all"), true);
   assert.equal(wallpaperUpstream.allowedSource("InfinityLandscape"), true);
   assert.equal(wallpaperUpstream.allowedSource("Unsplash"), true);
   assert.equal(wallpaperUpstream.allowedSource("evil"), false);
+  assert.equal(wallpaperUpstream.normalizeSource("all"), "");
+  assert.equal(wallpaperUpstream.normalizeSource(""), "");
+  assert.equal(wallpaperUpstream.normalizeSource("Unsplash"), "Unsplash");
   const raw = "https://infinitypro-img.infinitynewtab.com/findaphoto/bigLink/a.jpg";
   const item = wallpaperUpstream.normalizeItem({
     _id: "wp1", source: "InfinityLandscape", imgId: "a",

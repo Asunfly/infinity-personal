@@ -819,12 +819,30 @@ def patch_weather_sw(text):
     return text, gw + uw
 
 
+def patch_windmill_source(text):
+    """Let the windmill keep the selected wallpaper source: when an auto
+    wallpaper source (or Bing) is active, ask that source for the next
+    wallpaper instead of falling back to the local /random-wallpaper pool."""
+    pat = (
+        r'(async randomWallpaper\(\)\{if\(!this\._lockLoadRandomP\)\{'
+        r'this\._lockLoadRandomP=!0,this\.startRotateWindmill\(\);try\{)'
+    )
+    return re.subn(
+        pat,
+        r'\1if("object"==typeof window&&window.__IPS&&window.__IPS.windmillSwitch&&'
+        r'await window.__IPS.windmillSwitch(this))return;',
+        text,
+    )
+
+
 def patch_all_js(root, exts=(".js",)):
     """Upload token, default setting, LocalSync recovery guard, sync base,
-    and weather forecast metadata across every bundle under `root`."""
+    weather forecast metadata, and windmill source refresh across every
+    bundle under `root`."""
     counts = {
         "uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0,
         "local_sync": 0, "restart_backup": 0, "weather_api": 0, "weather_sw": 0,
+        "windmill": 0,
     }
     for base, _dirs, files in os.walk(root):
         for name in files:
@@ -839,6 +857,7 @@ def patch_all_js(root, exts=(".js",)):
             new, rb = patch_restart_backup(new)
             new, wa = patch_weather_api(new)
             new, wsw = patch_weather_sw(new)
+            new, wm = patch_windmill_source(new)
             if new != text:
                 _write(path, new)
             counts["uploads"] += n
@@ -849,6 +868,7 @@ def patch_all_js(root, exts=(".js",)):
             counts["restart_backup"] += rb
             counts["weather_api"] += wa
             counts["weather_sw"] += wsw
+            counts["windmill"] += wm
     if counts["weather_api"] != counts["uploads"]:
         raise SystemExit(
             "ERROR: %s: expected %d weather_api patch site(s), found %d"
@@ -864,6 +884,11 @@ def patch_all_js(root, exts=(".js",)):
         raise SystemExit(
             "ERROR: %s: expected %d restart_backup patch site(s), found %d"
             % (root, want_rb, counts["restart_backup"])
+        )
+    if counts["windmill"] != 2:
+        raise SystemExit(
+            "ERROR: %s: expected 2 windmill patch site(s), found %d"
+            % (root, counts["windmill"])
         )
     return counts
 

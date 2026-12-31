@@ -3545,6 +3545,30 @@
   }
 
   /* ---------------- weather ---------------- */
+  /** The windmill normally asks /random-wallpaper, which always returns one
+   * of the built-in local wallpapers. When the user has picked a wallpaper
+   * source (auto rotation), ask that source for the next wallpaper instead
+   * and keep the source/rotation settings. Returns true when it handled the
+   * click; false lets the caller fall back to /random-wallpaper. */
+  async function windmillSwitch(store) {
+    try {
+      if (!store || !store.wpSource) return false;
+      var type = String(store.type || "");
+      if (type.indexOf("Auto") === -1 && type !== "bing") return false;
+      if (typeof store.timeToSwitchWallpaper !== "function") return false;
+      var before = store.id;
+      await store.timeToSwitchWallpaper();
+      if (store.id !== before) {
+        var word = typeof root.i18n === "function" ? root.i18n("wallpaper_switch_success") : "";
+        if (word) {
+          try { bubble("success", word); } catch (e) { /* no bubble on this page */ }
+        }
+        return true;
+      }
+    } catch (e) { /* fall back to random */ }
+    return false;
+  }
+
   function normalizeWeatherForecast(resp, cid) {
     var f = resp && resp.forecast;
     if (!f || !Array.isArray(f.items) || !f.items.length) return null;
@@ -3671,6 +3695,7 @@
     uploadTokenStale: uploadTokenStale,
     attachNotes: attachNotes,
     handleInsertImg: handleInsertImg,
+    windmillSwitch: windmillSwitch,
     sanitizeNoteContent: sanitizeNoteContent,
     beforeNoteSwitch: beforeNoteSwitch,
     syncNoteEditor: syncNoteEditor,

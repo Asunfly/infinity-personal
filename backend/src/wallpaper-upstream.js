@@ -38,8 +38,13 @@ let imageWrites = 0;
 function enabled() {
   return !!(cfg.wallpaper && cfg.wallpaper.upstreamEnabled);
 }
+/** The picker uses "all" for "all sources"; the upstream catalog calls that "". */
+function normalizeSource(source) {
+  const s = String(source || "").trim();
+  return s === "all" ? "" : s;
+}
 function allowedSource(source) {
-  return SOURCES.has(String(source || ""));
+  return SOURCES.has(normalizeSource(source));
 }
 function upstreamBase() {
   return String((cfg.wallpaper && cfg.wallpaper.upstreamBase) || DEFAULT_UPSTREAM_BASE).replace(/\/+$/, "");
@@ -114,7 +119,7 @@ function readListCache(key) {
 /** Paged list for one source. Returns null when upstream is disabled. */
 async function getWallpapers({ source, page, order, tag, color }) {
   if (!enabled()) return null;
-  source = String(source || "");
+  source = normalizeSource(source);
   page = Math.max(0, parseInt(page || "0", 10) || 0);
   if (!allowedSource(source)) {
     return { count: 0, totalPages: 1, nextPage: 1, page, list: [], unknownSource: true };
@@ -152,7 +157,7 @@ async function getWallpapers({ source, page, order, tag, color }) {
 /** One wallpaper for auto-rotation, preferring the requested source. */
 async function getNextWallpaper({ source, type, id }) {
   if (!enabled()) return null;
-  source = String(source || "");
+  source = normalizeSource(source);
   if (!allowedSource(source)) return null;
   try {
     const data = await fetchUpstream("/get_next_wallpaper", {
@@ -283,7 +288,7 @@ function pruneImageCache() {
 }
 
 module.exports = {
-  enabled, allowedSource, upstreamBase,
+  enabled, allowedSource, normalizeSource, upstreamBase,
   getWallpapers, getNextWallpaper, getWallpapersById, getImage,
   normalizeItem, cleanImageQuery, hashUrl,
 };

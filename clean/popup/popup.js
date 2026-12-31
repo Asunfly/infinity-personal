@@ -186,7 +186,7 @@
     p = !1,
     edition = "pro",
     browserName = "chrome",
-    extensionVersion = "0.0.7",
+    extensionVersion = "0.0.8",
     buildId = "1783058950124",
     m = u || l || h || c || p,
     b = (u || l || h || p) && !c,

@@ -1788,3 +1788,24 @@ test("page: locally stored root-relative icons are repaired in the extension wit
   web.attach({ siteStore: webStore, settingStore, mobx: fakeMobx });
   assert.equal(webStore.sites[0][0].bgImage, "/favicon/a.example.png");
 });
+
+test("windmill: an active wallpaper source switches within that source, default falls back to random", async () => {
+  const auto = { wpSource: "InfinityLandscape", type: "cloudAuto", id: "a", calls: 0,
+    async timeToSwitchWallpaper() { this.calls++; this.id = "b"; } };
+  assert.equal(await IPS.windmillSwitch(auto), true);
+  assert.equal(auto.id, "b");
+  assert.equal(auto.calls, 1);
+
+  // Bing source also switches within its source
+  const bing = { wpSource: "bing", type: "bing", id: "a", async timeToSwitchWallpaper() { this.id = "b"; } };
+  assert.equal(await IPS.windmillSwitch(bing), true);
+
+  // No source / plain single wallpaper: let the original /random-wallpaper run
+  const plain = { wpSource: "", type: "cloud", id: "x", calls: 0, async timeToSwitchWallpaper() { this.calls++; } };
+  assert.equal(await IPS.windmillSwitch(plain), false);
+  assert.equal(plain.calls, 0);
+
+  // A source that cannot advance (e.g. single image library) also falls back
+  const stuck = { wpSource: "lib-1", type: "userLibraryAuto", id: "x", async timeToSwitchWallpaper() {} };
+  assert.equal(await IPS.windmillSwitch(stuck), false);
+});
