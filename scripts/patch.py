@@ -14,7 +14,7 @@ What it does:
   3. Runs debrand(): removes Infinity official navigation/promo links, ICP,
      store rating pages, uninstall beacon, error reporting/analytics and
      affiliate/tracking parameters; rewrites favicon/legacy Bing/wallpaper
-     URLs to the private backend. See THIRD-PARTY.md for the remaining
+     URLs to the private backend. See docs/third-party.md for the remaining
      public third-party services (Bing/Open-Meteo, search suggestions,
      Gmail feed) and for OAuth/SMTP/SMS credentials that must be applied
      for a production deployment.

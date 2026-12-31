@@ -17,7 +17,7 @@
  *   e.g. 5.js config locals — those survive as plain identifiers in the
  *   AST). Semantic renaming is a separate, per-module step (see
  *   rename-5js.mjs); export keys and shared property names stay as they
- *   are for the reasons in analysis/DEV-GUIDE.md.
+ *   are for the reasons in docs/reference/client-config.md.
  * - DOES NOT touch vendor/*.js (third-party libs), HTML, CSS, JSON, images.
  * - Files that fail to parse are copied byte-for-byte and listed, so a
  *   parser edge case never silently drops a file.

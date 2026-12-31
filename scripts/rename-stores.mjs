@@ -10,7 +10,7 @@
  * (the object literal in the webpackJsonp push call), NOT by string
  * search, so the wrong scope can never be picked up.
  *
- * Hard rules (see analysis/DEV-GUIDE.md):
+ * Hard rules (see docs/reference/client-config.md):
  * - Only LOCAL bindings are renamed (module imports, classes, functions,
  *   instances). NEVER renamed: object property names, export-key strings,
  *   string literals, chrome.* API names.

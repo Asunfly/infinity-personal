@@ -1,7 +1,7 @@
 "use strict";
 /**
  * All route handlers for the private backend.
- * Response shapes follow analysis/api-map.md: only the fields the extension
+ * Response shapes follow docs/reference/api-map.md: only the fields the extension
  * actually reads are guaranteed; see that file for the evidence.
  *
  * Sections: static/health, OSS upload target, mock OAuth pages,
@@ -738,7 +738,7 @@ async function handle(req, res, url, body, raw) {
     // builds /favicon/<host>.png; we fetch that site's own icon (no
     // third-party favicon service) through safe-fetch, keep it on disk and
     // fall back to the local placeholder. Third-party dependency: the
-    // target site itself (documented in THIRD-PARTY.md).
+    // target site itself (documented in docs/third-party.md).
     const decoded = safeDecode(p.slice("/favicon/".length, -".png".length));
     const parsed = decoded === null ? null : parseHostPort(decoded);
     const notFound = () => placeholder() ||

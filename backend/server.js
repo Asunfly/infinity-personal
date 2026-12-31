@@ -37,7 +37,7 @@ if (!explicitBase && !loopbackHost) {
   console.error(
     `FATAL: PUBLIC_BASE_URL is required when HOST=${cfg.host}.\n` +
     "  Set it to the address clients use, for example:\n" +
-    "    PUBLIC_BASE_URL=http://192.168.20.183:17841\n" +
+    "    PUBLIC_BASE_URL=http://192.168.1.50:17841\n" +
     "    PUBLIC_BASE_URL=https://tab.example.com\n" +
     "  Local development on 127.0.0.1 may omit it."
   );

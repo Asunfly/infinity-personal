@@ -13,7 +13,7 @@
  *   every chunk, and the same one-letter property names are used by
  *   unrelated objects — an automated rename there is not safe. The keys
  *   stay as they are; their meanings are documented in
- *   analysis/DEV-GUIDE.md.
+ *   docs/reference/client-config.md.
  * - Only names whose meaning is verified from the value or usage are
  *   renamed. The remaining build-target flags (s, f, d, g, c, i, y, w,
  *   v, P, q) are left alone rather than guessed.

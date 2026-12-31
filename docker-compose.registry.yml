@@ -1,14 +1,16 @@
-# Example: deploy a prebuilt image from Docker Hub (no source checkout needed).
+# Deploy using the prebuilt image from Docker Hub (no source checkout needed):
+#   https://hub.docker.com/r/asunfly/infinity-personal
 #
 #   cp .env.example .env      # set PUBLIC_BASE_URL
 #   docker compose -f docker-compose.registry.yml up -d
 #
-# Replace YOUR_DOCKERHUB_USER and the tag with your published image.
+# To pin a specific release, set INFINITY_IMAGE=asunfly/infinity-personal:0.0.10
+# in .env or edit the image tag below.
 # The image already contains backend/, web/ and rebuild/; only ./data is
 # mounted from the host (SQLite, uploads, logs, extension-zip cache).
 services:
   infinity-personal:
-    image: YOUR_DOCKERHUB_USER/infinity-personal:1.0.0
+    image: ${INFINITY_IMAGE:-asunfly/infinity-personal:latest}
     container_name: infinity-personal
     restart: unless-stopped
     ports:
@@ -17,7 +19,7 @@ services:
       HOST: "0.0.0.0"
       PORT: "17841"
       DATA_DIR: "/data"
-      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL in .env (e.g. http://192.168.20.183:17841 or https://tab.example.com)}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL in .env (e.g. http://192.168.1.50:17841 or https://tab.example.com)}"
       # Optional (see .env.example). Empty means "use the default".
       JWT_SECRET: "${JWT_SECRET:-}"
       ALLOW_REGISTER: "${ALLOW_REGISTER:-}"

@@ -1,0 +1,23 @@
+[Unit]
+Description=Infinity Personal private backend
+After=network.target
+
+[Service]
+Type=simple
+User=infinity
+WorkingDirectory=/opt/infinity-personal/backend
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+Environment=HOST=127.0.0.1
+Environment=PORT=17841
+Environment=PUBLIC_BASE_URL=https://tab.example.com
+# Optional: pin JWT signing key (otherwise generated once and stored in SQLite)
+# Environment=JWT_SECRET=change-me-to-a-long-random-string
+# Optional: close self-service registration once accounts exist
+# Environment=ALLOW_REGISTER=false
+# Optional: set true only behind a reverse proxy you control
+# Environment=TRUST_PROXY=true
+
+[Install]
+WantedBy=multi-user.target

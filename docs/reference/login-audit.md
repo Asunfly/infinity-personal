@@ -79,7 +79,7 @@
 （顺带更正：搜索引擎的图标表单虽然带着 `search-engine-custom` 之类的类型，实际上传走的是同一个图片组件，
 它请求的类型始终是 `custom-icon`；另外两种类型官方服务器认，当前客户端并不会发。）
 
-**0.0.3 及之前。** 后端从 Phase 2 基线（2026-11-14）起就把它放在 `AUTH_PATHS` 里，原因是 `analysis/api-map.md` 当时把它误标成了 `[A]`。
+**0.0.3 及之前。** 后端从 Phase 2 基线（2026-11-14）起就把它放在 `AUTH_PATHS` 里，原因是 `docs/reference/api-map.md` 当时把它误标成了 `[A]`。
 
 - 0.0.2（以及更早的 Phase 2 版本）：客户端照官方匿名调用，结果是**登录了也传不了**
   （拿 0.0.2 的网页版实测：`3010 → 刷新令牌 → 3010`，提示 token expired）。
@@ -114,7 +114,7 @@
 实现：`backend/src/anon-upload.js`（标识、共用空间的记账）、`routes.js` 的上传凭证和 `/oss-upload`、
 `extension-package.js`（打包时写入标识）、`scripts/web-src/private-sites.js` 的 `uploadToken` / `uploadTokenStale`、
 `scripts/patch_sites.py` 的 `patch_upload_token`。测试：`scripts/test-upload.mjs`（各模式、限额、标识的生成与更换，75 项）、
-`scripts/test-upload-extension.mjs`（真实扩展里未登录、登录、退出、换账号时的上传）。部署说明见 `backend/DEPLOY.md`。
+`scripts/test-upload-extension.mjs`（真实扩展里未登录、登录、退出、换账号时的上传）。部署说明见 `docs/deployment.md`。
 
 ### 2.2 自建壁纸库：读取接口和返回形状
 

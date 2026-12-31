@@ -5,7 +5,7 @@
  * telemetry endpoints.
  *
  * Scope: rebuild/ (loaded extension), clean/ (readable generated source),
- * backend/src + backend/*.json. Excludes original/, analysis/, scripts/,
+ * backend/src + backend/*.json. Excludes original/, docs/, deploy/, scripts/,
  * backend/data (user data), docs and this script.
  *
  * Audited exceptions:
@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SCAN = ["rebuild", "clean", "backend", "web"];
 const EXT = new Set([".js", ".html", ".json", ".css", ".mjs"]);
-const EXCLUDE_DIRS = new Set(["node_modules", "data", "original", "analysis", "scripts", ".git"]);
+const EXCLUDE_DIRS = new Set(["node_modules", "data", "original", "docs", "deploy", "scripts", ".git"]);
 // Only the upstream module and its unit test may name the official hosts.
 const UPSTREAM_ALLOW = new Set([
   "backend/src/wallpaper-upstream.js",

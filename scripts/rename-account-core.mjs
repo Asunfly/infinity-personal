@@ -14,7 +14,7 @@
  * webpack module ids in n(N) require calls, and structural markers —
  * and every resolution is asserted before any rename runs.
  *
- * Rules (see analysis/DEV-GUIDE.md):
+ * Rules (see docs/reference/client-config.md):
  * - Only Babel scope.rename, never regex/sed. Only module-local bindings.
  * - NEVER rename: object property names, export-key strings in
  *   n.d(t,"X",...) calls, string literals, chrome.* API names, URLs.

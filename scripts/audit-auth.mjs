@@ -30,7 +30,7 @@
  * client makes anonymously, or when our build changes a session flag that
  * is not listed below as intended.
  * Needs the Babel packages of scripts/package.json (`npm install` there).
- * Background and the full record: analysis/login-audit.md.
+ * Background and the full record: docs/reference/login-audit.md.
  */
 import fs from "node:fs";
 import path from "node:path";

@@ -1,19 +1,35 @@
-# Docker build inputs: only what the runtime needs.
+# Docker build context: keep only runtime assets (backend/, web/, rebuild/).
 .git
 .gitignore
 .dockerignore
-original
-clean
-analysis
-scripts
+.env
+.env.*
+
+# Documentation, deployment templates & development inputs
+/README.md
+/CHANGELOG.md
+/docs
+/deploy
+/original
+/clean
+/scripts
+
+# Runtime data, local fixtures & junk
+/data
 backend/data
-# the compose volume (database, uploads) and local test fixtures
-data
-testdata
+backend/test
 backend/node_modules
 backend/server.pid
+testdata
+node_modules
+.rename-backups
+diagnostics-*.txt
 verify-*.png
 *.log
 .DS_Store
+Thumbs.db
 __pycache__
-.env
+**/__pycache__
+*.pyc
+.vscode
+.idea
