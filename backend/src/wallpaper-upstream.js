@@ -159,6 +159,22 @@ async function getNextWallpaper({ source, type, id }) {
   if (!enabled()) return null;
   source = normalizeSource(source);
   if (!allowedSource(source)) return null;
+  if (source === "") {
+    // The upstream next endpoint requires a concrete source; for "all"
+    // (empty source) sample across the full catalogue instead, otherwise
+    // the first-page fallback toggles between the same two wallpapers.
+    try {
+      const first = await getWallpapers({ source: "", page: 0 });
+      const firstList = (first && first.list) || [];
+      const pages = Math.max(1, Number(first && first.totalPages) || 1);
+      const page = pages > 1 ? Math.floor(Math.random() * pages) : 0;
+      const data = page === 0 ? first : await getWallpapers({ source: "", page });
+      let list = ((data && data.list) || []).filter((it) => it && it._id !== id);
+      if (!list.length) list = firstList.filter((it) => it && it._id !== id);
+      if (!list.length) list = firstList;
+      return list[Math.floor(Math.random() * list.length)] || null;
+    } catch (err) { return null; }
+  }
   try {
     const data = await fetchUpstream("/get_next_wallpaper", {
       source, type: type || "library", _id: id || "",
