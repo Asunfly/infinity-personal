@@ -396,7 +396,12 @@ def patch_sites_features(asset_base):
     # One copy of the upload helper / default settings / sync API per entry
     # bundle (newtab, popup and the five account pages); the sync store
     # lives in 14.js and 7.js.
-    ps.expect_counts(counts, {"uploads": 7, "defaults": 7, "sync_defs": 7, "sync_calls": 2}, "rebuild/")
+    ps.expect_counts(counts, {
+        "uploads": 7, "defaults": 7, "sync_defs": 7, "sync_calls": 2,
+        "phone_row": 1, "login_placeholder": 3, "login_phone_branch": 4,
+        "login_account_error": 4, "third_list": 8, "third_bind": 1,
+        "recover_links": 3, "repair_card": 1,
+    }, "rebuild/")
     uploads = counts["uploads"]
     ps.install_helper(REBUILD)
     ps.add_script_tag(os.path.join(REBUILD, "newtab", "index.html"),
@@ -407,6 +412,7 @@ def patch_sites_features(asset_base):
     print("  sites: folder field on add/edit forms, secret garden switch, "
           f"icon upload tokens via the helper ({uploads} bundles), sync base "
           f"({counts['sync_defs']} API copies, {counts['sync_calls']} stores)")
+    print("  account: email-only login, LinuxDo placeholder, trimmed backup/repair UI")
 
 
 def _iter_files(root, exts):

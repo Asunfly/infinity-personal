@@ -81,7 +81,7 @@
     p = !1,
     edition = "pro",
     browserName = "chrome",
-    extensionVersion = "0.0.9",
+    extensionVersion = "0.0.10",
     buildId = "1783058950124",
     y = u || l || h || c || p,
     b = (u || l || h || p) && !c,
@@ -14642,32 +14642,11 @@
   class x extends s.a {
     constructor() {
       super(), this.isExpired = !1, this.isLogin = !1, this.token = "", this.userInfo = {}, this.refreshToken = "", this.mobileloginExpire = 0, this.mobileloginUrl = "", this.areaCodeList = [], this.thirdList = [{
-        type: a.f.ThirdLoginType.wechat,
-        title: i18n("wechat"),
+        type: "linuxdo",
+        title: "LinuxDo",
         bindStatus: !1,
-        nick_name: ""
-      }, {
-        type: a.f.ThirdLoginType.qq,
-        title: "QQ",
-        bindStatus: !1,
-        nick_name: ""
-      }, {
-        type: a.f.ThirdLoginType.google,
-        title: "Google",
-        bindStatus: !1,
-        nick_name: ""
-      }, {
-        type: a.f.ThirdLoginType.facebook,
-        title: "Facebook",
-        bindStatus: !1,
-        abondon: !0,
-        nick_name: ""
-      }, {
-        type: a.f.ThirdLoginType.weibo,
-        title: i18n("xin_lang_weibo"),
-        bindStatus: !1,
-        abondon: !0,
-        nick_name: ""
+        nick_name: "",
+        commingSoon: !0
       }], this.userProfilePromise = i.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = (t) => {
         const e = Math.floor(window.screenY + 200),
           n = Math.floor(window.screenX + window.innerWidth / 3);

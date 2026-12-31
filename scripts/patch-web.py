@@ -618,11 +618,17 @@ def _patch_sites_features(level, chunk8):
             text = fn(text, os.path.basename(path))
         _write(path, text)
     counts = ps.patch_all_js(OUT)
-    ps.expect_counts(counts, {"uploads": 2, "defaults": 2, "sync_defs": 2, "sync_calls": 2, "restart_backup": 3}, "web/")
+    ps.expect_counts(counts, {
+        "uploads": 2, "defaults": 2, "sync_defs": 2, "sync_calls": 2,
+        "restart_backup": 3, "phone_row": 1, "login_placeholder": 2,
+        "login_phone_branch": 2, "login_account_error": 2, "third_list": 3,
+        "third_bind": 1, "recover_links": 3, "repair_card": 1,
+    }, "web/")
     ps.install_helper(OUT)
     ps.add_script_tag(os.path.join(OUT, "index.html"),
                       '<script src="/newtab/newtab.fddd9784.js"></script>')
     print("  sites: folder field on add/edit forms, secret garden switch, icon upload tokens via the helper, sync base")
+    print("  account: email-only login, LinuxDo placeholder, trimmed backup/repair UI")
 
 
 def _file_hash8(path):

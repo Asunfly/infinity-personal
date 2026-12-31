@@ -944,32 +944,11 @@
     class UserStore extends syncStoreBase.a {
       constructor() {
         super(), this.isExpired = !1, this.isLogin = !1, this.token = "", this.userInfo = {}, this.refreshToken = "", this.mobileloginExpire = 0, this.mobileloginUrl = "", this.areaCodeList = [], this.thirdList = [{
-          type: apiModule.f.ThirdLoginType.wechat,
-          title: i18n("wechat"),
+          type: "linuxdo",
+          title: "LinuxDo",
           bindStatus: !1,
-          nick_name: ""
-        }, {
-          type: apiModule.f.ThirdLoginType.qq,
-          title: "QQ",
-          bindStatus: !1,
-          nick_name: ""
-        }, {
-          type: apiModule.f.ThirdLoginType.google,
-          title: "Google",
-          bindStatus: !1,
-          nick_name: ""
-        }, {
-          type: apiModule.f.ThirdLoginType.facebook,
-          title: "Facebook",
-          bindStatus: !1,
-          abondon: !0,
-          nick_name: ""
-        }, {
-          type: apiModule.f.ThirdLoginType.weibo,
-          title: i18n("xin_lang_weibo"),
-          bindStatus: !1,
-          abondon: !0,
-          nick_name: ""
+          nick_name: "",
+          commingSoon: !0
         }], this.userProfilePromise = s.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = (e) => {
           const t = Math.floor(window.screenY + 200),
             i = Math.floor(window.screenX + window.innerWidth / 3);

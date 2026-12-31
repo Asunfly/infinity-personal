@@ -2652,32 +2652,11 @@ i-input {
   class UserStore extends a.a {
     constructor() {
       super(), this.isExpired = !1, this.isLogin = !1, this.token = "", this.userInfo = {}, this.refreshToken = "", this.mobileloginExpire = 0, this.mobileloginUrl = "", this.areaCodeList = [], this.thirdList = [{
-        type: s.f.ThirdLoginType.wechat,
-        title: i18n("wechat"),
+        type: "linuxdo",
+        title: "LinuxDo",
         bindStatus: !1,
-        nick_name: ""
-      }, {
-        type: s.f.ThirdLoginType.qq,
-        title: "QQ",
-        bindStatus: !1,
-        nick_name: ""
-      }, {
-        type: s.f.ThirdLoginType.google,
-        title: "Google",
-        bindStatus: !1,
-        nick_name: ""
-      }, {
-        type: s.f.ThirdLoginType.facebook,
-        title: "Facebook",
-        bindStatus: !1,
-        abondon: !0,
-        nick_name: ""
-      }, {
-        type: s.f.ThirdLoginType.weibo,
-        title: i18n("xin_lang_weibo"),
-        bindStatus: !1,
-        abondon: !0,
-        nick_name: ""
+        nick_name: "",
+        commingSoon: !0
       }], this.userProfilePromise = n.a.resolve(), this.wpColorUpdate = 0, this.logining = !1, this.modalOpen = !1, this.removeAccountDisableSec = 10, this.removeAccountDisableTimer = null, this.showLoginTipModal = !1, this.profileModal = !1, this.syncListModal = !1, this.isModify = !1, this.openMiniWindow = (t) => {
         const e = Math.floor(window.screenY + 200),
           i = Math.floor(window.screenX + window.innerWidth / 3);
@@ -30232,7 +30211,7 @@ a.icp-link:hover {
           <div class="form-control">
             <infinito-input
               name="email"
-              placeholder="${Z.IS_ZH ? Object(Z.i18n)("email_or_phone_number_tips") : Object(Z.i18n)("email")}"
+              placeholder="${Object(Z.i18n)("email")}"
               .error=${this.emailError}
               @onfocus=${() => {
         this.emailError = "";
@@ -30304,10 +30283,8 @@ a.icp-link:hover {
     checkEmailOrPhone(t) {
       return t ? /^\w+([+-.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/.test(t) ? {
         type: "email"
-      } : /^1[3456789]\d{9}$/.test(t) ? {
-        type: "phone"
       } : {
-        error: Z.IS_ZH ? Object(Z.i18n)("please_enter_right_account") : Object(Z.i18n)("email_format_error")
+        error: Object(Z.i18n)("email_format_error")
       } : {
         error: Object(Z.i18n)("cannot_empty")
       };
@@ -31624,9 +31601,7 @@ i-mask.hide {
                 ${t.bindStatus ? l.userStore.isLastId ? null : a.e`<infinito-button white class="item-op" @click="${this.unbindThird.bind(this, t)}"
                       >${i18n("unbind")}</infinito-button
                     >` : a.e`
-                      <infinito-button white class="item-op" @click="${this.bindThird.bind(this, t)}"
-                        >${i18n("bind")}</infinito-button
-                      >
+                      <infinito-button white class="item-op" .disabled=${!0}>${i18n("comming_soon")}</infinito-button>
                     `}
               </div>
             </div>`)}
@@ -31731,27 +31706,7 @@ i-mask.hide {
                   >
                 </div>
               </div>` : null}
-          ${Z.IS_ZH || t.phone_number ? a.e`
-                <div class="info-item">
-                  <div class="item-title">${i18n("phone_number")}</div>
-                  <div class="item-contents">
-                    <div class="item-content text">
-                      ${t.phone_number ? l.userStore.getPhoneNumber() : i18n("not_binding")}
-                    </div>
-                    ${t.phone_number ? a.e`<infinito-button
-                          white
-                          class="item-op"
-                          @click="${() => this.showSecondProfileModal("modifyPhone-1")}"
-                          >${i18n("modify_this")}</infinito-button
-                        >` : a.e`<infinito-button
-                          white
-                          class="item-op"
-                          @click="${() => this.showSecondProfileModal("bindPhone")}"
-                          >${i18n("bind")}</infinito-button
-                        >`}
-                  </div>
-                </div>
-              ` : null}
+          
 
           <div class="info-item">
             <div class="item-title">${i18n("email")}</div>
@@ -31871,9 +31826,7 @@ i-mask.hide {
           >${e.time}
           ${1 === t.length && "mobile" === t[0] ? a.e` <i-svg class="platform-icon" .src="${this.platformIcons.mobile}"></i-svg> ` : null}
         </span>
-        <span @click="${() => this.recover(e.id, "manual")}" class="op"
-          ><i-svg .src="${Ya.a}"></i-svg> ${Object(Z.i18n)("recover_this")}</span
-        >
+        
       </div>`);
       }, this.selectPlatform = (t) => {
         this.platform = t;
@@ -31926,16 +31879,12 @@ i-mask.hide {
             </div>
             ${l.syncStore.autosSyncList.map((t) => a.e` <div class="item ">
                 <span class="title">${t.time}</span>
-                ${t.id === l.syncStore.syncId ? a.e`<span class="op op-none">${Object(Z.i18n)("current_node")}</span>` : a.e`<span @click="${() => this.recover(t.id, "auto")}" class="op"
-                      ><i-svg .src="${Ya.a}"></i-svg> ${Object(Z.i18n)("recover_this")}</span
-                    >`}
+                ${t.id === l.syncStore.syncId ? a.e`<span class="op op-none">${Object(Z.i18n)("current_node")}</span>` : a.e``}
               </div>`)}
             ${0 === l.syncStore.autosSyncList.length && !l.userStore.userInfo["backup-version-v2"] && l.userStore.userInfo["auto-backup"] ? a.e`
                   <div class="item ">
                     <span class="title">${c.a.fmtTime(Number(l.userStore.userInfo["auto-backup"]))}</span>
-                    <span @click="${() => this.recover("v1", "auto")}" class="op"
-                      ><i-svg .src="${Ya.a}"></i-svg> ${Object(Z.i18n)("recover_this")}</span
-                    >
+                    
                   </div>
                 ` : ""}
             ${0 === l.syncStore.autosSyncList.length && 0 === l.userStore.userInfo["auto-backup"] ? a.e`<div class="item-none item-none-first">${Object(Z.i18n)("none_auto_backup")}</div>
@@ -33072,18 +33021,7 @@ i-mask.hide {
                   </div>
                 </div>
               </div>
-              <div class="backup-btn-card repair-card ${this.focusRepair ? "focus" : ""}">
-                <div class="backup-btn-content">
-                  <div class="backup-btn" @click="${this.openRepairModal}">
-                    <div class="backup-btn-title">
-                      <span class="backup-btn-title-text">${Object(Z.i18n)("repair_data")}</span>
-                      <i-svg .src=${pa.a}></i-svg>
-                    </div>
-                    <span class="backup-btn-desc">${Object(Z.i18n)("repair_data_title")}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              <div class="repair-card" style="display:none"></div></div>
           </infinito-card>
           <side-repair-badversion-modal
             .show="${this.repairBadVersionModal}"
@@ -35189,7 +35127,7 @@ infinito-card:not([close]) + infinito-card[close] {
             <div class="form-control">
               <infinito-input
                 name="email"
-                placeholder="${Z.IS_ZH ? Object(Z.i18n)("email_or_phone_number_tips") : Object(Z.i18n)("email")}"
+                placeholder="${Object(Z.i18n)("email")}"
                 .error=${this.emailError}
                 @onfocus=${() => {
         this.emailError = "";
@@ -35260,10 +35198,8 @@ infinito-card:not([close]) + infinito-card[close] {
     checkEmailOrPhone(t) {
       return t ? /^\w+([+-.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/.test(t) ? {
         type: "email"
-      } : /^1[3456789]\d{9}$/.test(t) ? {
-        type: "phone"
       } : {
-        error: Z.IS_ZH ? Object(Z.i18n)("please_enter_right_account") : Object(Z.i18n)("email_format_error")
+        error: Object(Z.i18n)("email_format_error")
       } : {
         error: Object(Z.i18n)("cannot_empty")
       };

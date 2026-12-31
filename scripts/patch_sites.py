@@ -835,6 +835,105 @@ def patch_windmill_source(text):
     )
 
 
+def patch_account_ui(text):
+    """Trim account/backup UI that needs official services or is unused.
+
+    - profile basic info: drop the bind-phone row (no SMS platform)
+    - login, relogin, reset-password and find-password forms: email-only
+      placeholder and validation (no email-or-phone copy)
+    - account settings: hide WeChat/QQ/Google binding entries and leave a
+      LinuxDo placeholder marked "coming soon"
+    - backup history modal: drop the per-node "restore" links and their
+      confirm popup; hide the official "repair data" card (the self-hosted
+      backend has no official recovery service). Export/import and manual
+      backup remain.
+
+    Returns (text, counts). Every pattern is anchored on upstream markup and
+    counted by the caller so an upstream change fails the build.
+    """
+    counts = {
+        "phone_row": 0, "login_placeholder": 0, "login_phone_branch": 0,
+        "login_account_error": 0, "third_list": 0, "third_bind": 0,
+        "recover_links": 0, "repair_card": 0,
+    }
+
+    # Basic info: remove the phone-number row in _renderProfileAccount.
+    phone_row = re.compile(
+        r'\$\{\w+\.IS_ZH\|\|\w+\.phone_number\?\w+\.e`(?:(?!:null\}).)*?:null\}',
+        re.S,
+    )
+    text, n = phone_row.subn("", text)
+    counts["phone_row"] += n
+
+    # Login/relogin/reset-password/find-password placeholders: always "Email".
+    placeholder = re.compile(
+        r'\$\{(\w+)\.IS_ZH\?Object\(\1\.i18n\)\("email_or_phone_number_tips"\):'
+        r'Object\(\1\.i18n\)\("email"\)\}'
+    )
+    text, n = placeholder.subn(
+        lambda m: '${Object(%s.i18n)("email")}' % m.group(1), text)
+    counts["login_placeholder"] += n
+
+    # Validation: reject phone numbers, use the email error for anything
+    # that is not a valid email address.
+    phone_branch = re.compile(
+        r':/\^1\[3456789\]\\d\{9\}\$/\.test\((\w+)\)\?\{type:"phone"\}'
+    )
+    text, n = phone_branch.subn("", text)
+    counts["login_phone_branch"] += n
+    account_error = re.compile(
+        r'(\w+)\.IS_ZH\?Object\(\1\.i18n\)\("please_enter_right_account"\):'
+        r'Object\(\1\.i18n\)\("email_format_error"\)'
+    )
+    text, n = account_error.subn(
+        lambda m: 'Object(%s.i18n)("email_format_error")' % m.group(1), text)
+    counts["login_account_error"] += n
+
+    # Account settings: only a coming-soon LinuxDo binding row remains.
+    third_list = re.compile(
+        r'this\.thirdList=\[\{type:\w+\.f\.ThirdLoginType\.wechat[^\]]*\}\]'
+    )
+    text, n = third_list.subn(
+        'this.thirdList=[{type:"linuxdo",title:"LinuxDo",bindStatus:!1,'
+        'nick_name:"",commingSoon:!0}]',
+        text,
+    )
+    counts["third_list"] += n
+    bind_button = re.compile(
+        r'<infinito-button white class="item-op" @click="\$\{this\.bindThird\.bind\(this,t\)\}"'
+        r'\s*>\$\{i18n\("bind"\)\}</infinito-button\s*>'
+    )
+    text, n = bind_button.subn(
+        '<infinito-button white class="item-op" .disabled=${!0}>'
+        '${i18n("comming_soon")}</infinito-button>',
+        text,
+    )
+    counts["third_bind"] += n
+
+    # Backup history: no per-node restore action, so the confirm popup
+    # ("restore data") cannot be opened. The dates remain visible.
+    recover_link = re.compile(
+        r'<span @click="\$\{\(\)=>this\.recover\([^)]*\)\}" class="op"\s*>'
+        r'<i-svg \.src="\$\{[^}]+\}"></i-svg> '
+        r'\$\{Object\((\w+)\.i18n\)\("recover_this"\)\}</span\s*>'
+    )
+    text, n = recover_link.subn("", text)
+    counts["recover_links"] += n
+
+    # Hide the official repair-data card but keep an empty `.repair-card`
+    # element so the component's query selector and listeners stay bound.
+    repair_card = re.compile(
+        r'<div class="backup-btn-card repair-card \$\{this\.focusRepair\?"focus":""\}">'
+        r'.*?</div>\s*</div>\s*</div>\s*(?=</div>\s*</infinito-card>)',
+        re.S,
+    )
+    text, n = repair_card.subn(
+        '<div class="repair-card" style="display:none"></div>', text)
+    counts["repair_card"] += n
+
+    return text, counts
+
+
 def patch_all_js(root, exts=(".js",)):
     """Upload token, default setting, LocalSync recovery guard, sync base,
     weather forecast metadata, and windmill source refresh across every
@@ -842,7 +941,9 @@ def patch_all_js(root, exts=(".js",)):
     counts = {
         "uploads": 0, "defaults": 0, "sync_defs": 0, "sync_calls": 0,
         "local_sync": 0, "restart_backup": 0, "weather_api": 0, "weather_sw": 0,
-        "windmill": 0,
+        "windmill": 0, "phone_row": 0, "login_placeholder": 0,
+        "login_phone_branch": 0, "login_account_error": 0, "third_list": 0,
+        "third_bind": 0, "recover_links": 0, "repair_card": 0,
     }
     for base, _dirs, files in os.walk(root):
         for name in files:
@@ -858,6 +959,7 @@ def patch_all_js(root, exts=(".js",)):
             new, wa = patch_weather_api(new)
             new, wsw = patch_weather_sw(new)
             new, wm = patch_windmill_source(new)
+            new, ac = patch_account_ui(new)
             if new != text:
                 _write(path, new)
             counts["uploads"] += n
@@ -869,6 +971,8 @@ def patch_all_js(root, exts=(".js",)):
             counts["weather_api"] += wa
             counts["weather_sw"] += wsw
             counts["windmill"] += wm
+            for key, val in ac.items():
+                counts[key] += val
     if counts["weather_api"] != counts["uploads"]:
         raise SystemExit(
             "ERROR: %s: expected %d weather_api patch site(s), found %d"

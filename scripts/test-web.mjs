@@ -298,6 +298,66 @@ async function main() {
     report("about: download button in drawer", about.href === "/extension/download", about.href);
     report("about: version shown", /^v\d+\.\d+\.\d+/.test(about.version || ""), about.version);
 
+    // 3c. account UI: email-only login, no phone binding, LinuxDo placeholder,
+    //     no per-node restore popup and no official repair-data card.
+    const accountUi = await evalJs(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const find = (tag) => {
+        const stack = [document];
+        while (stack.length) {
+          const root = stack.pop();
+          if (root.querySelector) { const el = root.querySelector(tag); if (el) return el; }
+          if (root.querySelectorAll) root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) stack.push(el.shadowRoot); });
+        }
+        return null;
+      };
+      const u = window.__IPS._.sync().user();
+      u.openModal(); await wait(400);
+      const login = find("user-login");
+      if (login) await login.updateComplete;
+      const emailInput = login && login.shadowRoot.querySelector('infinito-input[name="email"]');
+      const placeholder = emailInput && (emailInput.placeholder || emailInput.getAttribute("placeholder"));
+      const phoneCheck = login && login.checkEmailOrPhone("13800138000");
+      const emailCheck = login && login.checkEmailOrPhone("a@b.com");
+      u.closeModal(); await wait(250);
+
+      u.openProfileModal(); await u.getUserProfile(); await wait(800);
+      const prof = find("user-profile");
+      if (prof) await prof.updateComplete;
+      const accountTitles = prof ? Array.from(prof.shadowRoot.querySelectorAll(".item-title")).map((el) => (el.textContent || "").trim()) : [];
+      if (prof) { prof.switchTab("third"); await prof.updateComplete; await wait(250); }
+      const thirdTitles = prof ? Array.from(prof.shadowRoot.querySelectorAll(".item-title")).map((el) => (el.textContent || "").trim()) : [];
+      const thirdBtns = prof ? Array.from(prof.shadowRoot.querySelectorAll("infinito-button")).map((el) => ({
+        text: (el.textContent || "").trim(), disabled: !!el.disabled,
+      })) : [];
+      u.closeProfileModal(); await wait(250);
+
+      u.openSyncListModal(); await wait(400);
+      const sync = find("modal-sync-list");
+      if (sync) await sync.updateComplete;
+      const syncText = sync ? (sync.shadowRoot.textContent || "") : "";
+      const side = find("side-user");
+      const repair = side && side.shadowRoot ? side.shadowRoot.querySelector(".repair-card") : null;
+      const repairDisplay = repair ? getComputedStyle(repair).display : "missing";
+      if (u.closeSyncListModal) u.closeSyncListModal();
+      return { placeholder, phoneError: phoneCheck && phoneCheck.error, emailType: emailCheck && emailCheck.type,
+        accountTitles, thirdTitles, thirdBtns, syncHasRestoreText: /从此节点恢复/.test(syncText), repairDisplay };
+    })()`);
+    report("account: login placeholder is email and validation rejects phone",
+      accountUi.placeholder === "邮箱" && accountUi.phoneError === "邮箱格式不正确" && accountUi.emailType === "email",
+      JSON.stringify({ placeholder: accountUi.placeholder, phoneError: accountUi.phoneError, emailType: accountUi.emailType }));
+    report("account: basic info has no phone row",
+      Array.isArray(accountUi.accountTitles) && accountUi.accountTitles.length > 0 &&
+      !accountUi.accountTitles.some((t) => /手机|phone|手机号/i.test(t)),
+      JSON.stringify(accountUi.accountTitles));
+    report("account: settings only show a disabled LinuxDo placeholder",
+      JSON.stringify(accountUi.thirdTitles) === JSON.stringify(["LinuxDo"]) &&
+      accountUi.thirdBtns.some((b) => b.text === "敬请期待" && b.disabled),
+      JSON.stringify({ titles: accountUi.thirdTitles, btns: accountUi.thirdBtns }));
+    report("backup: no restore-node popup or official repair card",
+      accountUi.syncHasRestoreText === false && accountUi.repairDisplay === "none",
+      JSON.stringify({ syncHasRestoreText: accountUi.syncHasRestoreText, repairDisplay: accountUi.repairDisplay }));
+
     // 4. initial auto backup, verified through the public API so the same
     //    test works against a remote (Docker/LAN) deployment.
     const authHeaders = { Authorization: `Bearer ${session.token}` };
